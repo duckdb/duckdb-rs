@@ -1,9 +1,10 @@
 //! Columnar batches exchanged with DuckDB.
 
-use std::cell::OnceCell;
-use std::ffi::c_void;
-use std::ops::Deref;
-use std::ptr::NonNull;
+use alloc::{boxed::Box, format, vec::Vec};
+use core::cell::OnceCell;
+use core::ffi::c_void;
+use core::ops::Deref;
+use core::ptr::NonNull;
 
 use duckdb_loadable_macros::AsRaw;
 
@@ -439,7 +440,7 @@ pub struct DataChunk<'a> {
     /// `None` for a borrowed chunk. Destroying through a field, not a `Drop` impl on the chunk,
     /// lets a borrowed chunk's borrow end at its last use.
     owner: Option<ChunkOwner>,
-    _marker: std::marker::PhantomData<&'a ()>,
+    _marker: core::marker::PhantomData<&'a ()>,
 }
 
 struct ChunkOwner {
@@ -454,8 +455,8 @@ impl Drop for ChunkOwner {
     }
 }
 
-impl std::fmt::Debug for DataChunk<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Debug for DataChunk<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("DataChunk")
             .field("handle", &self.handle)
             .field("owned", &self.owner.is_some())
@@ -551,7 +552,7 @@ impl<'a> DataChunk<'a> {
             handle,
             vectors: VectorCollection::new(handles, access, RowCount::Chunk(handle)),
             owner,
-            _marker: std::marker::PhantomData,
+            _marker: core::marker::PhantomData,
         })
     }
 

@@ -1,4 +1,4 @@
-use std::marker::PhantomData;
+use core::marker::PhantomData;
 
 use super::{AggregateCallbacks, AggregateFunctionBuilder, States, bound_data, drop_states, state_slice};
 use crate::{
@@ -44,7 +44,7 @@ fn destroy_callback<T: AggregateDestroyCallbacks>(
 
     let states_count: u64 = check_api_call!(ffi::duckdb_v2_aggregate_function_destroy_get_state_count, info, RET)?;
 
-    let states_ptr: *mut *mut std::ffi::c_void =
+    let states_ptr: *mut *mut core::ffi::c_void =
         check_api_call!(ffi::duckdb_v2_aggregate_function_destroy_get_states, info, RET)?;
 
     // SAFETY: DuckDB supplies states_count state pointers valid for this callback.

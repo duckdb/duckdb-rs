@@ -4,6 +4,8 @@
 //! [`BlobValue`] and [`BitValue`] wrap `BLOB` and `BIT` payloads.
 //! All share DuckDB's [`crate::bytes::DuckDBBytes`] wire representation.
 
+use alloc::{format, string::String, vec::Vec};
+
 use super::{DuckDBType, FromValue, ToValue};
 use crate::ffi_str::{DuckDBStr, bytes_view};
 use crate::{
@@ -19,7 +21,7 @@ use crate::{
     vector::{HasDuckDBBytes, NativeElement, ReadableNativeElement, WritableNativeElement},
 };
 /// Copy bytes DuckDB just returned; `raw` must be null or valid for the duration of the call.
-pub(crate) fn owned_bytes(raw: (*const std::os::raw::c_char, ffi::idx_t)) -> Result<Vec<u8>> {
+pub(crate) fn owned_bytes(raw: (*const core::ffi::c_char, ffi::idx_t)) -> Result<Vec<u8>> {
     if raw.1 == 0 {
         return Ok(Vec::new());
     }
@@ -96,11 +98,11 @@ pub struct Varchar(pub Vec<u8>);
 
 #[inline]
 fn check_utf8(bytes: &[u8]) -> Result<&str> {
-    std::str::from_utf8(bytes).map_err(invalid_utf8)
+    core::str::from_utf8(bytes).map_err(invalid_utf8)
 }
 
 #[cold]
-fn invalid_utf8(e: std::str::Utf8Error) -> Error {
+fn invalid_utf8(e: core::str::Utf8Error) -> Error {
     Error::invalid_input(format!("VARCHAR must be valid UTF-8: {e}"))
 }
 
@@ -291,7 +293,7 @@ unsafe impl ReadableNativeElement for String {
 
         let string_view = unsafe { &*data_ptr.add(physical) };
 
-        std::str::from_utf8(bytes_view(string_view)).expect("DuckDB VARCHAR is not valid UTF-8")
+        core::str::from_utf8(bytes_view(string_view)).expect("DuckDB VARCHAR is not valid UTF-8")
     }
 }
 
@@ -318,7 +320,7 @@ unsafe impl ReadableNativeElement for UncheckedString {
     {
         let data_ptr = vector.as_ptr() as *const ffi::duckdb_v2_bytes;
         let string_view = unsafe { &*data_ptr.add(physical) };
-        unsafe { std::str::from_utf8_unchecked(bytes_view(string_view)) }
+        unsafe { core::str::from_utf8_unchecked(bytes_view(string_view)) }
     }
 }
 
@@ -416,7 +418,7 @@ unsafe impl WritableNativeElement for BitValue {
     }
 }
 
-impl std::borrow::Borrow<str> for UncheckedString {
+impl core::borrow::Borrow<str> for UncheckedString {
     fn borrow(&self) -> &str {
         &self.0
     }
@@ -465,19 +467,19 @@ unsafe impl WritableNativeElement for &str {
     }
 }
 
-impl std::borrow::Borrow<[u8]> for Varchar {
+impl core::borrow::Borrow<[u8]> for Varchar {
     fn borrow(&self) -> &[u8] {
         &self.0
     }
 }
 
-impl std::borrow::Borrow<[u8]> for BlobValue {
+impl core::borrow::Borrow<[u8]> for BlobValue {
     fn borrow(&self) -> &[u8] {
         &self.0
     }
 }
 
-impl std::borrow::Borrow<[u8]> for BitValue {
+impl core::borrow::Borrow<[u8]> for BitValue {
     fn borrow(&self) -> &[u8] {
         &self.0
     }

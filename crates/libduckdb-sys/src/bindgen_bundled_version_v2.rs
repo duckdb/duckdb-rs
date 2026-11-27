@@ -30,7 +30,7 @@ pub enum DUCKDB_V2_ORDER_PRESERVATION {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_environment {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An opaque, owned handle to the V2 environment: the required root through which instance handles are created. All\n instances under one environment share an instance cache, so file-level conflicts — the same database file opened\n twice — are detected across them. Destroying the environment refuses with ERROR_RESOURCE_IN_USE while any instance\n created through it is still alive; destroy those first."]
 pub type duckdb_v2_environment_handle = *mut _duckdb_v2_environment;
@@ -38,7 +38,7 @@ pub type duckdb_v2_environment_handle = *mut _duckdb_v2_environment;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_instance {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An opaque, owned handle to a DuckDB database instance: a buffer pool, a scheduler, a set of GLOBAL settings, and the\n databases attached to it. Created empty by `duckdb_v2_instance_create()`; databases are attached with\n `duckdb_v2_instance_attach()`, made the default with `duckdb_v2_instance_set_default()`, and detached with\n `duckdb_v2_instance_detach()`. Always destroy via `duckdb_v2_instance_destroy()`."]
 pub type duckdb_v2_instance_handle = *mut _duckdb_v2_instance;
@@ -46,7 +46,7 @@ pub type duckdb_v2_instance_handle = *mut _duckdb_v2_instance;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_connection {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An opaque, owned handle to a DuckDB connection: a session on a database instance with its own LOCAL settings and\n transaction state. Always destroy via `duckdb_v2_connection_destroy()`."]
 pub type duckdb_v2_connection_handle = *mut _duckdb_v2_connection;
@@ -54,7 +54,7 @@ pub type duckdb_v2_connection_handle = *mut _duckdb_v2_connection;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_config {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed handle to the scope config options are read from and written at. Taken from an instance\n (`duckdb_v2_instance_get_config()`), a connection (`duckdb_v2_connection_get_config()`) or a context\n (`duckdb_v2_context_get_config()`), and valid for as long as its source is; the caller never destroys it. An\n instance's config is the GLOBAL scope alone; a connection's or a context's config reads that client's cascade (its\n SESSION value, else the GLOBAL one, else the default) and writes at any scope the option supports."]
 pub type duckdb_v2_config_handle = *mut _duckdb_v2_config;
@@ -62,7 +62,7 @@ pub type duckdb_v2_config_handle = *mut _duckdb_v2_config;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_option {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An opaque, owned, read-only descriptor of a single config option as registered on an instance: its canonical name,\n default value, description, the scopes it may be written at, and aliases. It carries no current value: read that with\n the `*_get_option_value` functions, and write it with the `*_set_option` functions. Returned by the\n `*_get_option_by_name` and `*_get_option_by_index` functions; the caller always destroys it via\n `duckdb_v2_option_destroy()`."]
 pub type duckdb_v2_option_handle = *mut _duckdb_v2_option;
@@ -70,7 +70,7 @@ pub type duckdb_v2_option_handle = *mut _duckdb_v2_option;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_error_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! Opaque detail for a failed call; destroy with `duckdb_v2_error_info_destroy()`."]
 pub type duckdb_v2_error_info_handle = *mut _duckdb_v2_error_info;
@@ -78,7 +78,7 @@ pub type duckdb_v2_error_info_handle = *mut _duckdb_v2_error_info;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_logical_type {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An opaque, owned handle to a logical type. Carries a type id plus any kind-specific metadata: decimal width and\n scale, enum dictionary, list / array / struct / map / union child types, alias. A type is read-only once constructed;\n instances arrive from a query result schema, or from one of the `create_type_*` constructors. Always destroy via\n `duckdb_v2_logical_type_destroy()`. Borrowed strings returned by the getters are valid only until then."]
 pub type duckdb_v2_logical_type_handle = *mut _duckdb_v2_logical_type;
@@ -86,7 +86,7 @@ pub type duckdb_v2_logical_type_handle = *mut _duckdb_v2_logical_type;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_value {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An opaque, owned handle to a single SQL value: a logical type plus a typed payload. Always destroy via\n `duckdb_v2_value_destroy()`. The string returned by `duckdb_v2_value_get_varchar()` / `duckdb_v2_value_get_blob()` is\n borrowed and valid only until then. That holds for BIGNUM too, where what is borrowed is the opaque storage form;\n `duckdb_v2_bignum_decode()` translates it into a magnitude and a sign flag, writing into a buffer the caller\n supplies."]
 pub type duckdb_v2_value_handle = *mut _duckdb_v2_value;
@@ -94,7 +94,7 @@ pub type duckdb_v2_value_handle = *mut _duckdb_v2_value;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_result {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An opaque, owned handle to the streaming result of a query. Carries the schema (column names and logical types), the\n statement type, and the result type from prepare time; row data is produced incrementally by stepping\n (`duckdb_v2_result_step()`) or draining (`duckdb_v2_result_fetch_chunk()`). Single consumer: step from one thread at\n a time.\n\n A result is a cursor on the connection's execution, not a box of data. While its statement runs — at most until it is\n finished, cancelled, errored, or destroyed — the connection refuses new queries with ERROR_RESOURCE_IN_USE, and the\n query's transaction stays open, deferring version cleanup and checkpointing, so drain or destroy it promptly.\n Side-effecting statements (PRAGMA, ALTER, ...) take effect only once the result is drained. Always destroy via\n `duckdb_v2_result_destroy()`, which is safe even on a partially consumed stream."]
 pub type duckdb_v2_result_handle = *mut _duckdb_v2_result;
@@ -102,7 +102,7 @@ pub type duckdb_v2_result_handle = *mut _duckdb_v2_result;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_data_chunk {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An opaque, owned handle to a data chunk: a set of vectors of equal logical length plus a cardinality (row count).\n\n A data chunk is the main \"unit of execution\" in DuckDB, and the main unit of data transfer in the API. It may be\n owned or borrowed, depending on the context."]
 pub type duckdb_v2_data_chunk_handle = *mut _duckdb_v2_data_chunk;
@@ -110,7 +110,7 @@ pub type duckdb_v2_data_chunk_handle = *mut _duckdb_v2_data_chunk;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vector {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed handle to a vector within a data chunk, carrying a part of a column's values. Vectors are always borrowed\n from a data chunk, and are valid only as long as their parent data chunk is alive."]
 pub type duckdb_v2_vector_handle = *mut _duckdb_v2_vector;
@@ -118,7 +118,7 @@ pub type duckdb_v2_vector_handle = *mut _duckdb_v2_vector;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_arena {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed handle to a \"arena allocator\".\n\n Bytes handed out by `duckdb_v2_arena_allocate()` share the same lifetime as the arena itself.\n `duckdb_v2_vector_get_arena()` yields the arena backing the out-of-line bytes of non-inlined VARCHAR / BLOB / BIT /\n BIGNUM values, valid until the owning vector is flattened, reallocated, or destroyed."]
 pub type duckdb_v2_arena_handle = *mut _duckdb_v2_arena;
@@ -126,7 +126,7 @@ pub type duckdb_v2_arena_handle = *mut _duckdb_v2_arena;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_context {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed handle to a client context: a connection seen from inside DuckDB. Handed out within DuckDB-managed scopes\n — function bind / init / exec callbacks, replacement scans, and the extension entrypoint — and valid only for the\n duration of that scope; the caller never destroys it. Within that scope a transaction is already active. A context\n reaches the same capabilities a connection does, through `duckdb_v2_context_get_factory()`,\n `duckdb_v2_context_get_config()`, `duckdb_v2_context_get_file_system()` and `duckdb_v2_context_log()`."]
 pub type duckdb_v2_context_handle = *mut _duckdb_v2_context;
@@ -134,7 +134,7 @@ pub type duckdb_v2_context_handle = *mut _duckdb_v2_context;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_factory {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed handle to the scope values, types, data chunks and column data collections are created in. Taken from an\n instance (`duckdb_v2_instance_get_factory()`), a connection (`duckdb_v2_connection_get_factory()`) or a context\n (`duckdb_v2_context_get_factory()`), and valid for as long as its source is; the caller never destroys it. A factory\n resolves in the scope of its source: a connection's or a context's factory reaches the catalog and the client's\n settings, while an instance's factory knows only the built-in types and casts, with default settings, and refuses\n anything that needs a catalog."]
 pub type duckdb_v2_factory_handle = *mut _duckdb_v2_factory;
@@ -149,19 +149,19 @@ pub type duckdb_v2_bit_t = duckdb_v2_bytes;
 #[doc = "! BIGNUM storage. Decode via `duckdb_v2_bignum_decode()`."]
 pub type duckdb_v2_bignum_t = duckdb_v2_bytes;
 #[doc = " Receives text produced by DuckDB\n\n Invoked exactly once per producing call, with the complete text in a single call.\n\n The text is borrowed for the duration of the call only. Copy what you need before returning, and do not retain\n `text`. The bytes are NOT guaranteed to be null-terminated.\n\n `err` is a live error slot, never NULL. Populate it with `duckdb_v2_error_info_set_code()` /\n `duckdb_v2_error_info_set_text()` to signal failure to DuckDB. Do not destroy it yourself.\n\n The sink runs inside DuckDB's call frame: it must not throw or unwind across the boundary, and it must not re-enter\n the API on the handle being operated on."]
-pub type duckdb_v2_text_sink_fn = ::std::option::Option<
+pub type duckdb_v2_text_sink_fn = ::core::option::Option<
     unsafe extern "C" fn(
-        text: *const ::std::os::raw::c_char,
+        text: *const ::core::ffi::c_char,
         text_length: idx_t,
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Compares two caller-defined resources for equality.\n\n Invoked when DuckDB needs to compare two opaque handles. The callback is responsible for interpreting the pointers\n and comparing the underlying resources. Return true if they are equal, false otherwise.\n\n The callback runs inside DuckDB's call frame: it must not throw or unwind across the boundary, and it must not\n re-enter the API on the handle being operated on."]
 pub type duckdb_v2_opaque_equals_fn =
-    ::std::option::Option<unsafe extern "C" fn(a: *mut ::std::os::raw::c_void, b: *mut ::std::os::raw::c_void) -> bool>;
+    ::core::option::Option<unsafe extern "C" fn(a: *mut ::core::ffi::c_void, b: *mut ::core::ffi::c_void) -> bool>;
 #[doc = " Destroys a caller-defined resource.\n\n Invoked when DuckDB needs to destroy an opaque handle. The callback is responsible for interpreting the pointer and\n freeing the underlying resource.\n\n The callback runs inside DuckDB's call frame: it must not throw or unwind across the boundary, and it must not\n re-enter the API on the handle being operated on."]
-pub type duckdb_v2_opaque_destroy_fn = ::std::option::Option<unsafe extern "C" fn(data: *mut ::std::os::raw::c_void)>;
+pub type duckdb_v2_opaque_destroy_fn = ::core::option::Option<unsafe extern "C" fn(data: *mut ::core::ffi::c_void)>;
 #[doc = " 16-byte storage for a variable-size, byte-backed value: VARCHAR, BLOB, BIT, or BIGNUM. The bytes are inlined when the\n length is at most BYTES_INLINE_LENGTH, in value.inlined.inlined; otherwise value.pointer.ptr holds them and\n value.pointer.prefix repeats the first 4. The union is transparent, so read the fields directly. VARCHAR and BLOB\n carry no further encoding; BIT and BIGNUM do. For BIT, byte 0 is the padding-bit count and bytes 1.. are the data;\n BIGNUM is decoded via `duckdb_v2_bignum_decode()`."]
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -178,20 +178,20 @@ pub union duckdb_v2_bytes__bindgen_ty_1 {
 #[derive(Debug, Copy, Clone)]
 pub struct duckdb_v2_bytes__bindgen_ty_1__bindgen_ty_1 {
     pub length: u32,
-    pub prefix: [::std::os::raw::c_char; 4usize],
-    pub ptr: *mut ::std::os::raw::c_char,
+    pub prefix: [::core::ffi::c_char; 4usize],
+    pub ptr: *mut ::core::ffi::c_char,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct duckdb_v2_bytes__bindgen_ty_1__bindgen_ty_2 {
     pub length: u32,
-    pub inlined: [::std::os::raw::c_char; 12usize],
+    pub inlined: [::core::ffi::c_char; 12usize],
 }
 #[doc = " An opaque, owned handle to a caller-defined resource. Bundles the pointer with optional callbacks that destroy and\n compare the resource."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct duckdb_v2_opaque {
-    pub ptr: *mut ::std::os::raw::c_void,
+    pub ptr: *mut ::core::ffi::c_void,
     pub destroy: duckdb_v2_opaque_destroy_fn,
     pub equals: duckdb_v2_opaque_equals_fn,
 }
@@ -402,7 +402,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_column_data_collection {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A column data collection represents a set of (buffer-managed) data chunks.\n\n You can append chunks to the collection iteratively, and then scan the collection back to retrieve the chunks in\n order. DuckDB will manage the memory for the chunks, and transparently offload chunks to disk if necessary. A\n collection shall not be scanned while it is being appended to, and vice versa. A collection shall not be appended to\n concurrently, but it can be scanned concurrently by multiple threads using a shared scan state and per-thread worker\n scan states. For concurrent appends, consider creating multiple collections and \"combining\" them into one collection\n at the end."]
 pub type duckdb_v2_column_data_collection_handle = *mut _duckdb_v2_column_data_collection;
@@ -410,7 +410,7 @@ pub type duckdb_v2_column_data_collection_handle = *mut _duckdb_v2_column_data_c
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_column_data_collection_shared_scan_state {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " Opaque state handle for shared state across multiple threads scanning a column data collection. This is used to\n coordinate work distribution, track global progress, or store any other state that needs to be shared across threads\n during the scan of the collection."]
 pub type duckdb_v2_column_data_collection_shared_scan_state_handle =
@@ -419,7 +419,7 @@ pub type duckdb_v2_column_data_collection_shared_scan_state_handle =
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_column_data_collection_worker_scan_state {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " Opaque state handle for local state while scanning a column data collection. This is used to track progress and any\n other state that needs to be maintained on a per-thread basis across calls while scanning the collection. It also\n keeps the buffers backing the most recently scanned chunk alive: chunks are scanned zero-copy, so a scanned chunk's\n data is only valid until the worker state's next scan call or its destruction."]
 pub type duckdb_v2_column_data_collection_worker_scan_state_handle =
@@ -428,7 +428,7 @@ pub type duckdb_v2_column_data_collection_worker_scan_state_handle =
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_column_data_collection_append_state {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " Opaque state handle for appending to a column data collection. This is used to track progress and any other state\n that needs to be maintained across calls while appending to the collection."]
 pub type duckdb_v2_column_data_collection_append_state_handle = *mut _duckdb_v2_column_data_collection_append_state;
@@ -582,7 +582,7 @@ unsafe extern "C" {
     #[doc = " Reads the effective value of an option in this config, and the scope it came from.\n\n Aliases resolve transparently, and an unknown name returns ERROR_INPUT_INVALID. The caller destroys the returned\n value.\n\n history:\n - unstable: v2.0.0\n\n @param config The config to read from.\n @param name Option name (canonical or alias).\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param out_value Receives the value, typed as the option. Owned by the caller.\n @param out_scope Receives the scope the value came from.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_config_get_option_value(
         config: duckdb_v2_config_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         out_value: *mut duckdb_v2_value_handle,
         out_scope: *mut DUCKDB_V2_SETTING_SCOPE,
@@ -593,7 +593,7 @@ unsafe extern "C" {
     #[doc = " Writes an option in this config.\n\n `scope` chooses the destination, mirroring SQL:\n\n - DEFAULT writes to the option's default scope, like a bare `SET name = value`.\n - GLOBAL writes through to the instance, visible to all connections, like `SET GLOBAL`.\n - SESSION writes to one connection's session only, like `SET SESSION`.\n\n A scope neither the option (`duckdb_v2_option_supports_scope()`) nor the config supports returns ERROR_INPUT_INVALID;\n an instance's config supports only GLOBAL. The value is cast to the option's type as SQL `SET` does. An unknown name\n is rejected unless an extension that defines it can be autoloaded. An option that can only be chosen at startup is\n rejected: pass it to `duckdb_v2_instance_create_with_options()`.\n\n history:\n - unstable: v2.0.0\n\n @param config The config to write to.\n @param name Option name (canonical or alias).\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param value The value, cast to the option's type as SQL `SET` does. Borrowed.\n @param scope Target scope: DEFAULT, GLOBAL, or SESSION.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_config_set_option_value(
         config: duckdb_v2_config_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         value: duckdb_v2_value_handle,
         scope: DUCKDB_V2_SETTING_SCOPE,
@@ -604,9 +604,9 @@ unsafe extern "C" {
     #[doc = " Writes an option in this config from text, the form SQL `SET` accepts.\n\n `duckdb_v2_config_set_option_value()` with the text as a VARCHAR value: the engine casts it to the option's type, so\n this is the one-call form for a setting spelled the way SQL spells it, e.g. \"1GB\" for memory_limit. Scope handling\n and errors are `duckdb_v2_config_set_option_value()`'s.\n\n history:\n - unstable: v2.0.0\n\n @param config The config to write to.\n @param name Option name (canonical or alias).\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param setting The setting, in the textual form SQL `SET` accepts.\n @param setting_length The length of `setting` in bytes. `setting` need not be null-terminated and may be NULL only\n when this is 0.\n @param scope Target scope: DEFAULT, GLOBAL, or SESSION.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_config_set_option_text(
         config: duckdb_v2_config_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
-        setting: *const ::std::os::raw::c_char,
+        setting: *const ::core::ffi::c_char,
         setting_length: idx_t,
         scope: DUCKDB_V2_SETTING_SCOPE,
         err: *mut duckdb_v2_error_info_handle,
@@ -616,7 +616,7 @@ unsafe extern "C" {
     #[doc = " Describes a config option registered on this config's instance, by name.\n\n Allocates an option descriptor: canonical name, default value, description, supported and default scopes, and\n aliases. Aliases resolve transparently — passing an alias returns the canonical option, with the alias listed in its\n alias array. An unknown name returns ERROR_INPUT_INVALID, which includes an option of an extension that has not\n loaded yet. The caller destroys the returned option.\n\n history:\n - unstable: v2.0.0\n\n @param config The config whose instance registered the options.\n @param name Option name (canonical or alias).\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param out_option Receives the option descriptor.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_config_get_option_by_name(
         config: duckdb_v2_config_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         out_option: *mut duckdb_v2_option_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -647,7 +647,7 @@ unsafe extern "C" {
     #[doc = " Borrows the option's canonical name.\n\n When the option was resolved from an alias, this still reports the canonical name; the alias is reachable via\n `duckdb_v2_option_get_alias()`.\n\n history:\n - unstable: v2.0.0\n\n @param option The option.\n @param out_name Receives a borrowed pointer to the option name. Valid until the option is destroyed.\n @param out_name_length Receives the length of `*out_name` in bytes. `*out_name` is not guaranteed to be\n null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_option_get_name(
         option: duckdb_v2_option_handle,
-        out_name: *mut *const ::std::os::raw::c_char,
+        out_name: *mut *const ::core::ffi::c_char,
         out_name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -664,7 +664,7 @@ unsafe extern "C" {
     #[doc = " Borrows the option's human-readable description.\n\n history:\n - unstable: v2.0.0\n\n @param option The option.\n @param out_description Receives a borrowed pointer to the description. Valid until the option is destroyed.\n @param out_description_length Receives the length of `*out_description` in bytes. `*out_description` is not\n guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_option_get_description(
         option: duckdb_v2_option_handle,
-        out_description: *mut *const ::std::os::raw::c_char,
+        out_description: *mut *const ::core::ffi::c_char,
         out_description_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -699,7 +699,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_option_get_alias(
         option: duckdb_v2_option_handle,
         index: idx_t,
-        out_alias: *mut *const ::std::os::raw::c_char,
+        out_alias: *mut *const ::core::ffi::c_char,
         out_alias_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -752,7 +752,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_context_state {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to connection state being set up, received by the init callback of\n `duckdb_v2_context_get_or_create_state()` or `duckdb_v2_connection_get_or_create_state()` and valid only for the\n duration of that call. Configure it with `duckdb_v2_context_state_set_user_data()` and the callback setters; whatever\n is not set stays inert."]
 pub type duckdb_v2_context_state_handle = *mut _duckdb_v2_context_state;
@@ -760,53 +760,53 @@ pub type duckdb_v2_context_state_handle = *mut _duckdb_v2_context_state;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_context_state_profile {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the profile of the query that just ended, received by a connection state's profiling\n callback and valid only for the duration of that call. Add text to it with `duckdb_v2_context_state_profile_write()`."]
 pub type duckdb_v2_context_state_profile_handle = *mut _duckdb_v2_context_state_profile;
 #[doc = " Sets up the connection state of a key that has none yet.\n\n Runs outside the lock of the connection's registered states, so it may use the context, state functions included.\n When the key gets registered while the init runs, by another thread or by the init itself, the state registered first\n is kept, and the one this init set up is released as if the init had failed. A failure reported through `err` leaves\n the key unregistered and fails the call that triggered the init."]
-pub type duckdb_v2_context_state_init_callback_fn = ::std::option::Option<
+pub type duckdb_v2_context_state_init_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         context: duckdb_v2_context_handle,
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         state: duckdb_v2_context_state_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Called when a query starts on the connection, before any of it runs. Called at most once per query, also for the\n queries DuckDB runs on behalf of another. No transaction is guaranteed to be active.\n\n An error reported through `err` fails the query. The query still ends: the query end callbacks of all states, the\n rejecting one included, receive the error, and a transaction the query started is rolled back. Inside an explicit\n transaction the failure aborts the transaction, as any failed query does."]
-pub type duckdb_v2_context_state_query_begin_callback_fn = ::std::option::Option<
+pub type duckdb_v2_context_state_query_begin_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         context: duckdb_v2_context_handle,
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Called when a query ends on the connection, whether it succeeded, failed or was cancelled. The place to drop what was\n only meant to last for one query. No transaction is guaranteed to be active.\n\n The callback cannot fail: there is nothing left to fail."]
-pub type duckdb_v2_context_state_query_end_callback_fn = ::std::option::Option<
+pub type duckdb_v2_context_state_query_end_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         context: duckdb_v2_context_handle,
-        user_data: *mut ::std::os::raw::c_void,
-        error: *const ::std::os::raw::c_char,
+        user_data: *mut ::core::ffi::c_void,
+        error: *const ::core::ffi::c_char,
         error_length: idx_t,
     ),
 >;
 #[doc = " Called when a transaction starts on the connection, explicitly or automatically. The transaction is active.\n\n An error reported through `err` fails the statement starting the transaction and rolls the transaction back: the\n transaction rollback callbacks of all states run. A query whose transaction is rejected this way does not begin, and\n its query begin and end callbacks do not run."]
-pub type duckdb_v2_context_state_transaction_begin_callback_fn = ::std::option::Option<
+pub type duckdb_v2_context_state_transaction_begin_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         context: duckdb_v2_context_handle,
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Called when a transaction ends on the connection: after it committed, or after it was rolled back, either explicitly\n or because its statement failed. A transaction whose commit fails is reported as rolled back. No transaction is\n active any longer, and none can begin until the callbacks return: a call through the context of a virtual file system\n callback reached from here, such as a secret lookup, fails with `ERROR_DATABASE_TRANSACTION`.\n\n The callback cannot fail: the transaction has already ended, and its fate does not depend on the callback."]
-pub type duckdb_v2_context_state_transaction_end_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(context: duckdb_v2_context_handle, user_data: *mut ::std::os::raw::c_void),
+pub type duckdb_v2_context_state_transaction_end_callback_fn = ::core::option::Option<
+    unsafe extern "C" fn(context: duckdb_v2_context_handle, user_data: *mut ::core::ffi::c_void),
 >;
 #[doc = " Called when the text rendering of the profile of a query is written, as `EXPLAIN ANALYZE` does, to let the state add\n to it. What the state writes comes out next to what other connection states wrote."]
-pub type duckdb_v2_context_state_profiling_callback_fn = ::std::option::Option<
+pub type duckdb_v2_context_state_profiling_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         profile: duckdb_v2_context_state_profile_handle,
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
@@ -814,11 +814,11 @@ unsafe extern "C" {
     #[doc = " Gets the state registered under a key on the connection of a context, creating it first if there is none.\n\n The init callback sets up a new state. When several threads race to get the same key, each may run its init, but only\n one state is registered, and all of them receive it. The state lives until `duckdb_v2_context_remove_state()` or\n until the connection is destroyed, and then releases its user data through the destructor bundled with it. The data\n pointer received is the state's user data, valid for as long as the state is.\n\n Keys are case-sensitive and shared by everything that registers state on the connection, DuckDB's extensions\n included: prefix them with the name of the extension. A key held by something that is not state of this API fails the\n call.\n\n history:\n - unstable: v2.1.0\n\n @param context The context whose connection to take the state from.\n @param key The key of the state. Borrowed and copied.\n @param key_length The length of `key` in bytes. `key` need not be null-terminated and may be NULL only when this is\n 0.\n @param init Sets up the state if the key has none yet.\n @param init_user_data Handed to the init callback. Borrowed for the duration of the call.\n @param data Receives the user data of the state, or null if it set none. Optional.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_context_get_or_create_state(
         context: duckdb_v2_context_handle,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         init: duckdb_v2_context_state_init_callback_fn,
-        init_user_data: *mut ::std::os::raw::c_void,
-        data: *mut *mut ::std::os::raw::c_void,
+        init_user_data: *mut ::core::ffi::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -826,11 +826,11 @@ unsafe extern "C" {
     #[doc = " Gets the state registered under a key on a connection, creating it first if there is none. The same as\n `duckdb_v2_context_get_or_create_state()`, for a connection that is not seen from inside DuckDB.\n\n history:\n - unstable: v2.1.0\n\n @param conn The connection to take the state from.\n @param key The key of the state. Borrowed and copied.\n @param key_length The length of `key` in bytes. `key` need not be null-terminated and may be NULL only when this is\n 0.\n @param init Sets up the state if the key has none yet.\n @param init_user_data Handed to the init callback. Borrowed for the duration of the call.\n @param data Receives the user data of the state, or null if it set none. Optional.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_connection_get_or_create_state(
         conn: duckdb_v2_connection_handle,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         init: duckdb_v2_context_state_init_callback_fn,
-        init_user_data: *mut ::std::os::raw::c_void,
-        data: *mut *mut ::std::os::raw::c_void,
+        init_user_data: *mut ::core::ffi::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -838,10 +838,10 @@ unsafe extern "C" {
     #[doc = " Looks up the state registered under a key on the connection of a context, without creating it.\n\n `found` receives false if there is no state under the key, and `data` is then left untouched. The data pointer is\n valid until the state is removed or the connection is destroyed.\n\n history:\n - unstable: v2.1.0\n\n @param context The context whose connection to look the state up on.\n @param key The key of the state. Borrowed for the duration of the call.\n @param key_length The length of `key` in bytes. `key` need not be null-terminated and may be NULL only when this is\n 0.\n @param found Receives whether the key has state.\n @param data Receives the user data of the state, or null if it set none. Optional.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_context_get_state(
         context: duckdb_v2_context_handle,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         found: *mut bool,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -849,10 +849,10 @@ unsafe extern "C" {
     #[doc = " Looks up the state registered under a key on a connection. The same as `duckdb_v2_context_get_state()`.\n\n history:\n - unstable: v2.1.0\n\n @param conn The connection to look the state up on.\n @param key The key of the state. Borrowed for the duration of the call.\n @param key_length The length of `key` in bytes. `key` need not be null-terminated and may be NULL only when this is\n 0.\n @param found Receives whether the key has state.\n @param data Receives the user data of the state, or null if it set none. Optional.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_connection_get_state(
         conn: duckdb_v2_connection_handle,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         found: *mut bool,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -860,7 +860,7 @@ unsafe extern "C" {
     #[doc = " Removes the state registered under a key on the connection of a context, destroying its user data. Removing a key\n that has no state is not an error.\n\n The callbacks of the state do not run for any later step of the query or transaction that is under way, and the data\n pointer handed out earlier must not be used any longer. A step already in progress, such as a query begin whose\n callback of another state removes this one, may still run the callback of this state; the user data is then released\n when that step is over. The destructor of the user data runs outside the lock of the connection's registered states,\n so it may use the connection.\n\n history:\n - unstable: v2.1.0\n\n @param context The context whose connection to remove the state from.\n @param key The key of the state. Borrowed for the duration of the call.\n @param key_length The length of `key` in bytes. `key` need not be null-terminated and may be NULL only when this is\n 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_context_remove_state(
         context: duckdb_v2_context_handle,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -869,7 +869,7 @@ unsafe extern "C" {
     #[doc = " Removes the state registered under a key on a connection. The same as `duckdb_v2_context_remove_state()`.\n\n history:\n - unstable: v2.1.0\n\n @param conn The connection to remove the state from.\n @param key The key of the state. Borrowed for the duration of the call.\n @param key_length The length of `key` in bytes. `key` need not be null-terminated and may be NULL only when this is\n 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_connection_remove_state(
         conn: duckdb_v2_connection_handle,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -934,7 +934,7 @@ unsafe extern "C" {
     #[doc = " Adds text to the profile being written. The text is borrowed and copied.\n\n history:\n - unstable: v2.1.0\n\n @param profile The profile to add to.\n @param text The text to add.\n @param text_length The length of `text` in bytes. `text` need not be null-terminated and may be NULL only when this\n is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_context_state_profile_write(
         profile: duckdb_v2_context_state_profile_handle,
-        text: *const ::std::os::raw::c_char,
+        text: *const ::core::ffi::c_char,
         text_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -981,7 +981,7 @@ pub enum DUCKDB_V2_CRYPTO_HASH_FUNCTION {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_crypto_cipher {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a streaming cipher (see `CRYPTO_CIPHER`). Created with `duckdb_v2_crypto_cipher_create()`,\n initialized with `duckdb_v2_crypto_cipher_init()`, fed with `duckdb_v2_crypto_cipher_update()`, completed with\n `duckdb_v2_crypto_cipher_finalize()`, and destroyed with `duckdb_v2_crypto_cipher_destroy()`. Not safe for concurrent\n use."]
 pub type duckdb_v2_crypto_cipher_handle = *mut _duckdb_v2_crypto_cipher;
@@ -989,25 +989,25 @@ pub type duckdb_v2_crypto_cipher_handle = *mut _duckdb_v2_crypto_cipher;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_crypto_provider {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a crypto provider being built. Created with `duckdb_v2_crypto_provider_create()`,\n configured with the setters, registered with `duckdb_v2_instance_register_crypto_provider()` or\n `duckdb_v2_extension_register_crypto_provider()`, and destroyed with `duckdb_v2_crypto_provider_destroy()`."]
 pub type duckdb_v2_crypto_provider_handle = *mut _duckdb_v2_crypto_provider;
-pub type duckdb_v2_crypto_provider_cipher_create_callback_fn = ::std::option::Option<
+pub type duckdb_v2_crypto_provider_cipher_create_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         cipher: DUCKDB_V2_CRYPTO_CIPHER,
         mode: DUCKDB_V2_CRYPTO_MODE,
         key: *const u8,
         key_length: idx_t,
-        stream: *mut *mut ::std::os::raw::c_void,
+        stream: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_crypto_provider_cipher_init_callback_fn = ::std::option::Option<
+pub type duckdb_v2_crypto_provider_cipher_init_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
-        user_data: *mut ::std::os::raw::c_void,
-        stream: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
+        stream: *mut ::core::ffi::c_void,
         iv: *const u8,
         iv_length: idx_t,
         aad: *const u8,
@@ -1015,10 +1015,10 @@ pub type duckdb_v2_crypto_provider_cipher_init_callback_fn = ::std::option::Opti
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_crypto_provider_cipher_update_callback_fn = ::std::option::Option<
+pub type duckdb_v2_crypto_provider_cipher_update_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
-        user_data: *mut ::std::os::raw::c_void,
-        stream: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
+        stream: *mut ::core::ffi::c_void,
         in_: *const u8,
         in_length: idx_t,
         out: *mut u8,
@@ -1027,21 +1027,20 @@ pub type duckdb_v2_crypto_provider_cipher_update_callback_fn = ::std::option::Op
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_crypto_provider_cipher_finalize_callback_fn = ::std::option::Option<
+pub type duckdb_v2_crypto_provider_cipher_finalize_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
-        user_data: *mut ::std::os::raw::c_void,
-        stream: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
+        stream: *mut ::core::ffi::c_void,
         tag: *mut u8,
         tag_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_crypto_provider_cipher_destroy_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(user_data: *mut ::std::os::raw::c_void, stream: *mut ::std::os::raw::c_void),
->;
-pub type duckdb_v2_crypto_provider_hash_callback_fn = ::std::option::Option<
+pub type duckdb_v2_crypto_provider_cipher_destroy_callback_fn =
+    ::core::option::Option<unsafe extern "C" fn(user_data: *mut ::core::ffi::c_void, stream: *mut ::core::ffi::c_void)>;
+pub type duckdb_v2_crypto_provider_hash_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         function: DUCKDB_V2_CRYPTO_HASH_FUNCTION,
         in_: *const u8,
         in_length: idx_t,
@@ -1049,9 +1048,9 @@ pub type duckdb_v2_crypto_provider_hash_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_crypto_provider_hmac_callback_fn = ::std::option::Option<
+pub type duckdb_v2_crypto_provider_hmac_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         function: DUCKDB_V2_CRYPTO_HASH_FUNCTION,
         key: *const u8,
         key_length: idx_t,
@@ -1061,9 +1060,9 @@ pub type duckdb_v2_crypto_provider_hmac_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_crypto_provider_random_callback_fn = ::std::option::Option<
+pub type duckdb_v2_crypto_provider_random_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         out: *mut u8,
         length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
@@ -1288,7 +1287,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_custom_type {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a custom type being built. Created with `duckdb_v2_custom_type_create()`, configured with\n `duckdb_v2_custom_type_set_name()` and `duckdb_v2_custom_type_set_base_type()`, made available with\n `duckdb_v2_connection_register_custom_type()` or `duckdb_v2_extension_register_custom_type()`, and destroyed with\n `duckdb_v2_custom_type_destroy()`."]
 pub type duckdb_v2_custom_type_handle = *mut _duckdb_v2_custom_type;
@@ -1304,7 +1303,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the custom type.\n\n This is the name the type is referred to by in SQL, and the alias carried by every logical type instance of it. The\n name is borrowed and copied. Calling this again replaces the previous name. A name must be set before registration.\n\n history:\n - unstable: v2.0.0\n\n @param type The type to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_custom_type_set_name(
         type_: duckdb_v2_custom_type_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -1430,7 +1429,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the error text associated with an error info handle.\n\n Returns a borrowed view of the info's error text. The text is owned by DuckDB and is valid until the info is\n destroyed or a new text is set; callers must not free it, and must not read it once the info has been destroyed.\n\n history:\n - unstable: v2.0.0\n\n @param info The error info handle to query.\n @param out_text Receives a borrowed pointer to the text. Owned by DuckDB; valid until the info handle is destroyed.\n @param out_text_length Receives the length of `*out_text` in bytes. `*out_text` is not guaranteed to be\n null-terminated.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_error_info_get_text(
         info: duckdb_v2_error_info_handle,
-        out_text: *mut *const ::std::os::raw::c_char,
+        out_text: *mut *const ::core::ffi::c_char,
         out_text_length: *mut idx_t,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -1438,7 +1437,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the error text body without the leading category prefix.\n\n Returns a borrowed view of the same text error_info_get_text reports, minus the leading `\"<Type> Error: \"` prefix.\n This is the authoritative unprefixed body: the API exposes no type name, so the prefix cannot be reconstructed and\n the body cannot be derived from error_info_get_text. Unprefixed does not mean plain — the body keeps whatever form it\n was rendered in (a LINE/caret block by default, JSON under errors_as_json). NULL with a zero length when there is no\n text. The text is owned by DuckDB and valid until the info handle is destroyed.\n\n history:\n - unstable: v2.0.0\n\n @param info The error info handle to query.\n @param out_raw_text Receives a borrowed pointer to the raw text. Owned by DuckDB; valid until the info handle is\n destroyed.\n @param out_raw_text_length Receives the length of `*out_raw_text` in bytes. `*out_raw_text` is not guaranteed to be\n null-terminated.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_error_info_get_raw_text(
         info: duckdb_v2_error_info_handle,
-        out_raw_text: *mut *const ::std::os::raw::c_char,
+        out_raw_text: *mut *const ::core::ffi::c_char,
         out_raw_text_length: *mut idx_t,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -1450,7 +1449,7 @@ unsafe extern "C" {
     #[doc = " Sets the error text for an error info handle.\n\n On success, replaces the info's text with the provided one; DuckDB allocates its own copy of the string. On failure,\n nothing is changed. Accepts a `nullptr` info handle, in which case the call is a no-op and returns ERROR_NONE.\n\n history:\n - unstable: v2.0.0\n\n @param info The error info handle to set. On success, updated with the provided text.\n @param text The error text to set in the info.\n @param text_length The length of `text` in bytes. `text` need not be null-terminated and may be NULL only when this\n is 0.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_error_info_set_text(
         info: duckdb_v2_error_info_handle,
-        text: *const ::std::os::raw::c_char,
+        text: *const ::core::ffi::c_char,
         text_length: idx_t,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -1459,12 +1458,12 @@ unsafe extern "C" {
     pub fn duckdb_v2_error_info_destroy(info: *mut duckdb_v2_error_info_handle) -> DUCKDB_V2_ERROR;
 }
 #[doc = " Hands back the function-pointer table for the API version the extension was built against, or NULL if this DuckDB\n cannot serve it.\n\n The extension calls it exactly once, first, through DUCKDB_EXTENSION_API_INIT; nothing else in the API may be called\n before it succeeds. A NULL return means the load has already failed and DuckDB has recorded why, so the entrypoint\n must return without touching the error slot. Statically linked extensions resolve DuckDB's symbols at link time and\n never call it, so for those the field is NULL."]
-pub type duckdb_v2_extension_get_api_fn = ::std::option::Option<
+pub type duckdb_v2_extension_get_api_fn = ::core::option::Option<
     unsafe extern "C" fn(
         extension: duckdb_v2_extension_handle,
-        version: *const ::std::os::raw::c_char,
+        version: *const ::core::ffi::c_char,
         version_length: idx_t,
-    ) -> *const ::std::os::raw::c_void,
+    ) -> *const ::core::ffi::c_void,
 >;
 #[doc = " The single argument to a V2 C extension entrypoint. Borrowed for the duration of the call: none of its fields outlive\n the entrypoint, and the extension destroys none of them."]
 #[repr(C)]
@@ -1559,7 +1558,7 @@ pub enum DUCKDB_V2_FILE_TYPE {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_file_system {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to a file system. Obtained from `duckdb_v2_instance_get_file_system()`,\n `duckdb_v2_connection_get_file_system()` or `duckdb_v2_context_get_file_system()`, and used to open files with\n `duckdb_v2_file_system_open()`. Borrowed: the handle belongs to the instance, connection or context it came from, is\n valid only for as long as that is, and must not be destroyed."]
 pub type duckdb_v2_file_system_handle = *mut _duckdb_v2_file_system;
@@ -1567,7 +1566,7 @@ pub type duckdb_v2_file_system_handle = *mut _duckdb_v2_file_system;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_file {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to an open file, produced by `duckdb_v2_file_system_open()` and destroyed with\n `duckdb_v2_file_destroy()`. Read, write, seek and sync through the `file_*` functions. Only usable while the file\n system it was opened through is still valid."]
 pub type duckdb_v2_file_handle = *mut _duckdb_v2_file;
@@ -1575,7 +1574,7 @@ pub type duckdb_v2_file_handle = *mut _duckdb_v2_file;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_file_metadata {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to everything that travels with one file or directory: its type, and when known its size,\n modification time and version tag, plus any number of named values. Owned and mutable: produced by\n `duckdb_v2_file_metadata_create()`, `duckdb_v2_file_system_stat()` and `duckdb_v2_file_stat()`, filled in with the\n `file_metadata_set_*` functions, and destroyed with `duckdb_v2_file_metadata_destroy()`. It is read through the view\n `duckdb_v2_file_metadata_as_view()` hands out. A virtual file system's callbacks report what they know about a file\n by creating one, filling it in and handing it to the engine, which takes ownership. Whether a named value is a fact\n about the file or a hint for opening it is up to the file system that handles the path."]
 pub type duckdb_v2_file_metadata_handle = *mut _duckdb_v2_file_metadata;
@@ -1583,7 +1582,7 @@ pub type duckdb_v2_file_metadata_handle = *mut _duckdb_v2_file_metadata;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_file_metadata_view {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed, read-only opaque handle to the metadata of one file or directory, read with the\n `file_metadata_view_get_*` functions. Never destroyed: it is valid only as long as what it views. Obtained from\n `duckdb_v2_file_metadata_as_view()`, valid as long as the viewed `duckdb_v2_file_metadata_handle` is, and reading\n what it holds at the time of each call; from `duckdb_v2_file_listing_view_get_entry_metadata()`, valid as long as the\n listing is; and as the input of a virtual file system's \"open\" callback, valid for the duration of the callback.\n Passed where a function only reads metadata, as `duckdb_v2_file_system_open()`, `duckdb_v2_file_metadata_copy()` and\n `duckdb_v2_file_listing_add_entry()` do."]
 pub type duckdb_v2_file_metadata_view_handle = *mut _duckdb_v2_file_metadata_view;
@@ -1591,7 +1590,7 @@ pub type duckdb_v2_file_metadata_view_handle = *mut _duckdb_v2_file_metadata_vie
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_file_listing {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to the entries of one directory listing or glob expansion. Owned and mutable: produced by\n `duckdb_v2_file_listing_create()` and `duckdb_v2_file_system_list()`, filled in with\n `duckdb_v2_file_listing_add_entry()`, and destroyed with `duckdb_v2_file_listing_destroy()`. It is read through the\n view `duckdb_v2_file_listing_as_view()` hands out. A virtual file system's \"list\" and \"glob\" callbacks report their\n entries by creating one, filling it in and handing it to the engine, which takes ownership."]
 pub type duckdb_v2_file_listing_handle = *mut _duckdb_v2_file_listing;
@@ -1599,16 +1598,16 @@ pub type duckdb_v2_file_listing_handle = *mut _duckdb_v2_file_listing;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_file_listing_view {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed, read-only opaque handle to the entries of one listing, read by index with the `file_listing_view_get_*`\n functions. Never destroyed. Obtained from `duckdb_v2_file_listing_as_view()`, valid as long as the viewed\n `duckdb_v2_file_listing_handle` is, and reading the entries it holds at the time of each call."]
 pub type duckdb_v2_file_listing_view_handle = *mut _duckdb_v2_file_listing_view;
 #[doc = " Receives one path matched by `duckdb_v2_file_system_path_glob()`.\n\n The path is borrowed for the duration of the call only, and is not guaranteed to be null-terminated. Report an error\n through `err`, a live slot that must not be destroyed, to stop the glob: `duckdb_v2_file_system_path_glob()` then\n fails with that error. The callback must not throw or unwind across the boundary."]
-pub type duckdb_v2_file_system_path_glob_callback_fn = ::std::option::Option<
+pub type duckdb_v2_file_system_path_glob_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
@@ -1640,7 +1639,7 @@ unsafe extern "C" {
     #[doc = " Opens a file.\n\n Opens the file at the given path through the file system, which routes it the way the engine would -- a path handled\n by a registered virtual or remote file system goes there rather than to local disk. The returned handle is owned by\n the caller and must be destroyed with `duckdb_v2_file_destroy()`.\n\n The flags say how the file is opened, one array element per behaviour; see `DUCKDB_V2_FILE_FLAG`. At least one is\n required, since the flags are what say whether the file is being read or written, and passing the same flag twice is\n harmless. `FILE_FLAG_INVALID` names no behaviour and is rejected, as is any value that is not a\n `DUCKDB_V2_FILE_FLAG`.\n\n The optional metadata accompanies the open, and is only read. It carries what is already known about the file, such\n as the metadata of the listing entry the path came from as `duckdb_v2_file_listing_view_get_entry_metadata()` hands\n it out, so that the file system need not fetch it again, and any named values set with\n `duckdb_v2_file_metadata_set_value()` as hints for whichever file system ends up handling the path. To add hints to\n what a listing knew, copy the entry's metadata into an owned one with `duckdb_v2_file_metadata_copy()`, set the hints\n on that and pass its view. What a hint means is that file system's business: one it does not recognise is ignored\n rather than rejected. The view is borrowed for the call only.\n\n Failure to open -- a missing file without `FILE_FLAG_CREATE`, insufficient permissions, an existing file under\n `FILE_FLAG_EXCLUSIVE_CREATE` -- is reported as an error. A missing file is reported as `ERROR_IO_FILE_NOT_FOUND`, and\n an existing file under `FILE_FLAG_EXCLUSIVE_CREATE` as `ERROR_IO_FILE_EXISTS`.\n\n Flag combinations that contradict each other, such as naming neither read nor write or combining `FILE_FLAG_CREATE`\n with `FILE_FLAG_CREATE_NEW`, are a programming error rather than a supported input. An assertion build catches them;\n elsewhere the behaviour is whatever the underlying file system does with them.\n\n history:\n - unstable: v2.0.0\n\n @param file_system The file system to open the file through.\n @param file_path The path of the file to open. Borrowed for the call only.\n @param file_path_length The length of `file_path` in bytes. `file_path` need not be null-terminated and may be NULL\n only when this is 0.\n @param flags The flags to open the file with, `flag_count` of them. Borrowed for the call only.\n @param flag_count The number of flags. At least one.\n @param metadata Optional. What is known about the file, and any hints for opening it. Borrowed for the call only.\n @param file On success, receives the open file. Owned by the caller; destroy via `duckdb_v2_file_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_system_open(
         file_system: duckdb_v2_file_system_handle,
-        file_path: *const ::std::os::raw::c_char,
+        file_path: *const ::core::ffi::c_char,
         file_path_length: idx_t,
         flags: *const DUCKDB_V2_FILE_FLAG,
         flag_count: idx_t,
@@ -1653,7 +1652,7 @@ unsafe extern "C" {
     #[doc = " Reports whether a file exists at the given path.\n\n The path is routed the way `duckdb_v2_file_system_open()` routes it, so asking about a path handled by a remote file\n system may reach out to it. A directory is not a file, and reports false.\n\n history:\n - unstable: v2.0.0\n\n @param file_system The file system to ask.\n @param path The path to check. Borrowed for the call only.\n @param path_length The length of `path` in bytes. `path` need not be null-terminated and may be NULL only when this\n is 0.\n @param out_exists Receives whether a file exists at the path.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_system_path_exists(
         file_system: duckdb_v2_file_system_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         out_exists: *mut bool,
         err: *mut duckdb_v2_error_info_handle,
@@ -1663,7 +1662,7 @@ unsafe extern "C" {
     #[doc = " Reports whether a path names a remote file, e.g. one under `s3://`, `https://`, `gcs://` or `azure://`.\n\n Decided from the path alone: no file system is consulted, so it answers even when the extension providing the remote\n file system is not loaded.\n\n history:\n - unstable: v2.0.0\n\n @param file_system The file system the path is meant for.\n @param path The path to check. Borrowed for the call only.\n @param path_length The length of `path` in bytes. `path` need not be null-terminated and may be NULL only when this\n is 0.\n @param out_is_remote Receives whether the path names a remote file.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_system_path_is_remote(
         file_system: duckdb_v2_file_system_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         out_is_remote: *mut bool,
         err: *mut duckdb_v2_error_info_handle,
@@ -1673,10 +1672,10 @@ unsafe extern "C" {
     #[doc = " Expands a path as the file system does when opening it: a leading `~` becomes the home directory, as the\n `home_directory` setting configures it.\n\n A path without anything to expand is handed back as it is. The expanded path is handed to `sink` in a single call.\n\n history:\n - unstable: v2.0.0\n\n @param file_system The file system whose settings expand the path.\n @param path The path to expand. Borrowed for the call only.\n @param path_length The length of `path` in bytes. `path` need not be null-terminated and may be NULL only when this\n is 0.\n @param sink Receives the expanded path in a single call. Borrowed for the duration of that call; see `text_sink` for\n the full contract.\n @param user_data Opaque pointer passed through to `sink` untouched. May be NULL.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_system_path_expand(
         file_system: duckdb_v2_file_system_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         sink: duckdb_v2_text_sink_fn,
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -1684,10 +1683,10 @@ unsafe extern "C" {
     #[doc = " Finds the files matching a glob pattern, e.g. `*.csv` or `data_?.json` in a directory, handing each matched path to\n `callback`.\n\n The pattern is routed the way `duckdb_v2_file_system_open()` routes a path, so globbing a remote path may reach out\n to the file system handling it, and is only supported where that file system supports it. A pattern without glob\n characters matches the file it names, if there is one. Matching nothing is not an error. In which order the paths are\n handed over is up to the file system.\n\n history:\n - unstable: v2.0.0\n\n @param file_system The file system to glob in.\n @param pattern The glob pattern. Borrowed for the call only.\n @param pattern_length The length of `pattern` in bytes. `pattern` need not be null-terminated and may be NULL only\n when this is 0.\n @param callback Invoked once per matched path.\n @param user_data Opaque pointer passed through to `callback` untouched. May be NULL.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_system_path_glob(
         file_system: duckdb_v2_file_system_handle,
-        pattern: *const ::std::os::raw::c_char,
+        pattern: *const ::core::ffi::c_char,
         pattern_length: idx_t,
         callback: duckdb_v2_file_system_path_glob_callback_fn,
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -1695,9 +1694,9 @@ unsafe extern "C" {
     #[doc = " Moves, or renames, a file from one path to another.\n\n The move is handled by the file system `source` routes to, the way `duckdb_v2_file_system_open()` routes a path;\n moving a file between two file systems is not supported. Whether an existing file at `target` is replaced, and\n whether the move is atomic, is up to that file system.\n\n history:\n - unstable: v2.0.0\n\n @param file_system The file system to move the file in.\n @param source The path of the file to move. Borrowed for the call only.\n @param source_length The length of `source` in bytes. `source` need not be null-terminated and may be NULL only when\n this is 0.\n @param target The path to move the file to. Borrowed for the call only.\n @param target_length The length of `target` in bytes. `target` need not be null-terminated and may be NULL only when\n this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_system_path_move(
         file_system: duckdb_v2_file_system_handle,
-        source: *const ::std::os::raw::c_char,
+        source: *const ::core::ffi::c_char,
         source_length: idx_t,
-        target: *const ::std::os::raw::c_char,
+        target: *const ::core::ffi::c_char,
         target_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -1706,7 +1705,7 @@ unsafe extern "C" {
     #[doc = " Removes the file at a path, if there is one.\n\n The path is routed the way `duckdb_v2_file_system_open()` routes it. A path with no file is not an error:\n `out_removed` then receives false. A file that exists but cannot be removed is.\n\n history:\n - unstable: v2.0.0\n\n @param file_system The file system to remove the file from.\n @param path The path of the file to remove. Borrowed for the call only.\n @param path_length The length of `path` in bytes. `path` need not be null-terminated and may be NULL only when this\n is 0.\n @param out_removed Optional. Receives whether a file was removed.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_system_path_remove(
         file_system: duckdb_v2_file_system_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         out_removed: *mut bool,
         err: *mut duckdb_v2_error_info_handle,
@@ -1716,7 +1715,7 @@ unsafe extern "C" {
     #[doc = " Reads from the file into a caller-supplied buffer.\n\n Reads up to `buffer_size` bytes from the file's current position, advancing it by however many were read. Fewer bytes\n than asked for is normal at the end of the file, and zero means there is nothing left; neither is an error. The file\n must have been opened with `FILE_FLAG_READ`.\n\n Use `duckdb_v2_file_read_at()` to read at an explicit offset instead, which leaves the position alone and so can run\n on several threads at once.\n\n history:\n - unstable: v2.0.0\n\n @param file The file to read from.\n @param buffer A caller-owned buffer of at least `buffer_size` bytes, receiving what was read.\n @param buffer_size The maximum number of bytes to read.\n @param bytes_read Receives how many bytes were actually read, which may be fewer than `buffer_size` at the end of the\n file.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_read(
         file: duckdb_v2_file_handle,
-        buffer: *mut ::std::os::raw::c_void,
+        buffer: *mut ::core::ffi::c_void,
         buffer_size: idx_t,
         bytes_read: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
@@ -1726,7 +1725,7 @@ unsafe extern "C" {
     #[doc = " Writes a caller-supplied buffer to the file.\n\n Writes up to `buffer_size` bytes at the file's current position, advancing it by however many were written. The file\n must have been opened with `FILE_FLAG_WRITE` or `FILE_FLAG_APPEND`. Writes may be buffered; use\n `duckdb_v2_file_sync()` to force them out.\n\n Use `duckdb_v2_file_write_at()` to write at an explicit offset instead, which leaves the position alone and so can\n run on several threads at once.\n\n history:\n - unstable: v2.0.0\n\n @param file The file to write to.\n @param buffer A caller-owned buffer of at least `buffer_size` bytes, holding what to write.\n @param buffer_size The number of bytes to write.\n @param bytes_written Receives how many bytes were actually written.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_write(
         file: duckdb_v2_file_handle,
-        buffer: *const ::std::os::raw::c_void,
+        buffer: *const ::core::ffi::c_void,
         buffer_size: idx_t,
         bytes_written: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
@@ -1736,7 +1735,7 @@ unsafe extern "C" {
     #[doc = " Reads from a fixed offset, without moving the file's position.\n\n Reads up to `buffer_size` bytes starting at `location`. Like `duckdb_v2_file_read()`, fewer bytes than asked for\n means the end of the file was reached, and zero means `location` is at or past it; neither is an error. Short of the\n end of the file the buffer is always filled. The file's read/write position is untouched, which is what makes this\n safe to call from several threads at once -- provided the file was opened with `FILE_FLAG_PARALLEL_ACCESS`. A file\n that reports a size of 0 whatever it holds, such as one in `/proc`, is read through its position, which is put back\n afterwards. Such reads of one file run one at a time, and must not run alongside `duckdb_v2_file_read()`,\n `duckdb_v2_file_write()` or `duckdb_v2_file_seek()` on the same file.\n\n The file must have been opened with `FILE_FLAG_READ`. A file that cannot seek, such as a pipe or a file its virtual\n file system reports as not seekable, cannot be read at an offset: read it with `duckdb_v2_file_read()` instead.\n\n history:\n - unstable: v2.0.0\n\n @param file The file to read from.\n @param buffer A caller-owned buffer of at least `buffer_size` bytes, receiving what was read.\n @param buffer_size The maximum number of bytes to read.\n @param location The absolute byte offset to read from, measured from the start of the file.\n @param bytes_read Receives how many bytes were actually read, which is fewer than `buffer_size` only at the end of\n the file.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_read_at(
         file: duckdb_v2_file_handle,
-        buffer: *mut ::std::os::raw::c_void,
+        buffer: *mut ::core::ffi::c_void,
         buffer_size: idx_t,
         location: idx_t,
         bytes_read: *mut idx_t,
@@ -1747,7 +1746,7 @@ unsafe extern "C" {
     #[doc = " Writes at a fixed offset, without moving the file's position.\n\n Writes up to `buffer_size` bytes starting at `location`, extending the file when the offset is past its end, and\n reports how many were written, like `duckdb_v2_file_write()`. The file's read/write position is untouched, which is\n what makes this safe to call from several threads at once -- provided the file was opened with\n `FILE_FLAG_PARALLEL_ACCESS`, and that the threads write disjoint ranges.\n\n The file must have been opened with `FILE_FLAG_WRITE`. A file that cannot seek, such as a pipe or a file its virtual\n file system reports as not seekable, cannot be written at an offset: write it with `duckdb_v2_file_write()` instead.\n Writes may be buffered; use `duckdb_v2_file_sync()` to force them out.\n\n history:\n - unstable: v2.0.0\n\n @param file The file to write to.\n @param buffer A caller-owned buffer of at least `buffer_size` bytes, holding what to write.\n @param buffer_size The number of bytes to write.\n @param location The absolute byte offset to write at, measured from the start of the file.\n @param bytes_written Receives how many bytes were actually written.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_write_at(
         file: duckdb_v2_file_handle,
-        buffer: *const ::std::os::raw::c_void,
+        buffer: *const ::core::ffi::c_void,
         buffer_size: idx_t,
         location: idx_t,
         bytes_written: *mut idx_t,
@@ -1802,7 +1801,7 @@ unsafe extern "C" {
     #[doc = " Reports what is known about a path, without opening it.\n\n Routed to whichever file system handles the path. A path with nothing there is a result rather than an error:\n `exists` is `false` and no metadata is produced. Otherwise the type is always answered: a regular file, a directory,\n a pipe or something else. Size, modification time and version tag are filled in as far as the file system knows them\n by path; each getter reports whether its field is known. The local file system answers all of them from one system\n call, and a virtual file system answers whatever its path-level \"stat\" callback reports.\n\n history:\n - unstable: v2.1.0\n\n @param file_system The file system to ask.\n @param path The path to report on. Borrowed for the call only.\n @param path_length The length of `path` in bytes. `path` need not be null-terminated and may be NULL only when this\n is 0.\n @param metadata On success, receives the metadata, or null when the path does not exist. Owned by the caller; destroy\n via `duckdb_v2_file_metadata_destroy()`.\n @param exists Receives whether the path exists.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_system_stat(
         file_system: duckdb_v2_file_system_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         metadata: *mut duckdb_v2_file_metadata_handle,
         exists: *mut bool,
@@ -1813,7 +1812,7 @@ unsafe extern "C" {
     #[doc = " Lists the entries of a directory.\n\n Each entry is the name of a file or subdirectory relative to the directory, with whatever the file system already\n knew about it. A directory the file system knows does not exist is reported as `ERROR_IO_FILE_NOT_FOUND`. A file\n system without directories, such as an object store, cannot tell a missing directory from an empty one and yields an\n empty listing.\n\n history:\n - unstable: v2.1.0\n\n @param file_system The file system to act through.\n @param path The directory to list. Borrowed for the call only.\n @param path_length The length of `path` in bytes. `path` need not be null-terminated and may be NULL only when this\n is 0.\n @param listing On success, receives the listing. Owned by the caller; destroy via `duckdb_v2_file_listing_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_system_list(
         file_system: duckdb_v2_file_system_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         listing: *mut duckdb_v2_file_listing_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -1823,7 +1822,7 @@ unsafe extern "C" {
     #[doc = " Creates a directory, including any missing parents. Neither an existing directory nor a missing parent is an error.\n\n history:\n - unstable: v2.1.0\n\n @param file_system The file system to act through.\n @param path The path of the directory to create. Borrowed for the call only.\n @param path_length The length of `path` in bytes. `path` need not be null-terminated and may be NULL only when this\n is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_system_create_directory(
         file_system: duckdb_v2_file_system_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -1832,7 +1831,7 @@ unsafe extern "C" {
     #[doc = " Removes a directory and everything inside it. A directory the file system knows does not exist is reported as\n `ERROR_IO_FILE_NOT_FOUND`. A file system without directories, such as an object store, cannot tell a missing\n directory from an empty one and succeeds.\n\n history:\n - unstable: v2.1.0\n\n @param file_system The file system to act through.\n @param path The path of the directory to remove. Borrowed for the call only.\n @param path_length The length of `path` in bytes. `path` need not be null-terminated and may be NULL only when this\n is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_system_remove_directory(
         file_system: duckdb_v2_file_system_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -1890,7 +1889,7 @@ unsafe extern "C" {
     #[doc = " Reads the tag that identifies this version of the file's contents, and whether one is known at all. The tag is\n borrowed: valid as long as the view is, and until the version tag of the viewed metadata is next set.\n\n history:\n - unstable: v2.1.0\n\n @param metadata The metadata to read.\n @param version_tag Receives the borrowed tag, or an empty string when none is known.\n @param version_tag_length Receives the length of `*version_tag` in bytes. `*version_tag` is not guaranteed to be\n null-terminated.\n @param is_known Receives whether a version tag is known.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_metadata_view_get_version_tag(
         metadata: duckdb_v2_file_metadata_view_handle,
-        version_tag: *mut *const ::std::os::raw::c_char,
+        version_tag: *mut *const ::core::ffi::c_char,
         version_tag_length: *mut idx_t,
         is_known: *mut bool,
         err: *mut duckdb_v2_error_info_handle,
@@ -1900,7 +1899,7 @@ unsafe extern "C" {
     #[doc = " Retrieves a named value of the metadata.\n\n Named values are whatever travels with a file besides its typed fields: what a file system reported about it, what a\n virtual file system attached to a listing entry, and in an \"open\" callback also the hints the caller of\n `duckdb_v2_file_system_open()` set. Their meaning is up to the file system that handles the file. Names are\n case-sensitive. A name with no value is not an error, and null is returned. The typed fields are not reachable by\n name. The returned value is owned by the caller and must be destroyed via `duckdb_v2_value_destroy()`.\n\n history:\n - unstable: v2.1.0\n\n @param metadata The metadata to read.\n @param name The name of the value. Borrowed for the call only.\n @param name_length The length of `name` in bytes. `name` need not be null-terminated and may be NULL only when this\n is 0.\n @param value Receives the value, or null if there is none under that name. Owned by the caller; destroy via\n `duckdb_v2_value_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_metadata_view_get_value(
         metadata: duckdb_v2_file_metadata_view_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         value: *mut duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -1910,7 +1909,7 @@ unsafe extern "C" {
     #[doc = " Attaches a named value to the metadata.\n\n This is how a caller hands a hint to the file system that opens a file, and how a virtual file system carries\n something of its own from a listing to the open of a listed file, such as an object's generation: set on the metadata\n of an entry the \"glob\" callback reports, it is there again in the metadata the \"open\" callback receives when the\n engine opens that entry. The name and the value are borrowed and copied. Setting the same name again replaces the\n previous value. Names are case-sensitive and values are kept as given: a file system that reads a value casts it to\n the type it needs, and fails the open for one that cannot be. The names `type`, `file_size`, `last_modified` and\n `etag`, in any case, belong to the typed fields and are rejected.\n\n history:\n - unstable: v2.1.0\n\n @param metadata The metadata to set the value on.\n @param name The name of the value. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` need not be null-terminated and may be NULL only when this\n is 0.\n @param value The value. Borrowed and copied.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_metadata_set_value(
         metadata: duckdb_v2_file_metadata_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         value: duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -1952,7 +1951,7 @@ unsafe extern "C" {
     #[doc = " Sets the tag that identifies this version of the file's contents, such as an HTTP ETag.\n\n Optional. A tag that changes whenever the contents do is the most reliable way for the engine to validate what it\n cached from the file. The tag is borrowed and copied.\n\n history:\n - unstable: v2.1.0\n\n @param metadata The metadata to fill in.\n @param version_tag The version tag. Borrowed and copied.\n @param version_tag_length The length of `version_tag` in bytes. `version_tag` need not be null-terminated and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_metadata_set_version_tag(
         metadata: duckdb_v2_file_metadata_handle,
-        version_tag: *const ::std::os::raw::c_char,
+        version_tag: *const ::core::ffi::c_char,
         version_tag_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -1972,7 +1971,7 @@ unsafe extern "C" {
     #[doc = " Adds one entry to a listing.\n\n What the path means depends on which callback the listing is reported from, and matches what\n `duckdb_v2_file_system_list()` and `duckdb_v2_file_system_path_glob()` hand to their callers. From the \"list\"\n callback it is the entry's name relative to the directory listed, which the caller joins onto that directory. From\n the \"glob\" callback it is the full path of a matching file, which the engine opens as given, since the matches of one\n pattern can lie in different directories. The path is borrowed and copied. Entries are reported in the order they are\n added.\n\n The optional metadata is what the listing already knows about the entry, such as its size, modification time and\n version tag; the engine hands it back to the \"open\" callback when it opens the entry, so the file system need not\n fetch it again. It is borrowed and copied, so the same owned metadata can be refilled for the next entry, and a view\n of another listing's entry can be passed as it is. The entry's type is `type`, whatever type the metadata holds.\n\n history:\n - unstable: v2.1.0\n\n @param listing The listing to add to.\n @param path The name or path of the entry. Borrowed and copied.\n @param path_length The length of `path` in bytes. `path` need not be null-terminated and may be NULL only when this\n is 0.\n @param type What the entry is. From the \"list\" callback, whatever the entry is. From the \"glob\" callback every entry\n is a file the engine will open, so `FILE_TYPE_REGULAR`, or `FILE_TYPE_PIPE` for a stream.\n @param metadata Optional. What is known about the entry. Borrowed and copied.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_file_listing_add_entry(
         listing: duckdb_v2_file_listing_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         type_: DUCKDB_V2_FILE_TYPE,
         metadata: duckdb_v2_file_metadata_view_handle,
@@ -2000,7 +1999,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_file_listing_view_get_entry_path(
         listing: duckdb_v2_file_listing_view_handle,
         index: idx_t,
-        path: *mut *const ::std::os::raw::c_char,
+        path: *mut *const ::core::ffi::c_char,
         path_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2035,7 +2034,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_function_bind_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the call site a bind callback is binding. Every function family's bind callback receives\n this handle next to its own bind info. It gives access to the arguments of the call, the function's user data, and\n the bind data.\n\n The arguments form one list in four parts, in this order:\n\n 1. one argument per positional-only and standard parameter, in declaration order.\n 2. the arguments `*args` received, in call order.\n 3. one argument per named-only parameter, in declaration order.\n 4. the arguments `**kwargs` received, in call order.\n\n How the caller passed an argument does not matter: a standard parameter passed by name is at its declared position. A\n parameter the call omitted is present with its default value. See `duckdb_v2_function_bind_get_arg_count()` for the\n size of each part."]
 pub type duckdb_v2_function_bind_info_handle = *mut _duckdb_v2_function_bind_info;
@@ -2043,7 +2042,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set on the function being bound, e.g. via `duckdb_v2_scalar_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_function_bind_get_user_data(
         info: duckdb_v2_function_bind_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -2089,7 +2088,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_function_bind_get_arg_name(
         info: duckdb_v2_function_bind_info_handle,
         index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2098,7 +2097,7 @@ unsafe extern "C" {
     #[doc = " Looks up the index of an argument by name.\n\n Names are matched case-insensitively, against the names a caller can pass an argument by: those of the standard and\n named-only parameters, and those `**kwargs` received. Positional-only parameters are skipped, so `f(1, x := 2)` with\n a positional-only `x` finds the argument `**kwargs` received. A name the call did not pass is not an error: `found`\n receives false and `index` is left untouched. A standard or named-only parameter is always found, as the call either\n passed it or it carries its default value.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param name The name to look up. Borrowed for the call only.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param index Receives the index of the argument, if found.\n @param found Receives whether the call has an argument of that name.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_function_bind_get_arg_index(
         info: duckdb_v2_function_bind_info_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         index: *mut idx_t,
         found: *mut bool,
@@ -2109,7 +2108,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_function_docs {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the documentation of a function overload. Taken from the function it documents with\n `duckdb_v2_scalar_function_get_docs()`, `duckdb_v2_aggregate_function_get_docs()`,\n `duckdb_v2_table_function_get_docs()`, `duckdb_v2_pragma_function_get_docs()` or\n `duckdb_v2_macro_function_get_docs()`, and valid for as long as that function handle is; the caller never destroys\n it."]
 pub type duckdb_v2_function_docs_handle = *mut _duckdb_v2_function_docs;
@@ -2117,7 +2116,7 @@ unsafe extern "C" {
     #[doc = " Sets the description of the function overload.\n\n The description is borrowed and copied. Calling this again replaces the previous description.\n\n history:\n - unstable: v2.0.0\n\n @param docs The documentation to set the description of.\n @param description The description to set. Borrowed and copied.\n @param description_length The length of `description` in bytes. `description` need not be null-terminated and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_function_docs_set_description(
         docs: duckdb_v2_function_docs_handle,
-        description: *const ::std::os::raw::c_char,
+        description: *const ::core::ffi::c_char,
         description_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2126,9 +2125,9 @@ unsafe extern "C" {
     #[doc = " Adds an example of calling the function overload.\n\n The title and the example are borrowed and copied, and examples are reported in the order they were added.\n\n history:\n - unstable: v2.0.0\n\n @param docs The documentation to add the example to.\n @param title Optional. The title of the example; NULL or empty for none. Borrowed and copied.\n @param title_length The length of `title` in bytes. `title` need not be null-terminated and may be NULL only when\n this is 0.\n @param example The example, e.g. a SQL expression calling the function. Borrowed and copied.\n @param example_length The length of `example` in bytes. `example` need not be null-terminated and may be NULL only\n when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_function_docs_add_example(
         docs: duckdb_v2_function_docs_handle,
-        title: *const ::std::os::raw::c_char,
+        title: *const ::core::ffi::c_char,
         title_length: idx_t,
-        example: *const ::std::os::raw::c_char,
+        example: *const ::core::ffi::c_char,
         example_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2137,7 +2136,7 @@ unsafe extern "C" {
     #[doc = " Adds a category the function overload belongs to, e.g. \"string\" or \"aggregate\".\n\n The category is borrowed and copied, and categories are reported in the order they were added.\n\n history:\n - unstable: v2.0.0\n\n @param docs The documentation to add the category to.\n @param category The category. Borrowed and copied.\n @param category_length The length of `category` in bytes. `category` need not be null-terminated and may be NULL only\n when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_function_docs_add_category(
         docs: duckdb_v2_function_docs_handle,
-        category: *const ::std::os::raw::c_char,
+        category: *const ::core::ffi::c_char,
         category_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2164,7 +2163,7 @@ pub enum DUCKDB_V2_FUNCTION_PARAMETER_KIND {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_function_signature {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! An opaque handle to a function signature. Carries the function's parameters and return type."]
 pub type duckdb_v2_function_signature_handle = *mut _duckdb_v2_function_signature;
@@ -2172,7 +2171,7 @@ unsafe extern "C" {
     #[doc = " Adds a parameter to a signature.\n\n The kind decides how a caller passes the argument; see `DUCKDB_V2_FUNCTION_PARAMETER_KIND`. The signature keeps its\n parameters ordered by kind, and parameters of the same kind in the order they were added, so parameters of different\n kinds can be added in any order. A default value makes the parameter optional; `*args` and `**kwargs` cannot have\n one.\n\n Registration fails when two parameters share a name, when the signature has more than one `*args` or `**kwargs`\n parameter, or when a standard parameter without a default value follows one with a default value.\n\n history:\n - unstable: v2.0.0\n\n @param sig The signature to configure.\n @param name The parameter name. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param type The parameter type. ANY accepts an argument of any type without casting it. Borrowed and copied.\n @param value Optional default value, borrowed and copied. Will be cast to the parameter type.\n @param kind How a caller passes the argument for the parameter.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_function_signature_add_parameter(
         sig: duckdb_v2_function_signature_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         type_: duckdb_v2_logical_type_handle,
         value: duckdb_v2_value_handle,
@@ -2191,9 +2190,9 @@ unsafe extern "C" {
 unsafe extern "C" {
     #[doc = " Renders a name as a SQL identifier, quoting and escaping only when required.\n\n Produces the SQL text for the name: the name itself when it is already a legal bare identifier, or the name\n double-quoted with interior double quotes doubled when it is a keyword or contains characters that require quoting.\n This is the engine's own identifier rendering, so the result parses back to a name equal to the input.\n\n Writes into a caller-supplied buffer, so nothing is allocated on the caller's behalf and nothing has to be freed.\n Pass `out_text = NULL` to size the buffer without rendering into it: out_length then receives the length, and\n out_capacity is ignored. With `out_text != NULL`, out_capacity must be at least `out_length + 1`, or the call returns\n ERROR_INPUT_OBJECT_SIZE with out_length set to the required length and out_text left untouched.\n\n out_length never counts the terminator, but a successful write always appends one, so the buffer is usable as a C\n string.\n\n DuckDB treats names such as catalog entries, columns and parameters as SQL identifiers, matched case-insensitively:\n compare two identifiers case-insensitively rather than byte for byte, and render one into SQL through this function\n rather than embedding it raw. The catalog preserves casing; some registries (config settings) canonicalize to\n lowercase. An identifier passed into the API must be valid UTF-8; otherwise the call fails with\n `ERROR_INPUT_INVALID`.\n\n history:\n - unstable: v2.0.0\n\n @param name The name to render. Borrowed for the call only.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param out_text Caller-owned buffer receiving the text plus a null terminator, or NULL to only report the required\n length in out_length.\n @param out_capacity Bytes available in out_text, terminator included. Ignored when out_text is NULL.\n @param out_length Receives the text length excluding the null terminator — written on success and on\n ERROR_INPUT_OBJECT_SIZE.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_identifier_render_quoted(
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
-        out_text: *mut ::std::os::raw::c_char,
+        out_text: *mut ::core::ffi::c_char,
         out_capacity: idx_t,
         out_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
@@ -2213,7 +2212,7 @@ pub enum DUCKDB_V2_INDEX_STRATEGY_KIND {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_index_type {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to an index type being built. Created with `duckdb_v2_index_type_create()`, configured with\n `duckdb_v2_index_type_set_name()`, `duckdb_v2_index_type_set_create_callback()` and the other setters, made available\n with `duckdb_v2_instance_register_index_type()` or `duckdb_v2_extension_register_index_type()`, and destroyed with\n `duckdb_v2_index_type_destroy()`."]
 pub type duckdb_v2_index_type_handle = *mut _duckdb_v2_index_type;
@@ -2221,7 +2220,7 @@ pub type duckdb_v2_index_type_handle = *mut _duckdb_v2_index_type;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_index_strategy {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to a strategy of an index type being built. Obtained from\n `duckdb_v2_index_type_add_strategy()`, filled in with `duckdb_v2_index_strategy_set_function_name()` and the other\n setters, and valid until the index type is destroyed with `duckdb_v2_index_type_destroy()`. It is never destroyed on\n its own."]
 pub type duckdb_v2_index_strategy_handle = *mut _duckdb_v2_index_strategy;
@@ -2229,7 +2228,7 @@ pub type duckdb_v2_index_strategy_handle = *mut _duckdb_v2_index_strategy;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_index_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to one index of an index type, received by every callback of the index type and valid only\n for the duration of that call. Describes the index, e.g. `duckdb_v2_index_info_get_key_type()`, and gives access to\n the user data of the index type and to the state of the index. The create callback sets the state through it with\n `duckdb_v2_index_info_set_state()`."]
 pub type duckdb_v2_index_info_handle = *mut _duckdb_v2_index_info;
@@ -2237,7 +2236,7 @@ pub type duckdb_v2_index_info_handle = *mut _duckdb_v2_index_info;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_index_scan_keys {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the scan keys of a scan: the filters of the table scan that match a filter strategy of\n the index type. Obtained from `duckdb_v2_index_scan_init_info_get_scan_keys()` and valid only for the duration of the\n callback that obtained it. Read with `duckdb_v2_index_scan_keys_get_count()` and the getters that take the index of a\n scan key."]
 pub type duckdb_v2_index_scan_keys_handle = *mut _duckdb_v2_index_scan_keys;
@@ -2245,7 +2244,7 @@ pub type duckdb_v2_index_scan_keys_handle = *mut _duckdb_v2_index_scan_keys;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_index_scan_init_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to a scan that is being started, received by the scan init callback and valid only for the\n duration of that call. Gives the scan keys and the number of rows in the table, and takes the scan state via\n `duckdb_v2_index_scan_init_info_set_scan_state()`, a row limit via `duckdb_v2_index_scan_init_info_set_row_limit()`,\n or the refusal of the index via `duckdb_v2_index_scan_init_info_decline()`."]
 pub type duckdb_v2_index_scan_init_info_handle = *mut _duckdb_v2_index_scan_init_info;
@@ -2253,16 +2252,16 @@ pub type duckdb_v2_index_scan_init_info_handle = *mut _duckdb_v2_index_scan_init
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_index_scan_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to one step of a scan, received by the scan callback and valid only for the duration of that\n call. Gives the scan state, and the vector to write row ids to via `duckdb_v2_index_scan_info_get_row_ids()`, and\n takes the number written via `duckdb_v2_index_scan_info_set_count()`."]
 pub type duckdb_v2_index_scan_info_handle = *mut _duckdb_v2_index_scan_info;
-pub type duckdb_v2_index_type_create_callback_fn = ::std::option::Option<
+pub type duckdb_v2_index_type_create_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(info: duckdb_v2_index_info_handle, err: *mut duckdb_v2_error_info_handle),
 >;
 pub type duckdb_v2_index_type_destroy_callback_fn =
-    ::std::option::Option<unsafe extern "C" fn(info: duckdb_v2_index_info_handle)>;
-pub type duckdb_v2_index_type_append_callback_fn = ::std::option::Option<
+    ::core::option::Option<unsafe extern "C" fn(info: duckdb_v2_index_info_handle)>;
+pub type duckdb_v2_index_type_append_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_index_info_handle,
         keys: duckdb_v2_data_chunk_handle,
@@ -2270,7 +2269,7 @@ pub type duckdb_v2_index_type_append_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_index_type_delete_callback_fn = ::std::option::Option<
+pub type duckdb_v2_index_type_delete_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_index_info_handle,
         keys: duckdb_v2_data_chunk_handle,
@@ -2278,13 +2277,13 @@ pub type duckdb_v2_index_type_delete_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_index_type_clear_callback_fn = ::std::option::Option<
+pub type duckdb_v2_index_type_clear_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(info: duckdb_v2_index_info_handle, err: *mut duckdb_v2_error_info_handle),
 >;
-pub type duckdb_v2_index_type_size_callback_fn = ::std::option::Option<
+pub type duckdb_v2_index_type_size_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(info: duckdb_v2_index_info_handle, size: *mut idx_t, err: *mut duckdb_v2_error_info_handle),
 >;
-pub type duckdb_v2_index_type_scan_init_callback_fn = ::std::option::Option<
+pub type duckdb_v2_index_type_scan_init_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_index_info_handle,
         init: duckdb_v2_index_scan_init_info_handle,
@@ -2292,7 +2291,7 @@ pub type duckdb_v2_index_type_scan_init_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_index_type_scan_callback_fn = ::std::option::Option<
+pub type duckdb_v2_index_type_scan_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_index_info_handle,
         scan: duckdb_v2_index_scan_info_handle,
@@ -2312,7 +2311,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the index type.\n\n This is the name `CREATE INDEX ... USING <name>` refers to the index type by, matched case-insensitively, and the\n name `duckdb_index_types()` lists it under. The name is borrowed and copied. Calling this again replaces the previous\n name. A name must be set before registration.\n\n history:\n - unstable: v2.1.0\n\n @param type The index type to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_index_type_set_name(
         type_: duckdb_v2_index_type_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2387,7 +2386,7 @@ unsafe extern "C" {
     #[doc = " Sets the schema of the scalar function of the strategy. Without this call it is `main`.\n\n It is the schema of the function in the system catalog, matched case-insensitively. That is `main` for the functions\n DuckDB provides and for the functions extensions register, including those registered with\n `duckdb_v2_connection_register_scalar_function()` or `duckdb_v2_extension_register_scalar_function()`, unless the\n function was given another schema with `duckdb_v2_scalar_function_set_schema()`. A function of the same name in\n another schema, or in another catalog than the system catalog, does not match. The schema is borrowed and copied.\n Calling this again replaces the previous schema.\n\n history:\n - unstable: v2.1.0\n\n @param strategy The strategy to set the function schema of.\n @param schema The name of the schema. Borrowed and copied.\n @param schema_length The length of `schema` in bytes. `schema` must be valid UTF-8, need not be null-terminated, and\n must not be empty.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_index_strategy_set_function_schema(
         strategy: duckdb_v2_index_strategy_handle,
-        schema: *const ::std::os::raw::c_char,
+        schema: *const ::core::ffi::c_char,
         schema_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2396,7 +2395,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the scalar function of the strategy. Required: registration fails for an index type with a strategy\n that has no function name.\n\n The function is named as the bound function is, matched case-insensitively. A call through an alias carries the name\n of the alias, so each spelling gets a strategy of its own, and a macro is the functions of its body.\n\n Operators are functions: `=`, `!=`, `<`, `<=`, `>`, `>=`, `IS DISTINCT FROM`, `IS NOT DISTINCT FROM`. These names\n stand for the comparisons DuckDB provides, in the schema `main`, and for nothing else: a function a user registered\n under the name of a comparison never matches. `key BETWEEN lower AND upper` always arrives as two scan keys, one\n comparison per bound with the key at position 0: `>=` or `>` for the lower bound and `<=` or `<` for the upper bound,\n depending on whether the bound is included. So an index type declares the comparison functions and never `__between`:\n declaring it is not refused, but it never matches. If only one of the two comparisons is declared, only that scan key\n arrives.\n\n `key IN (constants)` is not a function call and matches as `list_contains(list, key)` of the schema `main`: declare\n `list_contains` with the key argument 1. The scan key has one argument, a LIST of the type of the key holding the\n constants that are not NULL, which may be none. A call of `list_contains` with a constant list matches the same\n strategy and passes its list as it is.\n\n The name is borrowed and copied. Calling this again replaces the previous name.\n\n history:\n - unstable: v2.1.0\n\n @param strategy The strategy to set the function name of.\n @param name The name of the scalar function. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and must\n not be empty.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_index_strategy_set_function_name(
         strategy: duckdb_v2_index_strategy_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2437,7 +2436,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_index_type_set_user_data()`. Valid in every callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The index info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_index_info_get_user_data(
         info: duckdb_v2_index_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -2445,7 +2444,7 @@ unsafe extern "C" {
     #[doc = " Sets the state of the index being created.\n\n The state is what the other callbacks of the index type find the index by, via `duckdb_v2_index_info_get_state()`.\n DuckDB only carries the pointer: the destroy callback releases what it points to, once, also when the create callback\n reports an error after setting it. Valid in the create callback only, and fails in every other one. Calling this\n again replaces the previous pointer, which the destroy callback then never sees.\n\n history:\n - unstable: v2.1.0\n\n @param info The index info handle.\n @param state The state pointer. May be null.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_index_info_set_state(
         info: duckdb_v2_index_info_handle,
-        state: *mut ::std::os::raw::c_void,
+        state: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -2453,7 +2452,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the state of the index, set by the create callback via `duckdb_v2_index_info_set_state()`.\n\n Valid in every callback. In the create callback it is null until the callback sets it.\n\n history:\n - unstable: v2.1.0\n\n @param info The index info handle.\n @param state Receives the state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_index_info_get_state(
         info: duckdb_v2_index_info_handle,
-        state: *mut *mut ::std::os::raw::c_void,
+        state: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -2461,7 +2460,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the name of the index. Valid in every callback.\n\n The name is borrowed and valid only for the duration of the callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The index info handle.\n @param name Receives a borrowed pointer to the index name. Valid only for the duration of the callback.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_index_info_get_index_name(
         info: duckdb_v2_index_info_handle,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2496,7 +2495,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_index_info_get_option_name(
         info: duckdb_v2_index_info_handle,
         index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2607,7 +2606,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the pointer of the scan state the scan init callback set via\n `duckdb_v2_index_scan_init_info_set_scan_state()`.\n\n history:\n - unstable: v2.1.0\n\n @param scan The scan info handle.\n @param state Receives the scan state pointer, or null if the scan init callback set none.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_index_scan_info_get_scan_state(
         scan: duckdb_v2_index_scan_info_handle,
-        state: *mut *mut ::std::os::raw::c_void,
+        state: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -2659,15 +2658,15 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_attach_options {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An opaque, owned handle to the `(KEY value)` options of one `duckdb_v2_instance_attach()` call, as SQL `ATTACH`\n accepts them. Created from the instance handle it will be used with via `duckdb_v2_attach_options_create()`; destroy\n it via `duckdb_v2_attach_options_destroy()`."]
 pub type duckdb_v2_attach_options_handle = *mut _duckdb_v2_attach_options;
 #[doc = " Initializes an instance that `duckdb_v2_instance_open_shared()` has just created, before the instance is shared:\n calls for the same file wait until it returns. It can, for instance, write GLOBAL settings that cannot be given at\n startup, or create a connection and run SQL that sets up the database.\n\n `err` is a live error slot, never NULL. Populate it with `duckdb_v2_error_info_set_code()` /\n `duckdb_v2_error_info_set_text()` to fail the initialization; do not destroy it.\n\n The callback must not throw or unwind across the boundary, and must not open the same file through\n `duckdb_v2_instance_open_shared()`, which would wait for the callback to return."]
-pub type duckdb_v2_instance_init_callback_fn = ::std::option::Option<
+pub type duckdb_v2_instance_init_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         instance: duckdb_v2_instance_handle,
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
@@ -2683,9 +2682,9 @@ unsafe extern "C" {
     #[doc = " Creates an instance under the environment, configured with startup options.\n\n Behaves as `duckdb_v2_instance_create()`, applying the startup options first.\n\n Startup options are (name, value) pairs in two parallel arrays, the values in the textual form SQL `SET` accepts.\n They are the only way to choose an option that cannot change once the instance exists, such as access_mode or\n allow_unsigned_extensions; every other option can be written now or later through `duckdb_v2_instance_get_config()`.\n An option that needs a running instance (the logging options, allowed_directories, allowed_paths,\n disabled_filesystems) returns ERROR_INPUT_INVALID here: write it through the instance's config after creation. A name\n no core option or loaded extension defines is kept for an extension to consume while the instance starts up, and\n creation fails with the names none claimed. The caller destroys the instance via `duckdb_v2_instance_destroy()`.\n\n history:\n - unstable: v2.0.0\n\n @param env The environment.\n @param option_names Optional. An array of option_count option names (canonical or alias). Pass NULL when option_count\n is 0.\n @param option_names_lengths Byte lengths of the entries in `option_names`; element i is the length of\n `option_names[i]`. May be NULL only when `option_names` is NULL.\n @param option_values Optional. An array of option_count values, parallel to option_names, in the textual form SQL\n `SET` accepts. Pass NULL when option_count is 0.\n @param option_values_lengths Byte lengths of the entries in `option_values`; element i is the length of\n `option_values[i]`. May be NULL only when `option_values` is NULL.\n @param option_count The number of startup options.\n @param out_instance Receives the new instance handle.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_instance_create_with_options(
         env: duckdb_v2_environment_handle,
-        option_names: *const *const ::std::os::raw::c_char,
+        option_names: *const *const ::core::ffi::c_char,
         option_names_lengths: *const idx_t,
-        option_values: *const *const ::std::os::raw::c_char,
+        option_values: *const *const ::core::ffi::c_char,
         option_values_lengths: *const idx_t,
         option_count: idx_t,
         out_instance: *mut duckdb_v2_instance_handle,
@@ -2696,15 +2695,15 @@ unsafe extern "C" {
     #[doc = " Opens the database file at `path` in an instance shared through the environment: a new handle to the instance that\n already has the file open, or else to a new instance, created with the startup options, with the file attached as its\n default database.\n\n Every call for the same file returns a new handle to the same instance, so connections created from any of them see\n the same database. The file is identified by its absolute path, as DuckDB resolves it. Destroy each handle via\n `duckdb_v2_instance_destroy()`; the instance is destroyed once the last handle and the last connection on it are, and\n a call for the same file meanwhile waits for it to be, rather than opening the file again while it is being closed.\n\n `init`, when given, is called once with the instance this call creates, before any other call can share it: calls for\n the same file wait until it returns. It is not called when the call shares an existing instance. When it reports an\n error, the instance is destroyed, the call fails with that error, and the next call for the file creates an instance\n again.\n\n An existing instance is shared only when it was created with the same startup options, compared by the settings they\n give: both name the same options, an alias counting as the option it stands for, and each value is equal once\n converted to the option's type, with text compared regardless of case, so that `threads=03` matches `threads=3` and\n `access_mode=read_only` matches `access_mode=READ_ONLY`. The value of an option DuckDB does not know is compared as\n written. Otherwise ERROR_RESOURCE_IN_USE is returned. `:memory:` or an empty view opens a new in-memory instance on\n every call, which is never shared; a named in-memory database such as `:memory:name` is shared like a file. The\n startup options are those of `duckdb_v2_instance_create_with_options()`, with the same restrictions.\n\n A file that an instance of the environment attached with `duckdb_v2_instance_attach()` is not shared, and opening it\n returns an error like a second `duckdb_v2_instance_attach()` would; nor can a file opened here be attached to another\n instance. `duckdb_v2_instance_attach()`, `duckdb_v2_instance_detach()` and `duckdb_v2_instance_set_default()` on a\n shared handle change the instance for every handle to it.\n\n A client cannot compose this from the other functions: telling that two paths name the same file as DuckDB resolves\n it, waiting for an instance whose last handle and connection were just destroyed to finish closing its files, and\n initializing a new instance before another call can share it, all need the engine.\n\n history:\n - unstable: v2.1.0\n\n @param env The environment the instance is shared through.\n @param path Path to the database file, or `:memory:` / an empty view for a new in-memory database.\n @param path_length The length of `path` in bytes. `path` need not be null-terminated and may be NULL only when this\n is 0.\n @param option_names Optional. An array of option_count option names (canonical or alias). Pass NULL when option_count\n is 0.\n @param option_names_lengths Byte lengths of the entries in `option_names`; element i is the length of\n `option_names[i]`. May be NULL only when `option_names` is NULL.\n @param option_values Optional. An array of option_count values, parallel to option_names, in the textual form SQL\n `SET` accepts. Pass NULL when option_count is 0.\n @param option_values_lengths Byte lengths of the entries in `option_values`; element i is the length of\n `option_values[i]`. May be NULL only when `option_values` is NULL.\n @param option_count The number of startup options.\n @param init Optional. Initializes the instance when this call creates it. Pass NULL for none.\n @param init_user_data Opaque pointer passed through to `init` untouched. May be NULL.\n @param out_instance Receives a new handle to the shared instance.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_instance_open_shared(
         env: duckdb_v2_environment_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
-        option_names: *const *const ::std::os::raw::c_char,
+        option_names: *const *const ::core::ffi::c_char,
         option_names_lengths: *const idx_t,
-        option_values: *const *const ::std::os::raw::c_char,
+        option_values: *const *const ::core::ffi::c_char,
         option_values_lengths: *const idx_t,
         option_count: idx_t,
         init: duckdb_v2_instance_init_callback_fn,
-        init_user_data: *mut ::std::os::raw::c_void,
+        init_user_data: *mut ::core::ffi::c_void,
         out_instance: *mut duckdb_v2_instance_handle,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2717,9 +2716,9 @@ unsafe extern "C" {
     #[doc = " Attaches a database to the instance.\n\n Attaches the database at `path` exactly like `ATTACH 'path'`:\n\n - `:memory:` or an empty view attaches a fresh in-memory database.\n - any other path attaches that file, creating it if it does not exist.\n\n `name` is the name to attach under, like `ATTACH ... AS name`; it is how `duckdb_v2_instance_detach()` and\n `duckdb_v2_instance_set_default()` refer to the database. Null, or an empty view, derives the name from the path the\n way SQL `ATTACH` without `AS` does:\n\n - `memory` for `:memory:` or an empty view;\n - otherwise the file name up to its first `.`, without any `?query` parameters (`/data/sales.2024.db` attaches as\n `sales`), with `_db` appended when that is a reserved name such as `system` or `temp`.\n\n Naming is how two files with the same base name, or `:memory:` twice, attach side by side. `options` may be null; it\n carries the `(KEY value)` options of SQL `ATTACH`, for per-database options such as READ_ONLY, BLOCK_SIZE or\n ENCRYPTION_KEY, and must have been created from this instance handle. `make_default` makes the attached database the\n default for connections created afterwards, exactly as a `duckdb_v2_instance_set_default()` call right after the\n attach would; otherwise the default is left alone. A path that is already attached on this or any other instance of\n the environment returns ERROR_RESOURCE_IN_USE, and a name that is already attached fails. Options that only apply at\n startup are passed to `duckdb_v2_instance_create_with_options()`.\n\n history:\n - unstable: v2.0.0\n\n @param instance The instance handle.\n @param name Optional. The name to attach under; null or an empty view for the name derived from the path. Borrowed\n and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param path Path to the database file, or `:memory:` / an empty view for an in-memory database.\n @param path_length The length of `path` in bytes. `path` need not be null-terminated and may be NULL only when this\n is 0.\n @param options Optional attach options created from `instance`, or null to attach with defaults under the derived\n name.\n @param make_default Whether to make the attached database the default for connections created afterwards.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_instance_attach(
         instance: duckdb_v2_instance_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         options: duckdb_v2_attach_options_handle,
         make_default: bool,
@@ -2730,7 +2729,7 @@ unsafe extern "C" {
     #[doc = " Detaches the database attached under `name`.\n\n Detaches it like `DETACH`, checkpointing a file database first. Unlike SQL, the default database may be detached too;\n new connections then start without a default until `duckdb_v2_instance_set_default()` names another, and existing\n connections bound to it keep it alive until their transaction on it ends and fail unqualified DDL afterwards. Returns\n ERROR_INPUT_INVALID when no database is attached under that name. Connections that still reference the database keep\n it alive until they release it.\n\n history:\n - unstable: v2.0.0\n\n @param instance The instance handle.\n @param name The name the database is attached under. Borrowed.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_instance_detach(
         instance: duckdb_v2_instance_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2739,7 +2738,7 @@ unsafe extern "C" {
     #[doc = " Makes the database attached under `name` the default database for connections created from now on.\n\n A connection binds to the default database when it is created, so this does not retarget existing connections: their\n default stays what it was when they connected, or what they chose with `USE`. The default is where unqualified DDL\n and unqualified table lookups that miss the temporary catalog go. It stays the default for new connections until\n another `duckdb_v2_instance_set_default()` call or until it is detached; a connection whose default has been detached\n fails unqualified DDL with a message saying so until it selects another with `USE`. Returns ERROR_INPUT_INVALID when\n no database is attached under that name.\n\n history:\n - unstable: v2.0.0\n\n @param instance The instance handle.\n @param name The name the database is attached under. Borrowed.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_instance_set_default(
         instance: duckdb_v2_instance_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2756,9 +2755,9 @@ unsafe extern "C" {
     #[doc = " Sets one attach option, like a `(KEY value)` entry of SQL `ATTACH`.\n\n The key is matched case-insensitively, as an unquoted SQL identifier is. The setting is passed on as the text a\n quoted SQL literal would produce: the engine casts the options it knows (READ_ONLY, RECOVERY_MODE, TYPE,\n DEFAULT_TABLE, VACUUM_REBUILD_INDEXES, BLOCK_SIZE, ENCRYPTION_KEY, ...) and hands the rest to the storage extension\n that ends up owning the database, which decides what they mean. Keys must be valid UTF-8; an unknown or ill-typed\n option fails the attach. Both views are borrowed and copied. Setting the same key again replaces it.\n\n history:\n - unstable: v2.0.0\n\n @param options The attach options.\n @param key The option name, e.g. READ_ONLY.\n @param key_length The length of `key` in bytes. `key` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param setting The option value, in the textual form a quoted SQL literal would carry.\n @param setting_length The length of `setting` in bytes. `setting` need not be null-terminated and may be NULL only\n when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_attach_options_set(
         options: duckdb_v2_attach_options_handle,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
-        setting: *const ::std::os::raw::c_char,
+        setting: *const ::core::ffi::c_char,
         setting_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2770,7 +2769,7 @@ unsafe extern "C" {
 unsafe extern "C" {
     #[doc = " Returns the version of the linked DuckDB library.\n\n history:\n - unstable: v2.0.0\n\n @param out_version The version string.\n @param out_version_length Receives the length of `*out_version` in bytes. `*out_version` is not guaranteed to be\n null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_library_version(
-        out_version: *mut *const ::std::os::raw::c_char,
+        out_version: *mut *const ::core::ffi::c_char,
         out_version_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2800,9 +2799,9 @@ unsafe extern "C" {
     pub fn duckdb_v2_context_log(
         ctx: duckdb_v2_context_handle,
         level: DUCKDB_V2_LOG_LEVEL,
-        log_type: *const ::std::os::raw::c_char,
+        log_type: *const ::core::ffi::c_char,
         log_type_length: idx_t,
-        message: *const ::std::os::raw::c_char,
+        message: *const ::core::ffi::c_char,
         message_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2812,9 +2811,9 @@ unsafe extern "C" {
     pub fn duckdb_v2_instance_log(
         instance: duckdb_v2_instance_handle,
         level: DUCKDB_V2_LOG_LEVEL,
-        log_type: *const ::std::os::raw::c_char,
+        log_type: *const ::core::ffi::c_char,
         log_type_length: idx_t,
-        message: *const ::std::os::raw::c_char,
+        message: *const ::core::ffi::c_char,
         message_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2824,9 +2823,9 @@ unsafe extern "C" {
     pub fn duckdb_v2_connection_log(
         conn: duckdb_v2_connection_handle,
         level: DUCKDB_V2_LOG_LEVEL,
-        log_type: *const ::std::os::raw::c_char,
+        log_type: *const ::core::ffi::c_char,
         log_type_length: idx_t,
-        message: *const ::std::os::raw::c_char,
+        message: *const ::core::ffi::c_char,
         message_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2835,7 +2834,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_object_cache {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the object cache of an instance. Obtained from `duckdb_v2_instance_get_object_cache()` or\n `duckdb_v2_context_get_object_cache()`, valid for as long as the instance is, and never destroyed by the caller."]
 pub type duckdb_v2_object_cache_handle = *mut _duckdb_v2_object_cache;
@@ -2843,14 +2842,14 @@ pub type duckdb_v2_object_cache_handle = *mut _duckdb_v2_object_cache;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_object_cache_entry {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to an entry of an object cache. Obtained from `duckdb_v2_object_cache_get()` or\n `duckdb_v2_object_cache_get_or_create()`, and destroyed with `duckdb_v2_object_cache_entry_destroy()`. Holding the\n handle keeps the entry's data alive, but not in the cache: the cache may still evict, replace or delete the entry\n meanwhile, and the data is only destroyed once the last handle is. Only entries in the cache count against the memory\n limit: data that is held through a handle after its entry was evicted, replaced or deleted no longer does."]
 pub type duckdb_v2_object_cache_entry_handle = *mut _duckdb_v2_object_cache_entry;
 #[doc = " Creates the data of a cache entry that does not exist yet.\n\n Runs outside the cache lock, while other calls creating the same entry on the same instance wait for it: it must not\n use the object cache itself. Calls for other keys, or on other instances, do not wait. A failure reported through\n `err` leaves the entry uncreated and fails the call, as does a `size_bytes` above the cache capacity; the waiting\n calls then retry, running their own create callback."]
-pub type duckdb_v2_object_cache_create_callback_fn = ::std::option::Option<
+pub type duckdb_v2_object_cache_create_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         data: *mut duckdb_v2_opaque,
         size_bytes: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
@@ -2876,9 +2875,9 @@ unsafe extern "C" {
     #[doc = " Puts an entry into the cache, replacing the entry of the same type and key, if any.\n\n Entries are looked up by type and key together, so a key only has to be unique within its type. Name types after the\n extension, e.g. `my_extension.footer`, as the cache is shared by everything on the instance.\n\n The opaque handle bundles the data with an optional destructor, invoked once the entry is gone from the cache and\n nobody holds it any longer. If the call fails, the destructor is invoked right away. The destructor may run on any\n thread, possibly while the cache is locked, so it must not use the object cache itself. A `size_bytes` of 0 pins the\n entry for as long as it is not deleted or replaced, and the instance lives. Any other value makes it evictable: the\n cache counts it against the memory limit while it is in the cache, and may drop it, least recently used first, when\n memory is needed, also while it is held. Sizes above the cache capacity are rejected.\n\n history:\n - unstable: v2.1.0\n\n @param cache The cache to put the entry into.\n @param type The type of the entry. Borrowed and copied.\n @param type_length The length of `type` in bytes. `type` need not be null-terminated and may be NULL only when this\n is 0.\n @param key The key of the entry. Borrowed and copied.\n @param key_length The length of `key` in bytes. `key` need not be null-terminated and may be NULL only when this is\n 0.\n @param data Opaque handle bundling the data pointer plus an optional destructor. Owned by the cache from here on,\n even if the call fails.\n @param size_bytes The approximate memory the data takes up, or 0 to pin the entry.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_object_cache_put(
         cache: duckdb_v2_object_cache_handle,
-        type_: *const ::std::os::raw::c_char,
+        type_: *const ::core::ffi::c_char,
         type_length: idx_t,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         data: *mut duckdb_v2_opaque,
         size_bytes: idx_t,
@@ -2889,9 +2888,9 @@ unsafe extern "C" {
     #[doc = " Looks an entry up, marking it as recently used.\n\n `entry` receives null if the cache has no entry of the type under the key, because there never was one or it was\n evicted. Otherwise the caller owns it, and must destroy it via `duckdb_v2_object_cache_entry_destroy()`.\n\n history:\n - unstable: v2.1.0\n\n @param cache The cache to look the entry up in.\n @param type The type of the entry. Borrowed for the duration of the call.\n @param type_length The length of `type` in bytes. `type` need not be null-terminated and may be NULL only when this\n is 0.\n @param key The key of the entry. Borrowed for the duration of the call.\n @param key_length The length of `key` in bytes. `key` need not be null-terminated and may be NULL only when this is\n 0.\n @param entry Receives the entry, or null if there is none. Owned by the caller.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_object_cache_get(
         cache: duckdb_v2_object_cache_handle,
-        type_: *const ::std::os::raw::c_char,
+        type_: *const ::core::ffi::c_char,
         type_length: idx_t,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         entry: *mut duckdb_v2_object_cache_entry_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -2901,12 +2900,12 @@ unsafe extern "C" {
     #[doc = " Looks an entry up, creating it first with the create callback if there is none.\n\n Creation is atomic: of several threads racing for the same entry, one runs the create callback and the others wait\n for it and receive its result. If that creation fails, the call that ran it fails, and each waiting call tries again\n with its own create callback. Calls for other keys never wait for a creation. The entry is returned as\n `duckdb_v2_object_cache_get()` does, owned by the caller. Fails if the key holds an entry that was not created\n through this API.\n\n history:\n - unstable: v2.1.0\n\n @param cache The cache to look the entry up in.\n @param type The type of the entry. Borrowed for the duration of the call.\n @param type_length The length of `type` in bytes. `type` need not be null-terminated and may be NULL only when this\n is 0.\n @param key The key of the entry. Borrowed for the duration of the call.\n @param key_length The length of `key` in bytes. `key` need not be null-terminated and may be NULL only when this is\n 0.\n @param create Creates the data of the entry if there is none yet.\n @param create_user_data Handed to the create callback. Borrowed for the duration of the call.\n @param entry Receives the entry. Owned by the caller.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_object_cache_get_or_create(
         cache: duckdb_v2_object_cache_handle,
-        type_: *const ::std::os::raw::c_char,
+        type_: *const ::core::ffi::c_char,
         type_length: idx_t,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         create: duckdb_v2_object_cache_create_callback_fn,
-        create_user_data: *mut ::std::os::raw::c_void,
+        create_user_data: *mut ::core::ffi::c_void,
         entry: *mut duckdb_v2_object_cache_entry_handle,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2915,9 +2914,9 @@ unsafe extern "C" {
     #[doc = " Deletes an entry from the cache. Deleting an entry that is not there is not an error.\n\n Holders of the entry keep its data until they destroy their handle, but from here on it no longer counts against the\n memory limit.\n\n history:\n - unstable: v2.1.0\n\n @param cache The cache to delete the entry from.\n @param type The type of the entry. Borrowed for the duration of the call.\n @param type_length The length of `type` in bytes. `type` need not be null-terminated and may be NULL only when this\n is 0.\n @param key The key of the entry. Borrowed for the duration of the call.\n @param key_length The length of `key` in bytes. `key` need not be null-terminated and may be NULL only when this is\n 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_object_cache_delete(
         cache: duckdb_v2_object_cache_handle,
-        type_: *const ::std::os::raw::c_char,
+        type_: *const ::core::ffi::c_char,
         type_length: idx_t,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -2926,7 +2925,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the data pointer of an entry, valid for as long as the entry handle is.\n\n history:\n - unstable: v2.1.0\n\n @param entry The entry to take the data of.\n @param data Receives the data pointer.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_object_cache_entry_get_data(
         entry: duckdb_v2_object_cache_entry_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -2952,7 +2951,7 @@ pub enum DUCKDB_V2_OPERATOR_RESULT {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_operator {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a custom streaming operator being built. Created with `duckdb_v2_operator_create()`,\n configured with the setter functions (e.g. `duckdb_v2_operator_set_execute_callback()`), handed to the object that\n runs it (e.g. with `duckdb_v2_table_function_set_operator()`), and destroyed with `duckdb_v2_operator_destroy()`.\n\n An operator transforms a stream of input chunks into a stream of output chunks. The engine may run it on several\n threads at once: every thread processes a part of the input with a \"local state\" of its own, next to a \"global state\"\n all threads share."]
 pub type duckdb_v2_operator_handle = *mut _duckdb_v2_operator;
@@ -2960,7 +2959,7 @@ pub type duckdb_v2_operator_handle = *mut _duckdb_v2_operator;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_operator_init_global_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to an operator during the global state initialization \"init\n global\" phase. The \"init global\" callback receives this handle and can use it to set up the state shared by every\n thread running the operator, and to declare how many threads may run it."]
 pub type duckdb_v2_operator_init_global_info_handle = *mut _duckdb_v2_operator_init_global_info;
@@ -2968,7 +2967,7 @@ pub type duckdb_v2_operator_init_global_info_handle = *mut _duckdb_v2_operator_i
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_operator_init_local_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to an operator during the local state initialization \"init local\"\n phase. The \"init local\" callback receives this handle and can use it to set up the state of one thread running the\n operator."]
 pub type duckdb_v2_operator_init_local_info_handle = *mut _duckdb_v2_operator_init_local_info;
@@ -2976,7 +2975,7 @@ pub type duckdb_v2_operator_init_local_info_handle = *mut _duckdb_v2_operator_in
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_operator_execute_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to an operator during the \"execute\" phase. The \"execute\" callback\n receives this handle and uses it to read the input chunk, write the output chunk, and report whether it is done with\n the input chunk."]
 pub type duckdb_v2_operator_execute_info_handle = *mut _duckdb_v2_operator_execute_info;
@@ -2984,32 +2983,32 @@ pub type duckdb_v2_operator_execute_info_handle = *mut _duckdb_v2_operator_execu
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_operator_finalize_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to an operator during the \"finalize\" phase, after the thread's\n input is exhausted. The \"finalize\" callback receives this handle and uses it to write the output the operator held\n back, and to report whether it has more of it."]
 pub type duckdb_v2_operator_finalize_info_handle = *mut _duckdb_v2_operator_finalize_info;
-pub type duckdb_v2_operator_init_global_callback_fn = ::std::option::Option<
+pub type duckdb_v2_operator_init_global_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_operator_init_global_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_operator_init_local_callback_fn = ::std::option::Option<
+pub type duckdb_v2_operator_init_local_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_operator_init_local_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_operator_execute_callback_fn = ::std::option::Option<
+pub type duckdb_v2_operator_execute_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_operator_execute_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_operator_finalize_callback_fn = ::std::option::Option<
+pub type duckdb_v2_operator_finalize_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_operator_finalize_info_handle,
         context: duckdb_v2_context_handle,
@@ -3068,7 +3067,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_operator_set_user_data()`.\n\n history:\n - unstable: v2.1.0\n\n @param info The global init info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_operator_init_global_get_user_data(
         info: duckdb_v2_operator_init_global_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -3076,7 +3075,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data of the call the operator runs for, e.g. the bind data set by the bind callback of the table\n function the operator was handed to.\n\n history:\n - unstable: v2.1.0\n\n @param info The global init info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_operator_init_global_get_bind_data(
         info: duckdb_v2_operator_init_global_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -3100,7 +3099,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_operator_set_user_data()`.\n\n history:\n - unstable: v2.1.0\n\n @param info The local init info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_operator_init_local_get_user_data(
         info: duckdb_v2_operator_init_local_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -3108,7 +3107,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data of the call the operator runs for (see `duckdb_v2_operator_init_global_get_bind_data()`).\n\n history:\n - unstable: v2.1.0\n\n @param info The local init info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_operator_init_local_get_bind_data(
         info: duckdb_v2_operator_init_local_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -3116,7 +3115,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the global state set via `duckdb_v2_operator_init_global_set_global_state()`.\n\n history:\n - unstable: v2.1.0\n\n @param info The local init info handle.\n @param data Receives the global state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_operator_init_local_get_global_state(
         info: duckdb_v2_operator_init_local_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -3132,7 +3131,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_operator_set_user_data()`.\n\n history:\n - unstable: v2.1.0\n\n @param info The execute info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_operator_execute_get_user_data(
         info: duckdb_v2_operator_execute_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -3140,7 +3139,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data of the call the operator runs for (see `duckdb_v2_operator_init_global_get_bind_data()`).\n\n history:\n - unstable: v2.1.0\n\n @param info The execute info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_operator_execute_get_bind_data(
         info: duckdb_v2_operator_execute_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -3148,7 +3147,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the global state set via `duckdb_v2_operator_init_global_set_global_state()`.\n\n history:\n - unstable: v2.1.0\n\n @param info The execute info handle.\n @param data Receives the global state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_operator_execute_get_global_state(
         info: duckdb_v2_operator_execute_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -3156,7 +3155,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the local state set via `duckdb_v2_operator_init_local_set_local_state()`.\n\n history:\n - unstable: v2.1.0\n\n @param info The execute info handle.\n @param data Receives the local state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_operator_execute_get_local_state(
         info: duckdb_v2_operator_execute_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -3188,7 +3187,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_operator_set_user_data()`.\n\n history:\n - unstable: v2.1.0\n\n @param info The finalize info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_operator_finalize_get_user_data(
         info: duckdb_v2_operator_finalize_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -3196,7 +3195,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data of the call the operator runs for (see `duckdb_v2_operator_init_global_get_bind_data()`).\n\n history:\n - unstable: v2.1.0\n\n @param info The finalize info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_operator_finalize_get_bind_data(
         info: duckdb_v2_operator_finalize_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -3204,7 +3203,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the global state set via `duckdb_v2_operator_init_global_set_global_state()`.\n\n history:\n - unstable: v2.1.0\n\n @param info The finalize info handle.\n @param data Receives the global state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_operator_finalize_get_global_state(
         info: duckdb_v2_operator_finalize_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -3212,7 +3211,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the local state set via `duckdb_v2_operator_init_local_set_local_state()`.\n\n history:\n - unstable: v2.1.0\n\n @param info The finalize info handle.\n @param data Receives the local state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_operator_finalize_get_local_state(
         info: duckdb_v2_operator_finalize_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -3240,14 +3239,14 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_qname {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned qualified name: an ordered path of one to three non-empty identifier parts whose last element is the object\n name. Construct with `duckdb_v2_qname_parse()` or `duckdb_v2_qname_create()`, read with\n `duckdb_v2_qname_get_part_count()` and `duckdb_v2_qname_get_part()`, render back to SQL with\n `duckdb_v2_qname_render()`, compare with `duckdb_v2_qname_equals()`, and destroy with `duckdb_v2_qname_destroy()`.\n Two handles are compared with `duckdb_v2_qname_equals()`, never by pointer."]
 pub type duckdb_v2_qname_handle = *mut _duckdb_v2_qname;
 unsafe extern "C" {
     #[doc = " Parses SQL text into a qualified name.\n\n Applies the engine's qualified-name rules: dots separate parts, and a double-quoted part may contain dots and doubled\n interior quotes. More than three parts and an unterminated quote are rejected with the parser's own error. Invalid\n UTF-8 and text without at least one non-empty part are rejected with `ERROR_INPUT_INVALID`. When the parts are\n already separate, build the name with `duckdb_v2_qname_create()` rather than joining them and parsing the result.\n\n history:\n - unstable: v2.0.0\n\n @param text The name text to parse. Borrowed for the call only.\n @param text_length The length of `text` in bytes. `text` need not be null-terminated and may be NULL only when this\n is 0.\n @param name On success, receives the qualified name. Owned by the caller; destroy via `duckdb_v2_qname_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_qname_parse(
-        text: *const ::std::os::raw::c_char,
+        text: *const ::core::ffi::c_char,
         text_length: idx_t,
         name: *mut duckdb_v2_qname_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -3256,7 +3255,7 @@ unsafe extern "C" {
 unsafe extern "C" {
     #[doc = " Creates a qualified name from its parts.\n\n The parts are ordered outermost first, so the last one is the object name. Between one and three parts are accepted\n -- the engine qualifies at most `catalog.schema.name` today -- and every part must be non-empty: partial\n qualification is expressed by passing fewer parts, never by empty placeholders. Zero parts, more than three, and an\n empty part are all rejected with `ERROR_INPUT_INVALID`. The parts are borrowed and copied.\n\n history:\n - unstable: v2.0.0\n\n @param parts An array of `part_count` non-empty identifiers, outermost first.\n @param parts_lengths Byte lengths of the entries in `parts`; element i is the length of `parts[i]`. May be NULL only\n when `parts` is NULL.\n @param part_count The number of parts, between one and three.\n @param name On success, receives the qualified name. Owned by the caller; destroy via `duckdb_v2_qname_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_qname_create(
-        parts: *const *const ::std::os::raw::c_char,
+        parts: *const *const ::core::ffi::c_char,
         parts_lengths: *const idx_t,
         part_count: idx_t,
         name: *mut duckdb_v2_qname_handle,
@@ -3276,7 +3275,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_qname_get_part(
         name: duckdb_v2_qname_handle,
         index: idx_t,
-        part: *mut *const ::std::os::raw::c_char,
+        part: *mut *const ::core::ffi::c_char,
         part_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -3285,7 +3284,7 @@ unsafe extern "C" {
     #[doc = " Renders the qualified name as SQL text.\n\n Joins the parts with dots, quoting and escaping each one only where the identifier requires it, so the result parses\n back through `duckdb_v2_qname_parse()` to an equal name.\n\n Writes into a caller-supplied buffer, so nothing is allocated on the caller's behalf and nothing has to be freed.\n Pass `out_text = NULL` to size the buffer without rendering into it: out_length then receives the length, and\n out_capacity is ignored. With `out_text != NULL`, out_capacity must be at least `out_length + 1`, or the call returns\n ERROR_INPUT_OBJECT_SIZE with out_length set to the required length and out_text left untouched.\n\n out_length never counts the terminator, but a successful write always appends one, so the buffer is usable as a C\n string.\n\n history:\n - unstable: v2.0.0\n\n @param name The qualified name to render.\n @param out_text Caller-owned buffer receiving the text plus a null terminator, or NULL to only report the required\n length in out_length.\n @param out_capacity Bytes available in out_text, terminator included. Ignored when out_text is NULL.\n @param out_length Receives the text length excluding the null terminator — written on success and on\n ERROR_INPUT_OBJECT_SIZE.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_qname_render(
         name: duckdb_v2_qname_handle,
-        out_text: *mut ::std::os::raw::c_char,
+        out_text: *mut ::core::ffi::c_char,
         out_capacity: idx_t,
         out_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
@@ -3316,7 +3315,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_query_metrics {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned snapshot of the metrics of a query. Taken with `duckdb_v2_connection_get_query_metrics()`, read from its\n root node via `duckdb_v2_query_metrics_get_root()`, and destroyed with `duckdb_v2_query_metrics_destroy()`. Later\n queries do not update it."]
 pub type duckdb_v2_query_metrics_handle = *mut _duckdb_v2_query_metrics;
@@ -3324,7 +3323,7 @@ pub type duckdb_v2_query_metrics_handle = *mut _duckdb_v2_query_metrics;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_query_metrics_node {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to one node of a query metrics snapshot, valid for as long as the snapshot is. Read its name\n with `duckdb_v2_query_metrics_node_get_name()`, its metrics with `duckdb_v2_query_metrics_node_get_metric()` or by\n index, and its children with `duckdb_v2_query_metrics_node_get_child()`."]
 pub type duckdb_v2_query_metrics_node_handle = *mut _duckdb_v2_query_metrics_node;
@@ -3348,10 +3347,10 @@ unsafe extern "C" {
     #[doc = " Renders the profile of the last query the connection profiled.\n\n That is not necessarily the last query the connection ran: the profiler keeps the last profile while profiling is\n disabled. After profiling is enabled again, and until the next query finishes, the profile is still that of the last\n query run while profiling was enabled.\n\n The same profile `duckdb_v2_connection_get_query_metrics()` takes a snapshot of, as the text DuckDB's profiler prints\n for it: the query, its metrics and its operator tree. The text is delivered through `sink` in a single call.\n\n `format` names the profiler format: `json`, `text`, `query_tree`, `query_tree_optimizer`, `html`, `graphviz`, `yaml`,\n `mermaid` or `no_output`, which renders nothing. An empty `format` selects the connection's configured format (the\n `enable_profiling` option), or a query tree when that is `no_output`. An unknown format fails with\n `ERROR_INPUT_INVALID`.\n\n Without profiling enabled there is no profile: the text is the profiler's own note that profiling is disabled.\n\n Fails with `ERROR_RESOURCE_IN_USE` while a query is running on the connection, i.e. while a result of it has not yet\n been drained or destroyed.\n\n history:\n - unstable: v2.1.0\n\n @param conn The connection to render the profile of.\n @param format The profiler format name. Empty selects the configured format, or a query tree when that is\n `no_output`.\n @param format_length The length of `format` in bytes. `format` need not be null-terminated and may be NULL only when\n this is 0.\n @param sink Receives the rendered profile in a single call. Borrowed for the duration of that call; see text_sink for\n the full contract.\n @param user_data Opaque pointer passed through to sink untouched. May be NULL.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_connection_get_profiling_information(
         conn: duckdb_v2_connection_handle,
-        format: *const ::std::os::raw::c_char,
+        format: *const ::core::ffi::c_char,
         format_length: idx_t,
         sink: duckdb_v2_text_sink_fn,
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -3367,7 +3366,7 @@ unsafe extern "C" {
     #[doc = " Borrows the name of the node: `QUERY` for the root node, and the name of the operator, e.g. `TABLE_SCAN`, for the\n other nodes.\n\n history:\n - unstable: v2.0.0\n\n @param node The node.\n @param name Receives a borrowed pointer to the name. Valid until the snapshot is destroyed.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_query_metrics_node_get_name(
         node: duckdb_v2_query_metrics_node_handle,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -3402,7 +3401,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_query_metrics_node_get_metric_name(
         node: duckdb_v2_query_metrics_node_handle,
         index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -3420,7 +3419,7 @@ unsafe extern "C" {
     #[doc = " Looks up a metric of the node by name, e.g. `query.total_time`. When the node does not carry it, `present` receives\n false and `value` receives null.\n\n history:\n - unstable: v2.0.0\n\n @param node The node.\n @param name The name of the metric, matched exactly. Borrowed for the call only.\n @param name_length The length of `name` in bytes. `name` need not be null-terminated and may be NULL only when this\n is 0.\n @param value Receives the owned value, if present. Destroy via `duckdb_v2_value_destroy()`.\n @param present Receives whether the node carries the metric.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_query_metrics_node_get_metric(
         node: duckdb_v2_query_metrics_node_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         value: *mut duckdb_v2_value_handle,
         present: *mut bool,
@@ -3435,7 +3434,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_schema {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned, ordered list of (name, type) fields. Read with schema_get_count and schema_get_field. Destroy via\n schema_destroy."]
 pub type duckdb_v2_schema_handle = *mut _duckdb_v2_schema;
@@ -3452,7 +3451,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_schema_get_field(
         schema: duckdb_v2_schema_handle,
         index: idx_t,
-        out_name: *mut *const ::std::os::raw::c_char,
+        out_name: *mut *const ::core::ffi::c_char,
         out_name_length: *mut idx_t,
         out_type: *mut duckdb_v2_logical_type_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -3498,7 +3497,7 @@ pub enum DUCKDB_V2_SECRET_ON_CONFLICT {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_secret_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a secret function being built: one provider of a secret type. Created with\n `duckdb_v2_secret_function_create()`, configured with the setters (e.g. `duckdb_v2_secret_function_set_provider()`,\n `duckdb_v2_secret_function_add_named_parameter()`, `duckdb_v2_secret_function_set_create_callback()`), made available\n with `duckdb_v2_connection_register_secret_function()` or `duckdb_v2_extension_register_secret_function()`, and\n destroyed with `duckdb_v2_secret_function_destroy()`."]
 pub type duckdb_v2_secret_function_handle = *mut _duckdb_v2_secret_function;
@@ -3506,15 +3505,15 @@ pub type duckdb_v2_secret_function_handle = *mut _duckdb_v2_secret_function;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_secret {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A handle to a key/value secret. Owned when built with `duckdb_v2_secret_create()` or returned by\n `duckdb_v2_context_lookup_secret()`, `duckdb_v2_context_get_secret_by_name()`, `duckdb_v2_context_create_secret()` or\n their `connection_*` equivalents (`duckdb_v2_connection_lookup_secret()`,\n `duckdb_v2_connection_get_secret_by_name()`, `duckdb_v2_connection_create_secret()`): the caller destroys it with\n `duckdb_v2_secret_destroy()` and may change it with the setters, which never affects a stored secret. Borrowed when\n received by a create callback, valid only for the duration of the call: the `input` is read-only, describing the\n `CREATE SECRET` statement with its options as keys, and the `output` is the secret to fill, with its properties and\n scope already set from the statement."]
 pub type duckdb_v2_secret_handle = *mut _duckdb_v2_secret;
-pub type duckdb_v2_secret_create_callback_fn = ::std::option::Option<
+pub type duckdb_v2_secret_create_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         input: duckdb_v2_secret_handle,
         output: duckdb_v2_secret_handle,
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
@@ -3531,7 +3530,7 @@ unsafe extern "C" {
     #[doc = " Sets the secret type the function creates secrets of, as `CREATE SECRET (TYPE ...)` and\n `duckdb_v2_context_lookup_secret()` name it.\n\n The name is borrowed and copied. Matched case-insensitively. A type must be set before registration.\n\n history:\n - unstable: v2.1.0\n\n @param function The secret function to set the type of.\n @param type The name of the secret type.\n @param type_length The length of `type` in bytes. `type` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_secret_function_set_type(
         function: duckdb_v2_secret_function_handle,
-        type_: *const ::std::os::raw::c_char,
+        type_: *const ::core::ffi::c_char,
         type_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -3540,7 +3539,7 @@ unsafe extern "C" {
     #[doc = " Sets the provider the function implements, as `CREATE SECRET (TYPE ..., PROVIDER <provider>)` names it. Common\n providers are `config`, which builds the secret from the named parameters alone, and `credential_chain`, which looks\n the values up in the environment.\n\n The provider is borrowed and copied. Matched case-insensitively. A provider must be set before registration.\n\n history:\n - unstable: v2.1.0\n\n @param function The secret function to set the provider of.\n @param provider The provider to set.\n @param provider_length The length of `provider` in bytes. `provider` must be valid UTF-8, need not be\n null-terminated, and may be NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_secret_function_set_provider(
         function: duckdb_v2_secret_function_handle,
-        provider: *const ::std::os::raw::c_char,
+        provider: *const ::core::ffi::c_char,
         provider_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -3557,7 +3556,7 @@ unsafe extern "C" {
     #[doc = " Declares a named parameter `CREATE SECRET` accepts for this provider, e.g. `region`.\n\n A value the user gives is cast to the declared type before the create callback sees it, and a parameter the function\n does not declare is rejected. Names are matched case-insensitively. Declaring the same name twice replaces the type.\n\n history:\n - unstable: v2.1.0\n\n @param function The secret function to add the parameter to.\n @param name The name of the parameter. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param type The type of the parameter. Borrowed and copied.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_secret_function_add_named_parameter(
         function: duckdb_v2_secret_function_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         type_: duckdb_v2_logical_type_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -3612,7 +3611,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_secret_set_property(
         secret: duckdb_v2_secret_handle,
         property: DUCKDB_V2_SECRET_PROPERTY,
-        value: *const ::std::os::raw::c_char,
+        value: *const ::core::ffi::c_char,
         value_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -3621,7 +3620,7 @@ unsafe extern "C" {
     #[doc = " Adds a scope to the secret: a path prefix, e.g. `s3://bucket/dir`, the secret applies to. A lookup for a path picks\n the secret whose scope is the longest prefix of the path. A secret without scope applies to every path.\n\n The scope is borrowed and copied. Fails with `ERROR_INPUT_INVALID` on a read-only secret.\n\n history:\n - unstable: v2.1.0\n\n @param secret The secret.\n @param scope The scope to add.\n @param scope_length The length of `scope` in bytes. `scope` must be valid UTF-8, need not be null-terminated, and may\n be NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_secret_add_scope(
         secret: duckdb_v2_secret_handle,
-        scope: *const ::std::os::raw::c_char,
+        scope: *const ::core::ffi::c_char,
         scope_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -3637,7 +3636,7 @@ unsafe extern "C" {
     #[doc = " Sets the value of a key of the secret.\n\n The value is borrowed and copied and can be of any type, nested ones included; a NULL value is stored as a NULL.\n Setting a key again replaces its value. Keys are matched case-insensitively and keep the casing given first. For the\n options of a `CREATE SECRET` this is the value the named parameter was given. Fails with `ERROR_INPUT_INVALID` on a\n read-only secret.\n\n history:\n - unstable: v2.1.0\n\n @param secret The secret.\n @param key The key to set.\n @param key_length The length of `key` in bytes. `key` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param value The value to store. Borrowed and copied.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_secret_set_value(
         secret: duckdb_v2_secret_handle,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         value: duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -3647,7 +3646,7 @@ unsafe extern "C" {
     #[doc = " Marks a key as sensitive, so that its value is never displayed: `duckdb_secrets()` and the echo of `CREATE SECRET`\n show it as `redacted`, while `duckdb_v2_secret_get_value()` still returns it. The key does not have to hold a value\n yet, which suits keys only some secrets hold. Keys are matched case-insensitively. Fails with `ERROR_INPUT_INVALID`\n on a read-only secret.\n\n history:\n - unstable: v2.1.0\n\n @param secret The secret.\n @param key The key to redact.\n @param key_length The length of `key` in bytes. `key` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_secret_add_redacted_key(
         secret: duckdb_v2_secret_handle,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -3661,7 +3660,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_secret_get_property(
         secret: duckdb_v2_secret_handle,
         property: DUCKDB_V2_SECRET_PROPERTY,
-        value: *mut *const ::std::os::raw::c_char,
+        value: *mut *const ::core::ffi::c_char,
         value_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -3679,7 +3678,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_secret_get_scope(
         secret: duckdb_v2_secret_handle,
         index: idx_t,
-        scope: *mut *const ::std::os::raw::c_char,
+        scope: *mut *const ::core::ffi::c_char,
         scope_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -3697,7 +3696,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_secret_get_key(
         secret: duckdb_v2_secret_handle,
         index: idx_t,
-        key: *mut *const ::std::os::raw::c_char,
+        key: *mut *const ::core::ffi::c_char,
         key_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -3706,7 +3705,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the value of a key of the secret, unredacted. The returned value is owned by the caller and must be\n destroyed via `duckdb_v2_value_destroy()`.\n\n A key the secret does not have is not an error: `value` receives a null handle then, which tells it apart from a key\n holding a NULL value. Keys are matched case-insensitively.\n\n history:\n - unstable: v2.1.0\n\n @param secret The secret.\n @param key The key to read.\n @param key_length The length of `key` in bytes. `key` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param value Receives the value, or a null handle if the secret has no such key. Owned by the caller; destroy via\n `duckdb_v2_value_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_secret_get_value(
         secret: duckdb_v2_secret_handle,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         value: *mut duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -3716,7 +3715,7 @@ unsafe extern "C" {
     #[doc = " Retrieves whether the value of the key is redacted when the secret is displayed. A key the secret does not have is\n not redacted.\n\n history:\n - unstable: v2.1.0\n\n @param secret The secret.\n @param key The key to check.\n @param key_length The length of `key` in bytes. `key` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param redacted Receives whether the key is redacted.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_secret_is_key_redacted(
         secret: duckdb_v2_secret_handle,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         redacted: *mut bool,
         err: *mut duckdb_v2_error_info_handle,
@@ -3726,9 +3725,9 @@ unsafe extern "C" {
     #[doc = " Looks up the secret of a type that applies best to a path, the way DuckDB resolves the credentials of a file it\n opens.\n\n Of the secrets of the type visible to the context's transaction, the one whose scope is the longest prefix of the\n path wins; a secret without scope matches every path with the lowest score. When no secret matches, `secret` receives\n a null handle and the call still succeeds. The returned secret is a copy owned by the caller, to destroy via\n `duckdb_v2_secret_destroy()`.\n\n The lookup also sees secrets created in the transaction with the `transaction` persist type.\n\n history:\n - unstable: v2.1.0\n\n @param ctx The context to look up in.\n @param path The path to find a secret for, e.g. `s3://bucket/key`.\n @param path_length The length of `path` in bytes. `path` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param type The secret type to look for, e.g. `s3`.\n @param type_length The length of `type` in bytes. `type` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param secret Receives the best matching secret, or a null handle if none matches. Owned by the caller.\n @param score Optional. Receives how well the secret matches: the length of the longest matching scope prefix, higher\n is better. Undefined when nothing matched. Lets the caller rank the matches of several types.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_context_lookup_secret(
         ctx: duckdb_v2_context_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
-        type_: *const ::std::os::raw::c_char,
+        type_: *const ::core::ffi::c_char,
         type_length: idx_t,
         secret: *mut duckdb_v2_secret_handle,
         score: *mut i64,
@@ -3739,7 +3738,7 @@ unsafe extern "C" {
     #[doc = " Looks up a secret by its name, across all storages.\n\n When no secret has the name, `secret` receives a null handle and the call still succeeds. The type is not checked:\n compare `SECRET_PROPERTY_TYPE` read with `duckdb_v2_secret_get_property()`. The returned secret is a copy owned by\n the caller, to destroy via `duckdb_v2_secret_destroy()`.\n\n Fails with `ERROR_CONFIGURATION_INVALID` when more than one storage holds a secret of the name.\n\n history:\n - unstable: v2.1.0\n\n @param ctx The context to look up in.\n @param name The name of the secret.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param secret Receives the secret, or a null handle if there is none of that name. Owned by the caller.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_context_get_secret_by_name(
         ctx: duckdb_v2_context_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         secret: *mut duckdb_v2_secret_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -3759,9 +3758,9 @@ unsafe extern "C" {
     #[doc = " Looks up the secret of a type that applies best to a path, the way DuckDB resolves the credentials of a file it\n opens.\n\n Of the secrets of the type visible to the connection's transaction, or one of their own when the connection has none\n open, the one whose scope is the longest prefix of the path wins; a secret without scope matches every path with the\n lowest score. When no secret matches, `secret` receives a null handle and the call still succeeds. The returned\n secret is a copy owned by the caller, to destroy via `duckdb_v2_secret_destroy()`.\n\n The lookup also sees secrets created in the transaction with the `transaction` persist type.\n\n history:\n - unstable: v2.1.0\n\n @param conn The connection to look up in.\n @param path The path to find a secret for, e.g. `s3://bucket/key`.\n @param path_length The length of `path` in bytes. `path` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param type The secret type to look for, e.g. `s3`.\n @param type_length The length of `type` in bytes. `type` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param secret Receives the best matching secret, or a null handle if none matches. Owned by the caller.\n @param score Optional. Receives how well the secret matches: the length of the longest matching scope prefix, higher\n is better. Undefined when nothing matched. Lets the caller rank the matches of several types.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_connection_lookup_secret(
         conn: duckdb_v2_connection_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
-        type_: *const ::std::os::raw::c_char,
+        type_: *const ::core::ffi::c_char,
         type_length: idx_t,
         secret: *mut duckdb_v2_secret_handle,
         score: *mut i64,
@@ -3772,7 +3771,7 @@ unsafe extern "C" {
     #[doc = " Looks up a secret by its name, across all storages.\n\n When no secret has the name, `secret` receives a null handle and the call still succeeds. The type is not checked:\n compare `SECRET_PROPERTY_TYPE` read with `duckdb_v2_secret_get_property()`. The returned secret is a copy owned by\n the caller, to destroy via `duckdb_v2_secret_destroy()`.\n\n Fails with `ERROR_CONFIGURATION_INVALID` when more than one storage holds a secret of the name.\n\n history:\n - unstable: v2.1.0\n\n @param conn The connection to look up in.\n @param name The name of the secret.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param secret Receives the secret, or a null handle if there is none of that name. Owned by the caller.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_connection_get_secret_by_name(
         conn: duckdb_v2_connection_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         secret: *mut duckdb_v2_secret_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -3792,7 +3791,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_stats {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An opaque handle to the statistics of an expression or a column: whether it can hold NULLs and non-NULL values, a\n minimum and a maximum for numeric and string columns, the statistics of the children of a LIST / ARRAY / STRUCT\n column, the shredding of a VARIANT column and the extent of a GEOMETRY column.\n\n A stats callback receives borrowed statistics for the result it describes and for each of its arguments; they are\n valid only for the duration of that callback. The statistics of an argument are read-only, and the setters fail on\n them. The statistics of the result start out unknown, with every kind of value possible, and the callback narrows\n them through the setters. A callback that leaves the result unchanged tells the engine nothing.\n\n Statistics created with `duckdb_v2_stats_create()` are owned by the caller: they start out unknown, are narrowed with\n the setters, combined with `duckdb_v2_stats_merge()`, and destroyed with `duckdb_v2_stats_destroy()`."]
 pub type duckdb_v2_stats_handle = *mut _duckdb_v2_stats;
@@ -3903,7 +3902,7 @@ pub enum DUCKDB_V2_TOKEN_TYPE {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_token_iterator {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! An opaque, owned handle to an iterator over the tokens of a SQL string, produced by tokenize_sql."]
 pub type duckdb_v2_token_iterator_handle = *mut _duckdb_v2_token_iterator;
@@ -3911,7 +3910,7 @@ unsafe extern "C" {
     #[doc = " Tokenizes a SQL string into an iterator over its tokens.\n\n Lexical tokenization, in the context of whatever grammar extensions are loaded on the given connection. Closing the\n connection or changing settings afterwards does not affect the tokens. The SQL string is borrowed for the call only,\n the caller may free it once this call returns. Whitespace is not a token. Malformed input is not an error;\n `duckdb_v2_token_iterator_ends_unterminated()` reports whether the input ended inside an open token.\n\n `*out_iterator` is set to NULL on failure.\n\n history:\n - unstable: v2.0.0\n\n @param conn The connection supplying the grammar.\n @param sql The SQL text. Borrowed for the call only; may contain interior null bytes. NULL with a zero length is the\n empty input.\n @param sql_length The length of `sql` in bytes. `sql` need not be null-terminated and may be NULL only when this is\n 0.\n @param out_iterator Receives the new iterator handle. Destroy via token_iterator_destroy.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_tokenize_sql(
         conn: duckdb_v2_connection_handle,
-        sql: *const ::std::os::raw::c_char,
+        sql: *const ::core::ffi::c_char,
         sql_length: idx_t,
         out_iterator: *mut duckdb_v2_token_iterator_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -4029,7 +4028,7 @@ unsafe extern "C" {
     #[doc = " Returns a mutable pointer to the data of a FLAT or CONSTANT vector.\n\n Any other representation returns ERROR_INPUT_INVALID. The pointer is valid until the owning chunk is destroyed, and\n the vector's storage shape must not change — through a flatten, say — while it is in use.\n\n When writing VARCHAR values, the caller must ensure that the bytes contain valid UTF-8.\n\n history:\n - unstable: v2.0.0\n\n @param vector The vector.\n @param out_data Receives a mutable pointer to the data.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vector_get_data_mutable(
         vector: duckdb_v2_vector_handle,
-        out_data: *mut *mut ::std::os::raw::c_void,
+        out_data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4155,7 +4154,7 @@ unsafe extern "C" {
 unsafe extern "C" {
     #[doc = " Validates all `text_length` bytes of `text` as UTF-8, including bytes after embedded NUL characters.\n\n Returns ERROR_INPUT_INVALID if any of:\n\n - text is NULL and text_length is nonzero.\n - The input contains malformed UTF-8.\n\n A NULL text with a zero length is valid.\n\n history:\n - unstable: v2.0.0\n\n @param text The bytes to validate.\n @param text_length The length of `text` in bytes. `text` need not be null-terminated and may be NULL only when this\n is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_validate_utf8(
-        text: *const ::std::os::raw::c_char,
+        text: *const ::core::ffi::c_char,
         text_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -4163,7 +4162,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct duckdb_v2_vector_view {
-    pub data: *const ::std::os::raw::c_void,
+    pub data: *const ::core::ffi::c_void,
     pub validity: *const u64,
     pub sel: *const duckdb_v2_sel_t,
     pub count: idx_t,
@@ -4197,7 +4196,7 @@ pub struct duckdb_v2_interval_t {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_aggregate_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a custom aggregate function being built. Created with\n `duckdb_v2_aggregate_function_create()`, configured with the setter functions (e.g.\n `duckdb_v2_aggregate_function_set_name()`, `duckdb_v2_aggregate_function_set_update_callback()`, etc.) and the\n signature obtained via `duckdb_v2_aggregate_function_get_signature()`, made available with\n `duckdb_v2_connection_register_aggregate_function()` or `duckdb_v2_extension_register_aggregate_function()`, and\n destroyed with `duckdb_v2_aggregate_function_destroy()`."]
 pub type duckdb_v2_aggregate_function_handle = *mut _duckdb_v2_aggregate_function;
@@ -4205,7 +4204,7 @@ pub type duckdb_v2_aggregate_function_handle = *mut _duckdb_v2_aggregate_functio
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_aggregate_function_bind_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the result of an aggregate function's \"bind\" phase. The \"bind\" callback receives this\n handle next to a `duckdb_v2_function_bind_info_handle`, which gives access to the arguments, the user data and the\n bind data, and can use it to set the return type of the call site being bound."]
 pub type duckdb_v2_aggregate_function_bind_info_handle = *mut _duckdb_v2_aggregate_function_bind_info;
@@ -4213,7 +4212,7 @@ pub type duckdb_v2_aggregate_function_bind_info_handle = *mut _duckdb_v2_aggrega
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_aggregate_function_stats_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to an aggregate function during the \"stats\" phase of query\n optimization. The \"stats\" callback receives this handle and can use it to read the statistics of the arguments of the\n call site and narrow the statistics of its result."]
 pub type duckdb_v2_aggregate_function_stats_info_handle = *mut _duckdb_v2_aggregate_function_stats_info;
@@ -4221,7 +4220,7 @@ pub type duckdb_v2_aggregate_function_stats_info_handle = *mut _duckdb_v2_aggreg
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_aggregate_function_size_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to an aggregate function during the state sizing \"size\" phase. The\n \"size\" callback receives this handle and must use it to report the size of a single aggregate state in bytes."]
 pub type duckdb_v2_aggregate_function_size_info_handle = *mut _duckdb_v2_aggregate_function_size_info;
@@ -4229,7 +4228,7 @@ pub type duckdb_v2_aggregate_function_size_info_handle = *mut _duckdb_v2_aggrega
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_aggregate_function_init_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to an aggregate function during the state initialization \"init\"\n phase. The \"init\" callback receives this handle and can use it to access the array of aggregate states it must\n initialize in place."]
 pub type duckdb_v2_aggregate_function_init_info_handle = *mut _duckdb_v2_aggregate_function_init_info;
@@ -4237,7 +4236,7 @@ pub type duckdb_v2_aggregate_function_init_info_handle = *mut _duckdb_v2_aggrega
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_aggregate_function_update_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to an aggregate function during the \"update\" phase. The \"update\"\n callback receives this handle and can use it to access the input argument vectors, the number of rows to process, and\n the aggregate state each row must be aggregated into."]
 pub type duckdb_v2_aggregate_function_update_info_handle = *mut _duckdb_v2_aggregate_function_update_info;
@@ -4245,7 +4244,7 @@ pub type duckdb_v2_aggregate_function_update_info_handle = *mut _duckdb_v2_aggre
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_aggregate_function_combine_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to an aggregate function during the \"combine\" phase. The \"combine\"\n callback receives this handle and can use it to access the source and target aggregate state arrays to merge."]
 pub type duckdb_v2_aggregate_function_combine_info_handle = *mut _duckdb_v2_aggregate_function_combine_info;
@@ -4253,7 +4252,7 @@ pub type duckdb_v2_aggregate_function_combine_info_handle = *mut _duckdb_v2_aggr
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_aggregate_function_finalize_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to an aggregate function during the \"finalize\" phase. The\n \"finalize\" callback receives this handle and can use it to access the aggregate states and the result vector and\n offset to write their final values to."]
 pub type duckdb_v2_aggregate_function_finalize_info_handle = *mut _duckdb_v2_aggregate_function_finalize_info;
@@ -4261,11 +4260,11 @@ pub type duckdb_v2_aggregate_function_finalize_info_handle = *mut _duckdb_v2_agg
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_aggregate_function_destroy_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to an aggregate function during the state destruction \"destroy\"\n phase. The \"destroy\" callback receives this handle and can use it to access the array of aggregate states whose\n resources must be released."]
 pub type duckdb_v2_aggregate_function_destroy_info_handle = *mut _duckdb_v2_aggregate_function_destroy_info;
-pub type duckdb_v2_aggregate_function_bind_callback_fn = ::std::option::Option<
+pub type duckdb_v2_aggregate_function_bind_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_function_bind_info_handle,
         result: duckdb_v2_aggregate_function_bind_info_handle,
@@ -4273,32 +4272,32 @@ pub type duckdb_v2_aggregate_function_bind_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_aggregate_function_stats_callback_fn = ::std::option::Option<
+pub type duckdb_v2_aggregate_function_stats_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_aggregate_function_stats_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_aggregate_function_size_callback_fn = ::std::option::Option<
+pub type duckdb_v2_aggregate_function_size_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(info: duckdb_v2_aggregate_function_size_info_handle, err: *mut duckdb_v2_error_info_handle),
 >;
-pub type duckdb_v2_aggregate_function_init_callback_fn = ::std::option::Option<
+pub type duckdb_v2_aggregate_function_init_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(info: duckdb_v2_aggregate_function_init_info_handle, err: *mut duckdb_v2_error_info_handle),
 >;
-pub type duckdb_v2_aggregate_function_update_callback_fn = ::std::option::Option<
+pub type duckdb_v2_aggregate_function_update_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(info: duckdb_v2_aggregate_function_update_info_handle, err: *mut duckdb_v2_error_info_handle),
 >;
-pub type duckdb_v2_aggregate_function_combine_callback_fn = ::std::option::Option<
+pub type duckdb_v2_aggregate_function_combine_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(info: duckdb_v2_aggregate_function_combine_info_handle, err: *mut duckdb_v2_error_info_handle),
 >;
-pub type duckdb_v2_aggregate_function_finalize_callback_fn = ::std::option::Option<
+pub type duckdb_v2_aggregate_function_finalize_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_aggregate_function_finalize_info_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_aggregate_function_destroy_callback_fn = ::std::option::Option<
+pub type duckdb_v2_aggregate_function_destroy_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(info: duckdb_v2_aggregate_function_destroy_info_handle, err: *mut duckdb_v2_error_info_handle),
 >;
 unsafe extern "C" {
@@ -4313,7 +4312,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the aggregate function.\n\n The name is borrowed and copied. Calling this again replaces the previous name. A name must be set before\n registration.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_set_name(
         function: duckdb_v2_aggregate_function_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -4355,7 +4354,7 @@ unsafe extern "C" {
     #[doc = " Sets a generic, named property on the aggregate function.\n\n Generic properties are free-form `name = value` pairs that the engine or extensions can read from a function, e.g.\n `duckdb.collation.combinable = true` marks a collation function as combinable. Setting a property that is already set\n replaces its value. Reading a property that is not set yields NULL, which boolean properties treat as false.\n\n history:\n - unstable: v2.1.0\n\n @param function The function to set the property of.\n @param name The name of the property, e.g. `duckdb.collation.combinable`.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param value The value of the property. Borrowed (copied in).\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_set_generic_property(
         function: duckdb_v2_aggregate_function_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         value: duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -4365,7 +4364,7 @@ unsafe extern "C" {
     #[doc = " Reads a generic, named property of the aggregate function, as set by\n `duckdb_v2_aggregate_function_set_generic_property()`.\n\n A property that is not set is not an error: `out_value` then receives NULL.\n\n history:\n - unstable: v2.1.0\n\n @param function The function to read the property of.\n @param name The name of the property, e.g. `duckdb.collation.combinable`.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param out_value Receives the value of the property, owned by the caller, or NULL if the property is not set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_get_generic_property(
         function: duckdb_v2_aggregate_function_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         out_value: *mut duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -4447,7 +4446,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_aggregate_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The size info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_size_get_user_data(
         info: duckdb_v2_aggregate_function_size_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4455,7 +4454,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The size info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_size_get_bind_data(
         info: duckdb_v2_aggregate_function_size_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4471,7 +4470,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_aggregate_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_init_get_user_data(
         info: duckdb_v2_aggregate_function_init_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4479,7 +4478,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_init_get_bind_data(
         info: duckdb_v2_aggregate_function_init_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4495,7 +4494,7 @@ unsafe extern "C" {
     #[doc = " Returns the array of aggregate states to initialize, one pointer per state. Each state points to uninitialized memory\n of the size reported by the size callback; the init callback must initialize all of them in place.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param states Receives the array of aggregate state pointers. Borrowed; valid only for the duration of the callback.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_init_get_states(
         info: duckdb_v2_aggregate_function_init_info_handle,
-        states: *mut *mut *mut ::std::os::raw::c_void,
+        states: *mut *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4503,7 +4502,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_aggregate_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The update info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_update_get_user_data(
         info: duckdb_v2_aggregate_function_update_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4511,7 +4510,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The update info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_update_get_bind_data(
         info: duckdb_v2_aggregate_function_update_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4547,7 +4546,7 @@ unsafe extern "C" {
     #[doc = " Returns the array of aggregate states to update, one pointer per input row: row `i` of every argument vector must be\n aggregated into state `i`. Different rows may point to the same state.\n\n history:\n - unstable: v2.0.0\n\n @param info The update info handle.\n @param states Receives the array of aggregate state pointers. Borrowed; valid only for the duration of the callback.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_update_get_states(
         info: duckdb_v2_aggregate_function_update_info_handle,
-        states: *mut *mut *mut ::std::os::raw::c_void,
+        states: *mut *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4555,7 +4554,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_aggregate_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The combine info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_combine_get_user_data(
         info: duckdb_v2_aggregate_function_combine_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4563,7 +4562,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The combine info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_combine_get_bind_data(
         info: duckdb_v2_aggregate_function_combine_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4579,7 +4578,7 @@ unsafe extern "C" {
     #[doc = " Returns the array of source aggregate states, one pointer per pair. Source `i` must be combined into target `i`; the\n source must not be modified.\n\n history:\n - unstable: v2.0.0\n\n @param info The combine info handle.\n @param states Receives the array of source aggregate state pointers. Borrowed; valid only for the duration of the\n callback.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_combine_get_sources(
         info: duckdb_v2_aggregate_function_combine_info_handle,
-        states: *mut *mut *mut ::std::os::raw::c_void,
+        states: *mut *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4587,7 +4586,7 @@ unsafe extern "C" {
     #[doc = " Returns the array of target aggregate states, one pointer per pair. Source `i` must be combined into target `i`.\n\n history:\n - unstable: v2.0.0\n\n @param info The combine info handle.\n @param states Receives the array of target aggregate state pointers. Borrowed; valid only for the duration of the\n callback.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_combine_get_targets(
         info: duckdb_v2_aggregate_function_combine_info_handle,
-        states: *mut *mut *mut ::std::os::raw::c_void,
+        states: *mut *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4595,7 +4594,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_aggregate_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The finalize info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_finalize_get_user_data(
         info: duckdb_v2_aggregate_function_finalize_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4603,7 +4602,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The finalize info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_finalize_get_bind_data(
         info: duckdb_v2_aggregate_function_finalize_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4619,7 +4618,7 @@ unsafe extern "C" {
     #[doc = " Returns the array of aggregate states to finalize, one pointer per state. State `i` must be finalized into result row\n `offset + i`.\n\n history:\n - unstable: v2.0.0\n\n @param info The finalize info handle.\n @param states Receives the array of aggregate state pointers. Borrowed; valid only for the duration of the callback.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_finalize_get_states(
         info: duckdb_v2_aggregate_function_finalize_info_handle,
-        states: *mut *mut *mut ::std::os::raw::c_void,
+        states: *mut *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4643,7 +4642,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_aggregate_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The destroy info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_destroy_get_user_data(
         info: duckdb_v2_aggregate_function_destroy_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4651,7 +4650,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The destroy info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_destroy_get_bind_data(
         info: duckdb_v2_aggregate_function_destroy_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4667,7 +4666,7 @@ unsafe extern "C" {
     #[doc = " Returns the array of aggregate states to destroy, one pointer per state. The callback must release any resources the\n states own.\n\n history:\n - unstable: v2.0.0\n\n @param info The destroy info handle.\n @param states Receives the array of aggregate state pointers. Borrowed; valid only for the duration of the callback.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_destroy_get_states(
         info: duckdb_v2_aggregate_function_destroy_info_handle,
-        states: *mut *mut *mut ::std::os::raw::c_void,
+        states: *mut *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4675,7 +4674,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_aggregate_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The stats info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_stats_get_user_data(
         info: duckdb_v2_aggregate_function_stats_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4683,7 +4682,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The stats info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_aggregate_function_stats_get_bind_data(
         info: duckdb_v2_aggregate_function_stats_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -4739,7 +4738,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_table_description {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned snapshot of one base table taken at creation: where the name resolved, the table's columns, and per-column\n catalog facts. Later DDL does not update it. Create with `duckdb_v2_connection_describe_table()`, read the resolved\n location via `duckdb_v2_table_description_get_qname()`, and the columns via\n `duckdb_v2_table_description_get_column_count()` and `duckdb_v2_table_description_get_column()`. Destroy via\n `duckdb_v2_table_description_destroy()`."]
 pub type duckdb_v2_table_description_handle = *mut _duckdb_v2_table_description;
@@ -4747,7 +4746,7 @@ pub type duckdb_v2_table_description_handle = *mut _duckdb_v2_table_description;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_column_description {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned snapshot of one column of a described table: its name, type, and catalog facts. Obtain with\n `duckdb_v2_table_description_get_column()`, read with `duckdb_v2_column_description_get_name()`,\n `duckdb_v2_column_description_get_type()`, `duckdb_v2_column_description_has_default()` and\n `duckdb_v2_column_description_has_generated()`, and destroy with `duckdb_v2_column_description_destroy()`."]
 pub type duckdb_v2_column_description_handle = *mut _duckdb_v2_column_description;
@@ -4801,7 +4800,7 @@ unsafe extern "C" {
     #[doc = " Borrows the name of the column.\n\n The name carries the casing the column was declared with.\n\n history:\n - unstable: v2.0.0\n\n @param column The column description.\n @param name Receives a borrowed pointer to the column name. Valid until the column description is destroyed.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_column_description_get_name(
         column: duckdb_v2_column_description_handle,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -4838,7 +4837,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_custom_option {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a custom option being built. Created with `duckdb_v2_custom_option_create()`, configured\n with the setter functions (e.g. `duckdb_v2_custom_option_set_name()`, `duckdb_v2_custom_option_set_type()`, etc.),\n made available with `duckdb_v2_connection_register_custom_option()` or\n `duckdb_v2_extension_register_custom_option()`, and destroyed with `duckdb_v2_custom_option_destroy()`."]
 pub type duckdb_v2_custom_option_handle = *mut _duckdb_v2_custom_option;
@@ -4846,11 +4845,11 @@ pub type duckdb_v2_custom_option_handle = *mut _duckdb_v2_custom_option;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_custom_option_update_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to an update of a custom option, received by its update callback. It gives access to the new\n value, the scope it is written at and the user data, and can replace the value."]
 pub type duckdb_v2_custom_option_update_info_handle = *mut _duckdb_v2_custom_option_update_info;
-pub type duckdb_v2_custom_option_update_callback_fn = ::std::option::Option<
+pub type duckdb_v2_custom_option_update_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_custom_option_update_info_handle,
         context: duckdb_v2_context_handle,
@@ -4869,7 +4868,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the custom option, as `SET` and the config functions refer to it.\n\n The name is borrowed and copied. Calling this again replaces the previous name. A name must be set before\n registration.\n\n history:\n - unstable: v2.0.0\n\n @param option The option to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_custom_option_set_name(
         option: duckdb_v2_custom_option_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -4894,7 +4893,7 @@ unsafe extern "C" {
     #[doc = " Sets the description of the custom option, as `duckdb_v2_option_get_description()` and `duckdb_settings()` report it.\n\n The description is borrowed and copied. Calling this again replaces the previous description.\n\n history:\n - unstable: v2.0.0\n\n @param option The option to set the description of.\n @param description The description to set. Borrowed and copied.\n @param description_length The length of `description` in bytes. `description` need not be null-terminated and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_custom_option_set_description(
         option: duckdb_v2_custom_option_handle,
-        description: *const ::std::os::raw::c_char,
+        description: *const ::core::ffi::c_char,
         description_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -4936,7 +4935,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_custom_option_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The update info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_custom_option_update_get_user_data(
         info: duckdb_v2_custom_option_update_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -5070,7 +5069,7 @@ pub enum DUCKDB_V2_FILTER_PROPAGATE_RESULT {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_expression {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to a node of a bound expression tree. Read-only and owned by the engine: valid only for the\n duration of the callback that handed it out, and never destroyed by the caller. Child nodes borrowed via\n `duckdb_v2_expression_get_child()` share their parent's lifetime."]
 pub type duckdb_v2_expression_handle = *mut _duckdb_v2_expression;
@@ -5127,7 +5126,7 @@ unsafe extern "C" {
     #[doc = " Returns the name of the scalar function a function node calls.\n\n Applies to `EXPRESSION_TYPE_BOUND_FUNCTION` and to the node types that are function calls underneath: the\n comparisons, `EXPRESSION_TYPE_COMPARE_BETWEEN` and `EXPRESSION_TYPE_OPERATOR_CAST`. Fails for any other node type.\n For a comparison the name is its operator, e.g. `<`; for `BETWEEN` and casts it is an internal name, so dispatch on\n the type rather than the name for those. The name is borrowed and shares the lifetime of the node.\n\n history:\n - unstable: v2.0.0\n\n @param expression The function node.\n @param name Receives a borrowed pointer to the function name.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_expression_function_get_name(
         expression: duckdb_v2_expression_handle,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -5176,7 +5175,7 @@ pub enum DUCKDB_V2_LOG_SCOPE {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_log_sink {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a log sink being built. Created with `duckdb_v2_log_sink_create()`, configured with\n `duckdb_v2_log_sink_set_name()`, `duckdb_v2_log_sink_set_write_callback()` and the other setters, made available with\n `duckdb_v2_instance_register_log_sink()` or `duckdb_v2_extension_register_log_sink()`, and destroyed with\n `duckdb_v2_log_sink_destroy()`."]
 pub type duckdb_v2_log_sink_handle = *mut _duckdb_v2_log_sink;
@@ -5184,7 +5183,7 @@ pub type duckdb_v2_log_sink_handle = *mut _duckdb_v2_log_sink;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_log_sink_write_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the context of a log entry, received by a log sink's write callback next to the entry\n itself, and valid only for the duration of that call. Read the ids `duckdb_logs` reports for the entry through its\n getters, e.g. `duckdb_v2_log_sink_write_info_get_connection_id()`."]
 pub type duckdb_v2_log_sink_write_info_handle = *mut _duckdb_v2_log_sink_write_info;
@@ -5192,28 +5191,28 @@ pub type duckdb_v2_log_sink_write_info_handle = *mut _duckdb_v2_log_sink_write_i
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_log_sink_flush_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle received by a log sink's flush callback, and valid only for the duration of that call. It\n carries nothing yet."]
 pub type duckdb_v2_log_sink_flush_info_handle = *mut _duckdb_v2_log_sink_flush_info;
-pub type duckdb_v2_log_sink_write_callback_fn = ::std::option::Option<
+pub type duckdb_v2_log_sink_write_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_log_sink_write_info_handle,
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         timestamp: i64,
         level: DUCKDB_V2_LOG_LEVEL,
         scope: DUCKDB_V2_LOG_SCOPE,
-        type_: *const ::std::os::raw::c_char,
+        type_: *const ::core::ffi::c_char,
         type_length: idx_t,
-        message: *const ::std::os::raw::c_char,
+        message: *const ::core::ffi::c_char,
         message_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_log_sink_flush_callback_fn = ::std::option::Option<
+pub type duckdb_v2_log_sink_flush_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_log_sink_flush_info_handle,
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
@@ -5229,7 +5228,7 @@ unsafe extern "C" {
     #[doc = " Sets the name the logging configuration refers to the log sink by.\n\n Names are matched case-insensitively. The name is borrowed and copied. Calling this again replaces the previous name.\n A name must be set before registration.\n\n history:\n - unstable: v2.0.0\n\n @param sink The log sink to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_log_sink_set_name(
         sink: duckdb_v2_log_sink_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -5417,7 +5416,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_factory_create_type_from_id(
         factory: duckdb_v2_factory_handle,
         type_id: DUCKDB_V2_LOGICAL_TYPE_ID,
-        param_names: *const *const ::std::os::raw::c_char,
+        param_names: *const *const ::core::ffi::c_char,
         param_names_lengths: *const idx_t,
         param_values: *const duckdb_v2_value_handle,
         param_count: idx_t,
@@ -5430,7 +5429,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_factory_create_type_from_name(
         factory: duckdb_v2_factory_handle,
         name: duckdb_v2_qname_handle,
-        param_names: *const *const ::std::os::raw::c_char,
+        param_names: *const *const ::core::ffi::c_char,
         param_names_lengths: *const idx_t,
         param_values: *const duckdb_v2_value_handle,
         param_count: idx_t,
@@ -5442,7 +5441,7 @@ unsafe extern "C" {
     #[doc = " Creates a logical type by parsing SQL text.\n\n Parses a SQL type expression and returns the bound logical type. It accepts primitives (\"INTEGER\"), parameterized\n kinds (\"DECIMAL(18,3)\", \"INTEGER[]\", \"STRUCT(a INTEGER, b VARCHAR)\", \"MAP(VARCHAR, INTEGER)\", \"INTEGER[3]\", \"UNION(i\n INTEGER, s VARCHAR)\", \"ENUM('a', 'b')\"), and catalog-registered type names, both user-defined and from extensions. A\n catalog type name binds to its structural type, and the name is not preserved as an alias. Names are\n case-insensitive. Parse and bind errors surface from the call.\n\n Resolves in the scope of the factory: a connection's or callback's factory reaches the catalog, an instance's factory\n knows only the built-in types. A connection's factory looks up catalog types in the connection's transaction, or in\n one of its own when none is open. Text naming only built-in types never touches the catalog.\n\n The returned logical type is caller-owned and must be destroyed via logical_type_destroy. A type resolved from the\n catalog shares database-owned storage, such as an ENUM dictionary, so destroy it before closing the database. This is\n the inverse of logical_type_to_text for every constructible kind.\n\n history:\n - unstable: v2.0.0\n\n @param factory The factory to resolve the type in.\n @param text The SQL type expression to parse.\n @param text_length The length of `text` in bytes. `text` need not be null-terminated and may be NULL only when this\n is 0.\n @param out_type Receives the new logical type handle.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_factory_create_type_from_text(
         factory: duckdb_v2_factory_handle,
-        text: *const ::std::os::raw::c_char,
+        text: *const ::core::ffi::c_char,
         text_length: idx_t,
         out_type: *mut duckdb_v2_logical_type_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -5481,7 +5480,7 @@ unsafe extern "C" {
     #[doc = " Borrows the logical type's name.\n\n The alias when one is set — an extension or user-defined name such as \"POINT_2D\" — otherwise the canonical name of\n the type id, such as \"INTEGER\", \"DECIMAL\", or \"TIMESTAMP WITH TIME ZONE\". Never the empty view. This is exactly the\n name vocabulary create_type_from_name accepts. The view is valid until the logical type is destroyed; a canonical\n name points at static storage.\n\n history:\n - unstable: v2.0.0\n\n @param type The logical type.\n @param out_name Receives a borrowed pointer to the name (alias when set, else the id's canonical name).\n @param out_name_length Receives the length of `*out_name` in bytes. `*out_name` is not guaranteed to be\n null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_logical_type_get_name(
         type_: duckdb_v2_logical_type_handle,
-        out_name: *mut *const ::std::os::raw::c_char,
+        out_name: *mut *const ::core::ffi::c_char,
         out_name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -5490,7 +5489,7 @@ unsafe extern "C" {
     #[doc = " Renders a logical type as SQL text.\n\n An aliased type renders as its alias, and create_type_from_text resolves that spelling only when the name is\n registered in the factory's catalog. The text round-trips through create_type_from_text for every constructible kind,\n with one exception: ANY renders as \"ANY\", but create_type_from_text cannot parse it back, since ANY is a signature\n wildcard rather than a parseable SQL type.\n\n Writes into a caller-supplied buffer, so nothing is allocated on the caller's behalf and nothing has to be freed.\n Pass `out_text = NULL` to size the buffer without rendering into it: out_length then receives the length, and\n out_capacity is ignored. With `out_text != NULL`, out_capacity must be at least `out_length + 1`, or the call returns\n ERROR_INPUT_OBJECT_SIZE with out_length set to the required length and out_text left untouched.\n\n out_length never counts the terminator, but a successful write always appends one, so the buffer is usable as a C\n string.\n\n history:\n - unstable: v2.0.0\n\n @param type The logical type.\n @param out_text Caller-owned buffer receiving the text plus a null terminator, or NULL to only report the required\n length in out_length.\n @param out_capacity Bytes available in out_text, terminator included. Ignored when out_text is NULL.\n @param out_length Receives the text length excluding the null terminator — written on success and on\n ERROR_INPUT_OBJECT_SIZE.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_logical_type_to_text(
         type_: duckdb_v2_logical_type_handle,
-        out_text: *mut ::std::os::raw::c_char,
+        out_text: *mut ::core::ffi::c_char,
         out_capacity: idx_t,
         out_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
@@ -5509,7 +5508,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_logical_type_get_param(
         type_: duckdb_v2_logical_type_handle,
         index: idx_t,
-        out_name: *mut *const ::std::os::raw::c_char,
+        out_name: *mut *const ::core::ffi::c_char,
         out_name_length: *mut idx_t,
         out_value: *mut duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -5520,7 +5519,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_factory_create_type_with_alias(
         factory: duckdb_v2_factory_handle,
         base_type: duckdb_v2_logical_type_handle,
-        alias_name: *const ::std::os::raw::c_char,
+        alias_name: *const ::core::ffi::c_char,
         alias_name_length: idx_t,
         out_type: *mut duckdb_v2_logical_type_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -5552,7 +5551,7 @@ pub enum DUCKDB_V2_MACRO_FUNCTION_TYPE {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_macro_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a macro function being built. Created with `duckdb_v2_macro_function_create()`, configured\n with `duckdb_v2_macro_function_set_name()`, `duckdb_v2_macro_function_set_body()` and the signature obtained via\n `duckdb_v2_macro_function_get_signature()`, made available with `duckdb_v2_extension_register_macro_function()`, and\n destroyed with `duckdb_v2_macro_function_destroy()`."]
 pub type duckdb_v2_macro_function_handle = *mut _duckdb_v2_macro_function;
@@ -5569,7 +5568,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the macro function, as SQL calls it.\n\n The name is borrowed and copied. Calling this again replaces the previous name. A name must be set before\n registration.\n\n history:\n - unstable: v2.0.0\n\n @param function The macro function to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_macro_function_set_name(
         function: duckdb_v2_macro_function_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -5578,7 +5577,7 @@ unsafe extern "C" {
     #[doc = " Sets the body of the macro function, as SQL text.\n\n For a scalar macro the body is a single expression, for a table macro a single SELECT query. It refers to the\n parameters by name. The body is parsed at registration, which fails on a syntax error; names in it are resolved only\n when the macro is called, as with SQL `CREATE MACRO`. The body is borrowed and copied. Calling this again replaces\n the previous body. A body must be set before registration.\n\n history:\n - unstable: v2.0.0\n\n @param function The macro function to set the body of.\n @param body The SQL text of the body. Borrowed and copied.\n @param body_length The length of `body` in bytes. `body` need not be null-terminated and may be NULL only when this\n is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_macro_function_set_body(
         function: duckdb_v2_macro_function_handle,
-        body: *const ::std::os::raw::c_char,
+        body: *const ::core::ffi::c_char,
         body_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -5615,7 +5614,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_pragma_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a custom pragma function being built. Created with `duckdb_v2_pragma_function_create()`,\n configured with the setter functions (e.g. `duckdb_v2_pragma_function_set_name()`,\n `duckdb_v2_pragma_function_set_query_callback()`, etc.) and the signature obtained via\n `duckdb_v2_pragma_function_get_signature()`, made available with `duckdb_v2_connection_register_pragma_function()` or\n `duckdb_v2_extension_register_pragma_function()`, and destroyed with `duckdb_v2_pragma_function_destroy()`."]
 pub type duckdb_v2_pragma_function_handle = *mut _duckdb_v2_pragma_function;
@@ -5623,11 +5622,11 @@ pub type duckdb_v2_pragma_function_handle = *mut _duckdb_v2_pragma_function;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_pragma_function_query_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the result of a pragma function's \"query\" callback. The query callback receives this\n handle next to a `duckdb_v2_function_bind_info_handle`, which gives access to the arguments and the user data, and\n uses it to set the query to run in place of the `PRAGMA` statement."]
 pub type duckdb_v2_pragma_function_query_info_handle = *mut _duckdb_v2_pragma_function_query_info;
-pub type duckdb_v2_pragma_function_query_callback_fn = ::std::option::Option<
+pub type duckdb_v2_pragma_function_query_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_function_bind_info_handle,
         result: duckdb_v2_pragma_function_query_info_handle,
@@ -5635,7 +5634,7 @@ pub type duckdb_v2_pragma_function_query_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_pragma_function_exec_callback_fn = ::std::option::Option<
+pub type duckdb_v2_pragma_function_exec_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_function_bind_info_handle,
         context: duckdb_v2_context_handle,
@@ -5654,7 +5653,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the pragma function, as the `PRAGMA` statement calls it.\n\n The name is borrowed and copied. Calling this again replaces the previous name. A name must be set before\n registration.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_pragma_function_set_name(
         function: duckdb_v2_pragma_function_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -5703,7 +5702,7 @@ unsafe extern "C" {
     #[doc = " Sets the SQL to run in place of the `PRAGMA` statement.\n\n The query may hold several statements, separated by semicolons. It is borrowed and copied. Calling this again\n replaces the previous query. The query callback must set a query.\n\n history:\n - unstable: v2.0.0\n\n @param info The query info handle.\n @param query The SQL to run. Borrowed and copied.\n @param query_length The length of `query` in bytes. `query` need not be null-terminated and may be NULL only when\n this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_pragma_function_query_set_query(
         info: duckdb_v2_pragma_function_query_info_handle,
-        query: *const ::std::os::raw::c_char,
+        query: *const ::core::ffi::c_char,
         query_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -5732,7 +5731,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_replacement_scan {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a replacement scan being built. Created with `duckdb_v2_replacement_scan_create()`,\n configured with `duckdb_v2_replacement_scan_set_callback()` and `duckdb_v2_replacement_scan_set_user_data()`, made\n available with `duckdb_v2_connection_register_replacement_scan()`, `duckdb_v2_instance_register_replacement_scan()`\n or `duckdb_v2_extension_register_replacement_scan()`, and destroyed with `duckdb_v2_replacement_scan_destroy()`."]
 pub type duckdb_v2_replacement_scan_handle = *mut _duckdb_v2_replacement_scan;
@@ -5740,11 +5739,11 @@ pub type duckdb_v2_replacement_scan_handle = *mut _duckdb_v2_replacement_scan;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_replacement_scan_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a replacement scan when the binder consults it. The callback\n receives this handle and can use it to inspect the unresolved name and to claim it by naming what to read instead.\n Valid only for the duration of the callback; the name it hands out is owned separately and outlives it."]
 pub type duckdb_v2_replacement_scan_info_handle = *mut _duckdb_v2_replacement_scan_info;
-pub type duckdb_v2_replacement_scan_callback_fn = ::std::option::Option<
+pub type duckdb_v2_replacement_scan_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_replacement_scan_info_handle,
         context: duckdb_v2_context_handle,
@@ -5779,7 +5778,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_replacement_scan_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_replacement_scan_get_user_data(
         info: duckdb_v2_replacement_scan_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -5811,7 +5810,7 @@ unsafe extern "C" {
     #[doc = " Appends a named argument to the claimed table function.\n\n Equivalent to writing `name := value` at the call site. The name and the value are borrowed and copied, so the caller\n may destroy the value after the call. Requires `duckdb_v2_replacement_scan_set_function_name()` to have been called\n first; otherwise the call results in an error.\n\n history:\n - unstable: v2.0.0\n\n @param info The info handle.\n @param name The name of the parameter to bind the value to. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param value The argument value. Borrowed and copied.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_replacement_scan_add_named_argument(
         info: duckdb_v2_replacement_scan_info_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         value: duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -5822,7 +5821,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_replacement_scan_set_collection(
         info: duckdb_v2_replacement_scan_info_handle,
         collection: duckdb_v2_column_data_collection_handle,
-        column_names: *const *const ::std::os::raw::c_char,
+        column_names: *const *const ::core::ffi::c_char,
         column_names_lengths: *const idx_t,
         column_count: idx_t,
         err: *mut duckdb_v2_error_info_handle,
@@ -5832,7 +5831,7 @@ unsafe extern "C" {
     #[doc = " Claims the reference by naming a query to read instead.\n\n The text is parsed at the call and must contain exactly one SELECT statement: a syntax error, several statements or a\n statement of another kind results in an error. The text is borrowed for the call only. Prefer\n `duckdb_v2_replacement_scan_set_function_name()` when a single table function call suffices, as it avoids the parse\n and keeps the plan flatter.\n\n The three claim forms, `duckdb_v2_replacement_scan_set_function_name()`,\n `duckdb_v2_replacement_scan_set_collection()` and `duckdb_v2_replacement_scan_set_subquery()`, are mutually\n exclusive: claiming the reference through a second, different form results in an error.\n\n history:\n - unstable: v2.0.0\n\n @param info The info handle.\n @param sql The SELECT statement to read instead. Borrowed for the call only.\n @param sql_length The length of `sql` in bytes. `sql` need not be null-terminated and may be NULL only when this is\n 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_replacement_scan_set_subquery(
         info: duckdb_v2_replacement_scan_info_handle,
-        sql: *const ::std::os::raw::c_char,
+        sql: *const ::core::ffi::c_char,
         sql_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -5841,7 +5840,7 @@ unsafe extern "C" {
     #[doc = " Sets the alias the claimed replacement is bound under.\n\n Optional, and independent of the claim form. An alias written in the query takes precedence over this one; without\n either, the table name of the reference is used, which for a file-backed reference is the path. The alias is borrowed\n and copied.\n\n history:\n - unstable: v2.0.0\n\n @param info The info handle.\n @param alias The alias to bind the replacement under. Borrowed and copied.\n @param alias_length The length of `alias` in bytes. `alias` must be valid UTF-8, need not be null-terminated, and may\n be NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_replacement_scan_set_alias(
         info: duckdb_v2_replacement_scan_info_handle,
-        alias: *const ::std::os::raw::c_char,
+        alias: *const ::core::ffi::c_char,
         alias_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -5878,7 +5877,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_scalar_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a custom scalar function being built. Created with `duckdb_v2_scalar_function_create()`,\n configured with the setter functions (e.g. `duckdb_v2_scalar_function_set_name()`,\n `duckdb_v2_scalar_function_set_exec_callback()`, etc.) and the signature obtained via\n `duckdb_v2_scalar_function_get_signature()`, made available with `duckdb_v2_connection_register_scalar_function()` or\n `duckdb_v2_extension_register_scalar_function()`, and destroyed with `duckdb_v2_scalar_function_destroy()`."]
 pub type duckdb_v2_scalar_function_handle = *mut _duckdb_v2_scalar_function;
@@ -5886,7 +5885,7 @@ pub type duckdb_v2_scalar_function_handle = *mut _duckdb_v2_scalar_function;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_scalar_function_resolve_types_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the result of a scalar function's \"resolve types\" phase. The \"resolve types\" callback\n receives this handle next to a `duckdb_v2_function_bind_info_handle`, which gives access to the arguments and the\n user data, and can use it to set the return type of the call site being bound."]
 pub type duckdb_v2_scalar_function_resolve_types_info_handle = *mut _duckdb_v2_scalar_function_resolve_types_info;
@@ -5894,7 +5893,7 @@ pub type duckdb_v2_scalar_function_resolve_types_info_handle = *mut _duckdb_v2_s
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_scalar_function_bind_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the result of a scalar function's \"bind\" phase. The \"bind\" callback receives this handle\n next to a `duckdb_v2_function_bind_info_handle`, which gives access to the arguments and the user data, and can use\n it to set the bind data of the call site being bound."]
 pub type duckdb_v2_scalar_function_bind_info_handle = *mut _duckdb_v2_scalar_function_bind_info;
@@ -5902,7 +5901,7 @@ pub type duckdb_v2_scalar_function_bind_info_handle = *mut _duckdb_v2_scalar_fun
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_scalar_function_init_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a scalar function during the local state initialization \"init\"\n phase. The \"init\" callback receives this handle and can use it to e.g. set up local state reusable across invocations\n of the \"exec\" execution callback."]
 pub type duckdb_v2_scalar_function_init_info_handle = *mut _duckdb_v2_scalar_function_init_info;
@@ -5910,7 +5909,7 @@ pub type duckdb_v2_scalar_function_init_info_handle = *mut _duckdb_v2_scalar_fun
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_scalar_function_exec_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a scalar function during the execution \"exec\" phase. The \"exec\"\n callback receives this handle and can use it to e.g. access the input argument vectors, retrieve the number of rows\n to process, and write results to the output vector."]
 pub type duckdb_v2_scalar_function_exec_info_handle = *mut _duckdb_v2_scalar_function_exec_info;
@@ -5918,11 +5917,11 @@ pub type duckdb_v2_scalar_function_exec_info_handle = *mut _duckdb_v2_scalar_fun
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_scalar_function_stats_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a scalar function during the \"stats\" phase of query\n optimization. The \"stats\" callback receives this handle and can use it to read the statistics of the arguments of the\n call site and narrow the statistics of its result."]
 pub type duckdb_v2_scalar_function_stats_info_handle = *mut _duckdb_v2_scalar_function_stats_info;
-pub type duckdb_v2_scalar_function_resolve_types_callback_fn = ::std::option::Option<
+pub type duckdb_v2_scalar_function_resolve_types_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_function_bind_info_handle,
         result: duckdb_v2_scalar_function_resolve_types_info_handle,
@@ -5930,7 +5929,7 @@ pub type duckdb_v2_scalar_function_resolve_types_callback_fn = ::std::option::Op
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_scalar_function_bind_callback_fn = ::std::option::Option<
+pub type duckdb_v2_scalar_function_bind_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_function_bind_info_handle,
         result: duckdb_v2_scalar_function_bind_info_handle,
@@ -5938,21 +5937,21 @@ pub type duckdb_v2_scalar_function_bind_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_scalar_function_init_callback_fn = ::std::option::Option<
+pub type duckdb_v2_scalar_function_init_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_scalar_function_init_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_scalar_function_exec_callback_fn = ::std::option::Option<
+pub type duckdb_v2_scalar_function_exec_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_scalar_function_exec_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_scalar_function_stats_callback_fn = ::std::option::Option<
+pub type duckdb_v2_scalar_function_stats_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_scalar_function_stats_info_handle,
         context: duckdb_v2_context_handle,
@@ -5971,7 +5970,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the scalar function.\n\n The name is borrowed and copied. Calling this again replaces the previous name. A name must be set before\n registration.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_scalar_function_set_name(
         function: duckdb_v2_scalar_function_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -5980,7 +5979,7 @@ unsafe extern "C" {
     #[doc = " Sets the schema of the system catalog that the scalar function is registered in.\n\n The schema is borrowed and copied. Calling this again replaces the previous schema. Without a schema the function is\n registered in the default schema. The schema must exist when the function is registered, e.g. `collations`, whose\n functions are the string collations of the database.\n\n history:\n - unstable: v2.1.0\n\n @param function The function to set the schema of.\n @param schema The name of the schema. Borrowed and copied.\n @param schema_length The length of `schema` in bytes. `schema` must be valid UTF-8, need not be null-terminated, and\n may be NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_scalar_function_set_schema(
         function: duckdb_v2_scalar_function_handle,
-        schema: *const ::std::os::raw::c_char,
+        schema: *const ::core::ffi::c_char,
         schema_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -6022,7 +6021,7 @@ unsafe extern "C" {
     #[doc = " Sets a generic, named property on the scalar function.\n\n Generic properties are free-form `name = value` pairs that the engine or extensions can read from a function, e.g.\n `duckdb.collation.combinable = true` marks a collation function as combinable. Setting a property that is already set\n replaces its value. Reading a property that is not set yields NULL, which boolean properties treat as false.\n\n history:\n - unstable: v2.1.0\n\n @param function The function to set the property of.\n @param name The name of the property, e.g. `duckdb.collation.combinable`.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param value The value of the property. Borrowed (copied in).\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_scalar_function_set_generic_property(
         function: duckdb_v2_scalar_function_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         value: duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -6032,7 +6031,7 @@ unsafe extern "C" {
     #[doc = " Reads a generic, named property of the scalar function, as set by `duckdb_v2_scalar_function_set_generic_property()`.\n\n A property that is not set is not an error: `out_value` then receives NULL.\n\n history:\n - unstable: v2.1.0\n\n @param function The function to read the property of.\n @param name The name of the property, e.g. `duckdb.collation.combinable`.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param out_value Receives the value of the property, owned by the caller, or NULL if the property is not set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_scalar_function_get_generic_property(
         function: duckdb_v2_scalar_function_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         out_value: *mut duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -6125,7 +6124,7 @@ unsafe extern "C" {
     #[doc = " Replaces the call being bound with a call of another scalar function, on some of its arguments.\n\n Once the bind callback returns, the engine binds the function named `name`, from the schema the function being bound\n was registered in, to the arguments at `arg_indices`, in that order, and the query runs that call in place of this\n one: its return type, bind data, properties and statistics are the replacement's. A function with one constant\n argument that selects a cheaper or better described function uses it, e.g. `date_part` with a constant part replacing\n itself with the function of that part. The bind data the callback set is discarded.\n\n The replacement is bound like a call written in SQL, so its overload is chosen by the types of the arguments, and it\n may itself replace its call. Binding it fails like such a call when no function of that name takes those arguments.\n\n history:\n - unstable: v2.1.0\n\n @param info The bind info handle.\n @param name The name of the function to call instead. Not necessarily null-terminated.\n @param name_length The length of `name` in bytes.\n @param arg_indices The indices of the arguments of the call being bound to pass to the replacement, in order. May be\n null when `arg_count` is 0.\n @param arg_count The number of entries in `arg_indices`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_scalar_function_bind_replace_call(
         info: duckdb_v2_scalar_function_bind_info_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         arg_indices: *const idx_t,
         arg_count: idx_t,
@@ -6136,7 +6135,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_scalar_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_scalar_function_init_get_user_data(
         info: duckdb_v2_scalar_function_init_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -6144,7 +6143,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_scalar_function_init_get_bind_data(
         info: duckdb_v2_scalar_function_init_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -6160,7 +6159,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_scalar_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The exec info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_scalar_function_exec_get_user_data(
         info: duckdb_v2_scalar_function_exec_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -6168,7 +6167,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The exec info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_scalar_function_exec_get_bind_data(
         info: duckdb_v2_scalar_function_exec_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -6176,7 +6175,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the worker-local init data set by the function's init callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The exec info handle.\n @param data Receives the init data pointer for the executing thread, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_scalar_function_exec_get_init_data(
         info: duckdb_v2_scalar_function_exec_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -6220,7 +6219,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_scalar_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The stats info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_scalar_function_stats_get_user_data(
         info: duckdb_v2_scalar_function_stats_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -6228,7 +6227,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The stats info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_scalar_function_stats_get_bind_data(
         info: duckdb_v2_scalar_function_stats_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -6334,7 +6333,7 @@ pub enum DUCKDB_V2_STATEMENT_TYPE {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_sql_statement {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An opaque, owned handle to a single parsed SQL statement, produced by statement_iterator_next. statement_execute runs\n it without consuming it; the caller always destroys it via sql_statement_destroy."]
 pub type duckdb_v2_sql_statement_handle = *mut _duckdb_v2_sql_statement;
@@ -6342,7 +6341,7 @@ pub type duckdb_v2_sql_statement_handle = *mut _duckdb_v2_sql_statement;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_statement_iterator {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An opaque, owned handle to an iterator over the statements of a SQL string, produced by parse_sql. Destroy it via\n statement_iterator_destroy; statements it already yielded are independently owned and unaffected."]
 pub type duckdb_v2_statement_iterator_handle = *mut _duckdb_v2_statement_iterator;
@@ -6350,7 +6349,7 @@ unsafe extern "C" {
     #[doc = " Parses a SQL string into an iterator over its statements.\n\n Parses and nothing more: no binding and no catalog access. The connection supplies the parser options and parser\n extensions. With apply_invalidation_policy, a parse error invalidates the connection's active transaction according\n to the transaction invalidation policy, like an error from running the statement would; pass that when the statements\n are parsed to be run. Without it, a parse error leaves the transaction usable, for callers that only inspect the\n statements, for example with `duckdb_v2_statement_bind()`. Statements are raw parser output; statement-level rewrites\n happen inside statement_execute. The SQL string is copied, so the caller may free it once this call returns. An input\n with no statements — empty, whitespace, or separators only — yields an iterator that is immediately exhausted.\n\n history:\n - unstable: v2.0.0\n\n @param conn The connection supplying the parser configuration.\n @param sql The SQL text, `sql_length` bytes long; may contain any number of statements. Need not be null-terminated.\n May be NULL only when `sql_length` is 0.\n @param sql_length The length of `sql` in bytes.\n @param apply_invalidation_policy Whether a parse error invalidates the active transaction, according to the\n transaction invalidation policy.\n @param out_iterator Receives the new iterator handle.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_parse_sql(
         conn: duckdb_v2_connection_handle,
-        sql: *const ::std::os::raw::c_char,
+        sql: *const ::core::ffi::c_char,
         sql_length: idx_t,
         apply_invalidation_policy: bool,
         out_iterator: *mut duckdb_v2_statement_iterator_handle,
@@ -6379,10 +6378,10 @@ unsafe extern "C" {
     #[doc = " Binds a column data collection to the statement under a name.\n\n Makes the collection visible to the statement as a table named `name`, by adding a common table expression to the\n parsed statement. The statement can then be bound, prepared or executed as usual; each execution reads the\n collection's contents at that moment, so a prepared statement can be executed again after the collection was cleared\n and refilled. Supported statement types are SELECT, INSERT, UPDATE, DELETE and MERGE INTO; any other type is rejected\n with `ERROR_INPUT_INVALID`.\n\n A name the statement already defines as a common table expression, in its SQL text or by a prior call, is rejected\n with `ERROR_INPUT_INVALID`. The binding shadows any catalog table named `name`, as a common table expression does.\n\n By default the collection's columns are named col1..colN. Pass `column_names` to name them instead; when supplied,\n `column_count` must equal the collection's column count. Pass NULL and 0 for the default names.\n\n The collection is borrowed: the caller keeps ownership and must keep it alive, and must not clear, reset or destroy\n it, for as long as the statement, any statement copied or prepared from it, or any result executing it is live. An\n empty collection is a valid binding. Several collections can be bound under distinct names.\n\n history:\n - unstable: v2.0.0\n\n @param statement The statement to bind the collection to. Modified in place.\n @param name The non-empty name the statement refers to the collection by. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param collection The collection to bind. Borrowed; the caller keeps ownership and must keep it alive.\n @param column_names Optional. An array of `column_count` names for the collection's columns, in order. Pass NULL for\n col1..colN.\n @param column_names_lengths Byte lengths of the entries in `column_names`; element i is the length of\n `column_names[i]`. May be NULL only when `column_names` is NULL.\n @param column_count The number of names in `column_names`. 0 for the default names; otherwise the collection's column\n count.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_statement_add_collection(
         statement: duckdb_v2_sql_statement_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         collection: duckdb_v2_column_data_collection_handle,
-        column_names: *const *const ::std::os::raw::c_char,
+        column_names: *const *const ::core::ffi::c_char,
         column_names_lengths: *const idx_t,
         column_count: idx_t,
         err: *mut duckdb_v2_error_info_handle,
@@ -6400,7 +6399,7 @@ unsafe extern "C" {
     #[doc = " Borrows the statement's own SQL text.\n\n The slice of the parsed string that belongs to this statement. A trailing terminator and the whitespace after it are\n included, whitespace and comments before the first token are not. The statement holds its own copy, so the view\n outlives the SQL string passed to parse_sql and the iterator, and stays valid until the statement is destroyed. A\n statement produced by a parser extension that overrides parsing carries whatever text the extension recorded.\n\n history:\n - unstable: v2.0.0\n\n @param statement The statement.\n @param out_text Receives a borrowed pointer to the statement text, valid until the statement is destroyed.\n @param out_text_length Receives the length of `*out_text` in bytes. `*out_text` is not guaranteed to be\n null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_sql_statement_get_text(
         statement: duckdb_v2_sql_statement_handle,
-        out_text: *mut *const ::std::os::raw::c_char,
+        out_text: *mut *const ::core::ffi::c_char,
         out_text_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -6418,7 +6417,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_sql_statement_get_parameter_name(
         statement: duckdb_v2_sql_statement_handle,
         index: idx_t,
-        out_name: *mut *const ::std::os::raw::c_char,
+        out_name: *mut *const ::core::ffi::c_char,
         out_name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -6527,7 +6526,7 @@ unsafe extern "C" {
     #[doc = " Returns the value as a VARCHAR.\n\n The string is borrowed from the value and stays valid until the value is destroyed. That borrow is why this getter\n does not convert: a converted copy would not outlive the call. A value of any other type id, and a NULL value, return\n ERROR_INPUT_INVALID.\n\n history:\n - unstable: v2.0.0\n\n @param value The value to read.\n @param out Receives the payload as a UTF-8 string. The returned string is borrowed and valid until the value handle\n is destroyed.\n @param out_length Receives the length of `*out` in bytes. `*out` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_value_get_varchar(
         value: duckdb_v2_value_handle,
-        out: *mut *const ::std::os::raw::c_char,
+        out: *mut *const ::core::ffi::c_char,
         out_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -6536,7 +6535,7 @@ unsafe extern "C" {
     #[doc = " Returns the value as a byte string: a BLOB, or the storage bytes of a BIT, a BIGNUM, or a DECIMAL wider than 38\n digits (the BIGNUM storage of its unscaled value, for bignum_decode).\n\n The string is borrowed from the value and stays valid until the value is destroyed. That borrow is why this getter\n does not convert: a converted copy would not outlive the call. A value of any other type id, and a NULL value, return\n ERROR_INPUT_INVALID.\n\n history:\n - unstable: v2.0.0\n\n @param value The value to read.\n @param out Receives the payload as a byte string. The returned string is borrowed and valid until the value handle is\n destroyed.\n @param out_length Receives the length of `*out` in bytes. `*out` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_value_get_blob(
         value: duckdb_v2_value_handle,
-        out: *mut *const ::std::os::raw::c_char,
+        out: *mut *const ::core::ffi::c_char,
         out_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -6783,7 +6782,7 @@ unsafe extern "C" {
     #[doc = " Creates a VARCHAR value from a UTF-8 string.\n\n The input is copied in. The returned value is caller-owned; destroy it via value_destroy.\n\n history:\n - unstable: v2.0.0\n\n @param factory The factory to create with.\n @param in_value The UTF-8 string to wrap.\n @param in_value_length The length of `in_value` in bytes. `in_value` need not be null-terminated and may be NULL only\n when this is 0.\n @param out_value Receives the new VARCHAR value.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_value_create_varchar(
         factory: duckdb_v2_factory_handle,
-        in_value: *const ::std::os::raw::c_char,
+        in_value: *const ::core::ffi::c_char,
         in_value_length: idx_t,
         out_value: *mut duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -6793,7 +6792,7 @@ unsafe extern "C" {
     #[doc = " Creates a BLOB value from a byte string.\n\n The input is copied in. The returned value is caller-owned; destroy it via value_destroy.\n\n history:\n - unstable: v2.0.0\n\n @param factory The factory to create with.\n @param in_value The byte string to wrap.\n @param in_value_length The length of `in_value` in bytes. `in_value` need not be null-terminated and may be NULL only\n when this is 0.\n @param out_value Receives the new BLOB value.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_value_create_blob(
         factory: duckdb_v2_factory_handle,
-        in_value: *const ::std::os::raw::c_char,
+        in_value: *const ::core::ffi::c_char,
         in_value_length: idx_t,
         out_value: *mut duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -6949,7 +6948,7 @@ unsafe extern "C" {
     #[doc = " Creates a BIT value from its wire bytes.\n\n The wire form is a mandatory padding-header byte — the count of leading bits in the first data byte that are not part\n of the bit string — followed by the data bytes, so the input must be at least 1 byte. These are the same bytes\n value_get_blob reports back.\n\n history:\n - unstable: v2.0.0\n\n @param factory The factory to create with.\n @param in_value The wire bytes, a padding header byte followed by data. Must be at least 1 byte.\n @param in_value_length The length of `in_value` in bytes. `in_value` need not be null-terminated and may be NULL only\n when this is 0.\n @param out_value Receives the new BIT value.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_value_create_bit(
         factory: duckdb_v2_factory_handle,
-        in_value: *const ::std::os::raw::c_char,
+        in_value: *const ::core::ffi::c_char,
         in_value_length: idx_t,
         out_value: *mut duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -6959,7 +6958,7 @@ unsafe extern "C" {
     #[doc = " Creates a BIGNUM value from its storage bytes.\n\n The bytes are opaque storage, as produced by bignum_encode from a magnitude and a sign flag; a negative is stored\n bit-inverted behind a header, so these are not the magnitude bytes. The header plus at least one magnitude byte means\n the input must exceed 3 bytes. These are the same bytes value_get_blob reports back, for bignum_decode to translate.\n\n history:\n - unstable: v2.0.0\n\n @param factory The factory to create with.\n @param in_value The opaque storage bytes from bignum_encode. Must exceed 3 bytes.\n @param in_value_length The length of `in_value` in bytes. `in_value` need not be null-terminated and may be NULL only\n when this is 0.\n @param out_value Receives the new BIGNUM value.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_value_create_bignum(
         factory: duckdb_v2_factory_handle,
-        in_value: *const ::std::os::raw::c_char,
+        in_value: *const ::core::ffi::c_char,
         in_value_length: idx_t,
         out_value: *mut duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -6991,7 +6990,7 @@ unsafe extern "C" {
     #[doc = " Creates a STRUCT value from named fields, in order.\n\n Each field keeps its own child's type, so there is nothing to resolve across them; names and children are parallel\n arrays of field_count entries. An empty field list builds the empty struct, which is a real type.\n\n The names and children are borrowed and copied in, and a NULL child becomes a typed NULL. Duplicate field names are\n rejected.\n\n history:\n - unstable: v2.0.0\n\n @param factory The factory to create with.\n @param names An array of field_count field names. Pass NULL when field_count is 0.\n @param names_lengths Byte lengths of the entries in `names`; element i is the length of `names[i]`. May be NULL only\n when `names` is NULL.\n @param children An array of field_count field values. Borrowed (copied in). Pass NULL when field_count is 0.\n @param field_count The number of fields.\n @param out_value Receives the new composite value.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_value_create_struct(
         factory: duckdb_v2_factory_handle,
-        names: *const *const ::std::os::raw::c_char,
+        names: *const *const ::core::ffi::c_char,
         names_lengths: *const idx_t,
         children: *const duckdb_v2_value_handle,
         field_count: idx_t,
@@ -7077,7 +7076,7 @@ unsafe extern "C" {
     #[doc = " Renders the value as a human-readable string. Diagnostic only.\n\n Writes into a caller-supplied buffer, so nothing is allocated on the caller's behalf and nothing has to be freed.\n\n Pass `out_string = NULL` to size the buffer without rendering into it: out_length then receives the length, and\n out_capacity is ignored. With `out_string != NULL`, out_capacity must be at least `out_length + 1`, or the call\n returns ERROR_INPUT_OBJECT_SIZE with out_length set to the required length and out_string left untouched.\n\n out_length never counts the terminator, but a successful write always appends one, so the buffer is usable as a C\n string.\n\n history:\n - unstable: v2.0.0\n\n @param value The value to read.\n @param out_string Caller-owned buffer receiving the text plus a null terminator, or NULL to only report the required\n length in out_length.\n @param out_capacity Bytes available in out_string, terminator included. Ignored when out_string is NULL.\n @param out_length Receives the text length excluding the null terminator — written on success and on\n ERROR_INPUT_OBJECT_SIZE.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via error_info_destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_value_to_string(
         value: duckdb_v2_value_handle,
-        out_string: *mut ::std::os::raw::c_char,
+        out_string: *mut ::core::ffi::c_char,
         out_capacity: idx_t,
         out_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
@@ -7101,7 +7100,7 @@ pub enum DUCKDB_V2_FILE_PROPERTY {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a virtual file system being built. Created with `duckdb_v2_vfs_create_with_connection()` or\n `duckdb_v2_vfs_create_with_extension()`, configured with the setter functions (e.g. `duckdb_v2_vfs_set_name()`,\n `duckdb_v2_vfs_add_prefix()`, `duckdb_v2_vfs_set_file_open_callback()`, etc.), made available with\n `duckdb_v2_vfs_register()`, and destroyed with `duckdb_v2_vfs_destroy()`.\n\n A \"virtual file system\" is a set of callbacks that DuckDB can invoke when performing different file system\n operations, instead of its own built-in file system routines. This is useful for implementing file systems that\n DuckDB does not support natively, such as object stores, encrypted file systems, or other custom storage backends.\n\n In order to determine which file system to use when e.g. attempting to open a file at a specific path, DuckDB will\n probe each virtual file system in registration order. Each (virtual) file system can then \"claim\" the path either by\n prefix (`duckdb_v2_vfs_add_prefix()`) or by inspecting through a \"claim\" callback\n (`duckdb_v2_vfs_set_claim_callback()`), The last registered virtual file system whose prefix matches the path, or\n claims the path through the callback will be selected to handle that operation. If no virtual file system matches or\n claims a path, DuckDB will fall back to its built-in file system instead, which will likely throw an error.\n\n Once a file system is registered, everything in DuckDB that reads or writes files (`read_parquet`, `read_csv`, `COPY\n TO`, `ATTACH`, ...) can make use of it.\n\n All I/O is positional. Reads and writes (`read_at`, `write_at`) pass an absolute byte offset with every call, like\n `pread` and `pwrite`, and a file system keeps no cursor. Where the engine reads or writes a file sequentially, it\n keeps the position itself and passes it along, the way SQLite does with its VFS: a file opened with\n `FILE_FLAG_APPEND` starts at its end, and every sequential write to it lands at its end. That end is kept per open\n file, from the size at the open and the writes through that file, so it is right for one appender at a time; a file\n system that serves several appenders of one file at once appends where the file ends, and ignores the offset of a\n \"write at\" on a file opened with `FILE_FLAG_APPEND`. On a file opened with `FILE_FLAG_PARALLEL_ACCESS` the callbacks\n may run from several threads at once. A file that cannot be accessed at arbitrary offsets reports\n `FILE_PROPERTY_IS_SEEKABLE` as false, and is then only ever read or written from where the previous call ended.\n\n Callbacks come in two groups. File system callbacks (`claim`, `stat`, `list`, `glob`, `remove_file`,\n `create_directory`, `remove_directory`, `move`) operate on a path. File callbacks (`open`, `close`, `abort`,\n `read_at`, `write_at`, `stat`, `sync`, `truncate`) operate on one file: \"open\" produces it from a path, the others\n act on what it produced. Every callback receives the shared info handle as its first argument and the handle of its\n own operation as its second. `claim`, `open` and the path callbacks receive the path as a plain argument next to it,\n `open` its flags and metadata after that, and the other file callbacks the per-file state. The file system's user\n data is reachable from the shared info; a file callback finds what it needs in the per-file state the \"open\" callback\n attached.\n\n What a callback is given to read comes as a borrowed, read-only view, such as the\n `duckdb_v2_file_metadata_view_handle` of an open. What it reports back, the metadata of a \"stat\" or an \"open\" and the\n entries of a \"list\" or \"glob\", it creates as an owned `duckdb_v2_file_metadata_handle` or\n `duckdb_v2_file_listing_handle`, fills in, and stores in an out parameter that starts out null. The engine takes\n ownership of whatever that parameter holds when the callback returns, also when the callback reports an error, so a\n callback never destroys what it reported. Leaving it null reports nothing: no metadata known, or no entries.\n\n A callback reports a missing path the way the `file_system` function of the same name reports it to its caller, so\n that an overlay can pass the answer on as it received it. The file system `stat` leaves its `exists` output `false`\n and `glob` reports no entries, since a path that is not there is an ordinary answer to both. `open`, `list`,\n `remove_file`, `remove_directory` and `move` report it as `ERROR_IO_FILE_NOT_FOUND`, and `create_directory` creates\n the parents that are missing. A backend without directories, such as an object store, cannot tell a missing directory\n from an empty one, and treats it as empty in `list` and `remove_directory`. Each callback repeats its own rule.\n\n Open-file attempts, and other file-system level operations may run concurrently, and `claim` can be called from any\n thread as soon as `register` returns.\n\n The file level operations never run concurrently with `close` or `abort` (or after either of them have been called )\n on the same file. Similarly, the individual file's \"data\" destructor will run after either `close` or `abort` have\n been called.\n\n A file system can delegate to other file systems. The shared info handle has a `get_file_system` function that\n returns the engine's file system, which is also reachable through a context, and the \"open\" callback receives the\n same flags and metadata view that `duckdb_v2_file_system_open()` takes. This is how an overlay (caching, encryption,\n logging, ...) file system can open the underlying file with exactly the flags and values it was given, by passing\n them on. An overlay should claim paths of its own, typically its own URI scheme, and map them onto the paths of the\n file system it wraps, since a path the overlay itself claims would be routed back into itself recursively.\n\n A virtual file system registration lasts for the life of the database instance, like an extension load, and its name\n stays taken."]
 pub type duckdb_v2_vfs_handle = *mut _duckdb_v2_vfs;
@@ -7109,7 +7108,7 @@ pub type duckdb_v2_vfs_handle = *mut _duckdb_v2_vfs;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to what every file system operation has in common, passed first to every callback, followed\n by the handle of the operation itself. It provides access to the file system's user data, to the engine's file system\n for delegation, and to the context of the query performing the operation when there is one. Anything a file callback\n needs about its file -- the path, the flags -- the \"open\" callback stashes in the per-file state."]
 pub type duckdb_v2_vfs_info_handle = *mut _duckdb_v2_vfs_info;
@@ -7117,7 +7116,7 @@ pub type duckdb_v2_vfs_info_handle = *mut _duckdb_v2_vfs_info;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_claim_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one claim operation."]
 pub type duckdb_v2_vfs_claim_info_handle = *mut _duckdb_v2_vfs_claim_info;
@@ -7125,7 +7124,7 @@ pub type duckdb_v2_vfs_claim_info_handle = *mut _duckdb_v2_vfs_claim_info;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_stat_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one stat operation."]
 pub type duckdb_v2_vfs_stat_info_handle = *mut _duckdb_v2_vfs_stat_info;
@@ -7133,7 +7132,7 @@ pub type duckdb_v2_vfs_stat_info_handle = *mut _duckdb_v2_vfs_stat_info;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_list_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one list operation."]
 pub type duckdb_v2_vfs_list_info_handle = *mut _duckdb_v2_vfs_list_info;
@@ -7141,7 +7140,7 @@ pub type duckdb_v2_vfs_list_info_handle = *mut _duckdb_v2_vfs_list_info;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_glob_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one glob operation."]
 pub type duckdb_v2_vfs_glob_info_handle = *mut _duckdb_v2_vfs_glob_info;
@@ -7149,7 +7148,7 @@ pub type duckdb_v2_vfs_glob_info_handle = *mut _duckdb_v2_vfs_glob_info;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_remove_file_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one remove file operation."]
 pub type duckdb_v2_vfs_remove_file_info_handle = *mut _duckdb_v2_vfs_remove_file_info;
@@ -7157,7 +7156,7 @@ pub type duckdb_v2_vfs_remove_file_info_handle = *mut _duckdb_v2_vfs_remove_file
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_create_directory_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one create directory operation."]
 pub type duckdb_v2_vfs_create_directory_info_handle = *mut _duckdb_v2_vfs_create_directory_info;
@@ -7165,7 +7164,7 @@ pub type duckdb_v2_vfs_create_directory_info_handle = *mut _duckdb_v2_vfs_create
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_remove_directory_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one remove directory operation."]
 pub type duckdb_v2_vfs_remove_directory_info_handle = *mut _duckdb_v2_vfs_remove_directory_info;
@@ -7173,7 +7172,7 @@ pub type duckdb_v2_vfs_remove_directory_info_handle = *mut _duckdb_v2_vfs_remove
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_move_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one move operation."]
 pub type duckdb_v2_vfs_move_info_handle = *mut _duckdb_v2_vfs_move_info;
@@ -7181,7 +7180,7 @@ pub type duckdb_v2_vfs_move_info_handle = *mut _duckdb_v2_vfs_move_info;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_file_open_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to one file open operation. It is where the callback attaches the per-file state and reports\n the file's properties. The request itself, the path, the flags and the metadata, comes as plain arguments."]
 pub type duckdb_v2_vfs_file_open_info_handle = *mut _duckdb_v2_vfs_file_open_info;
@@ -7189,7 +7188,7 @@ pub type duckdb_v2_vfs_file_open_info_handle = *mut _duckdb_v2_vfs_file_open_inf
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_file_close_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one file close operation."]
 pub type duckdb_v2_vfs_file_close_info_handle = *mut _duckdb_v2_vfs_file_close_info;
@@ -7197,7 +7196,7 @@ pub type duckdb_v2_vfs_file_close_info_handle = *mut _duckdb_v2_vfs_file_close_i
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_file_abort_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one file abort operation."]
 pub type duckdb_v2_vfs_file_abort_info_handle = *mut _duckdb_v2_vfs_file_abort_info;
@@ -7205,7 +7204,7 @@ pub type duckdb_v2_vfs_file_abort_info_handle = *mut _duckdb_v2_vfs_file_abort_i
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_file_read_at_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one file read at operation."]
 pub type duckdb_v2_vfs_file_read_at_info_handle = *mut _duckdb_v2_vfs_file_read_at_info;
@@ -7213,7 +7212,7 @@ pub type duckdb_v2_vfs_file_read_at_info_handle = *mut _duckdb_v2_vfs_file_read_
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_file_write_at_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one file write at operation."]
 pub type duckdb_v2_vfs_file_write_at_info_handle = *mut _duckdb_v2_vfs_file_write_at_info;
@@ -7221,7 +7220,7 @@ pub type duckdb_v2_vfs_file_write_at_info_handle = *mut _duckdb_v2_vfs_file_writ
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_file_stat_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one file stat operation."]
 pub type duckdb_v2_vfs_file_stat_info_handle = *mut _duckdb_v2_vfs_file_stat_info;
@@ -7229,7 +7228,7 @@ pub type duckdb_v2_vfs_file_stat_info_handle = *mut _duckdb_v2_vfs_file_stat_inf
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_file_sync_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one file sync operation."]
 pub type duckdb_v2_vfs_file_sync_info_handle = *mut _duckdb_v2_vfs_file_sync_info;
@@ -7237,27 +7236,27 @@ pub type duckdb_v2_vfs_file_sync_info_handle = *mut _duckdb_v2_vfs_file_sync_inf
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vfs_file_truncate_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = "! A borrowed opaque handle to one file truncate operation."]
 pub type duckdb_v2_vfs_file_truncate_info_handle = *mut _duckdb_v2_vfs_file_truncate_info;
 #[doc = " Decides whether a path belongs to this file system.\n\n This callback is optional, since most file systems claim their paths by prefix with `duckdb_v2_vfs_add_prefix()`.\n When set, the engine calls it for every path it touches that no prefix claimed, from any thread, before any other\n callback. Reporting `false` lets other file systems, and finally the local one, claim the path instead.\n\n An error reported through `err` fails the operation the engine was routing, whichever file system would have handled\n the path, so it is for fatal conditions only. A callback that merely cannot decide should leave `claim` as `false`\n and report no error."]
-pub type duckdb_v2_vfs_claim_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_claim_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_claim_info_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         claim: *mut bool,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Opens a file.\n\n It receives what `duckdb_v2_file_system_open()` takes: the path, the flags as a complete list, and the metadata\n accompanying the open. The context of the query opening the file is read from `info`. A file the engine shares\n between clients, such as an attached database or its WAL, outlives the query that opens it, so its open has no\n context: `duckdb_v2_vfs_info_try_get_context()` returns null, and a callback that delegates uses\n `duckdb_v2_vfs_info_get_file_system()`. On success the callback attaches per-file state via\n `duckdb_v2_vfs_file_open_set_data()`, which every other file callback then receives, and reports any property of the\n file via `duckdb_v2_vfs_file_open_set_property()`. What the open learned about the file it reports through\n `out_metadata`. For a file opened with `FILE_FLAG_APPEND` the engine learns where the end is from the size in that\n metadata, or from the file \"stat\" callback.\n\n A failed open reports the reason through `err`. State attached before the failure is destroyed. Report a missing file\n as `ERROR_IO_FILE_NOT_FOUND`, which lets the engine give a precise error message, and lets callers that asked for it\n receive a null file instead of an error. Report an existing file that `FILE_FLAG_EXCLUSIVE_CREATE` was to create as\n `ERROR_IO_FILE_EXISTS`, and callers that asked for it likewise receive a null file."]
-pub type duckdb_v2_vfs_file_open_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_file_open_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_file_open_info_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         flags: *const DUCKDB_V2_FILE_FLAG,
         flag_count: idx_t,
@@ -7267,30 +7266,30 @@ pub type duckdb_v2_vfs_file_open_callback_fn = ::std::option::Option<
     ),
 >;
 #[doc = " Closes a file.\n\n The engine calls it once when it closes a file, before the file data's destructor. This is the place to release\n operating-system resources and, for a written file, to publish it. An object store would complete its upload here,\n for example. Closing means publishing and nothing more: the engine calls \"sync\" itself where it needs the data to be\n durable, and a close is not preceded by one. A file system whose per-file state needs no such step can leave this\n unset and rely on the destructor alone.\n\n If a file is destroyed without having been closed, as the engine's storage does with database and WAL files on\n `DETACH` and shutdown, it is closed here, and any error reported is dropped, since there is nothing left to raise it\n to. Only an explicit abort reaches the \"abort\" callback."]
-pub type duckdb_v2_vfs_file_close_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_file_close_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_file_close_info_handle,
-        file: *mut ::std::os::raw::c_void,
+        file: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Abandons a file being written, without publishing what was written.\n\n The engine calls it instead of a normal close when a write fails part-way, for instance when `COPY` is interrupted,\n when a wrapper around the file fails to initialize, or when a caller calls `duckdb_v2_file_abort()`. A file destroyed\n without being closed is closed, not aborted. An object store would abandon its upload here. The file data's\n destructor still runs afterwards. Without this callback the engine closes the file as usual, and a partial file may\n be left behind."]
-pub type duckdb_v2_vfs_file_abort_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_file_abort_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_file_abort_info_handle,
-        file: *mut ::std::os::raw::c_void,
+        file: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Reads at a fixed offset.\n\n Fills the buffer with up to `buffer_size` bytes starting at `location`, and reports how many were read. Reading fewer\n bytes than asked for is allowed, and the engine calls again for the rest. Zero means the offset is at or past the end\n of the file, which is how the engine detects the end of a file it reads sequentially. It may be called from several\n threads at once on a file opened with `FILE_FLAG_PARALLEL_ACCESS`. On a file that reported\n `FILE_PROPERTY_IS_SEEKABLE` as false, `location` is always where the previous read ended."]
-pub type duckdb_v2_vfs_file_read_at_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_file_read_at_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_file_read_at_info_handle,
-        file: *mut ::std::os::raw::c_void,
-        buffer: *mut ::std::os::raw::c_void,
+        file: *mut ::core::ffi::c_void,
+        buffer: *mut ::core::ffi::c_void,
         buffer_size: idx_t,
         location: idx_t,
         bytes_read: *mut idx_t,
@@ -7298,12 +7297,12 @@ pub type duckdb_v2_vfs_file_read_at_callback_fn = ::std::option::Option<
     ),
 >;
 #[doc = " Writes at a fixed offset.\n\n Writes up to `buffer_size` bytes starting at `location`, extending the file if the offset is past its end, and\n reports how many were written. Writing fewer bytes than asked for is allowed, and the engine calls again for the\n rest. Zero means nothing could be written, like `pwrite`, and the engine then fails the write it needed the bytes\n for. It writes at `location` even on a file opened with `FILE_FLAG_APPEND`, for which the engine passes the end of\n the file itself. It may be called from several threads at once on a file opened with `FILE_FLAG_PARALLEL_ACCESS`,\n always for disjoint ranges. On a file that reported `FILE_PROPERTY_IS_SEEKABLE` as false, `location` is always where\n the previous write ended, which makes this an append."]
-pub type duckdb_v2_vfs_file_write_at_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_file_write_at_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_file_write_at_info_handle,
-        file: *mut ::std::os::raw::c_void,
-        buffer: *const ::std::os::raw::c_void,
+        file: *mut ::core::ffi::c_void,
+        buffer: *const ::core::ffi::c_void,
         buffer_size: idx_t,
         location: idx_t,
         bytes_written: *mut idx_t,
@@ -7311,40 +7310,40 @@ pub type duckdb_v2_vfs_file_write_at_callback_fn = ::std::option::Option<
     ),
 >;
 #[doc = " Reports what is known about an open file.\n\n Reports in `metadata` the file's size and, when known, its modification time and version tag. The last two let the\n engine cache the file's contents across queries and know when to invalidate them. A file whose size is unknown, such\n as a forward-only stream, leaves the size unset. The engine then finds the end by reading, and readers that need the\n size up front reject the file. Setting the type to `FILE_TYPE_PIPE` tells the engine to read the file as a pipe, and\n any other type means a regular file. The engine calls this whenever it needs the size, so it should be cheap.\n\n This callback is optional. Without it the engine reports what the \"open\" callback reported, or the metadata it was\n given when it reported none, which for a file that a listing described takes no code at all. Once such a file is\n written or truncated, its size, modification time and version tag are no longer known. Set this callback for a file\n system that writes files whose size the engine asks for, or whose files change while they are open."]
-pub type duckdb_v2_vfs_file_stat_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_file_stat_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_file_stat_info_handle,
-        file: *mut ::std::os::raw::c_void,
+        file: *mut ::core::ffi::c_void,
         metadata: *mut duckdb_v2_file_metadata_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Flushes buffered writes to persistent storage.\n\n The engine calls it when it needs written data to be durable, as it does for database and write-ahead-log files. Data\n files written by `COPY` are not synced, and a close is not preceded by a sync. A file system that leaves it unset is\n assumed to make every write durable immediately."]
-pub type duckdb_v2_vfs_file_sync_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_file_sync_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_file_sync_info_handle,
-        file: *mut ::std::os::raw::c_void,
+        file: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Truncates an open file to a size no larger than its current one.\n\n Only database and write-ahead-log files are truncated, so a file system that only serves data files can leave this\n unset."]
-pub type duckdb_v2_vfs_file_truncate_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_file_truncate_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_file_truncate_info_handle,
-        file: *mut ::std::os::raw::c_void,
+        file: *mut ::core::ffi::c_void,
         size: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Reports what is known about a path, without opening it.\n\n Sets `exists` when the path is there, and reports in `metadata` its type and, for a regular file, whatever else is\n known. Type, size, modification time and version tag are all optional, a path without a type is a regular file, and\n what is reported is what `duckdb_v2_file_system_stat()` reports for the path. Leaving `exists` as `false` means the\n path does not exist, which is not an error. Reporting metadata for a path reported as absent is an error, since it\n means `exists` was forgotten. The engine uses this to check whether a file or directory exists before creating or\n overwriting it, whether it is about to write to a pipe, and to learn a file's size without opening it. If this\n callback is unset, the engine opens the file for reading to find out instead, and lists a directory to learn whether\n it exists. Only a listing with entries proves that, so an empty directory then counts as absent."]
-pub type duckdb_v2_vfs_stat_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_stat_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_stat_info_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         metadata: *mut duckdb_v2_file_metadata_handle,
         exists: *mut bool,
@@ -7352,65 +7351,65 @@ pub type duckdb_v2_vfs_stat_callback_fn = ::std::option::Option<
     ),
 >;
 #[doc = " Lists the entries of a directory.\n\n Reports in `listing` one entry per file and subdirectory directly inside the path, added with\n `duckdb_v2_file_listing_add_entry()` by name relative to the path, along with whatever metadata is already known\n about each. Report a directory that does not exist as `ERROR_IO_FILE_NOT_FOUND`, which is how the engine tells it\n from an empty one. A backend without directories, such as an object store, cannot tell the two apart and reports no\n entries instead."]
-pub type duckdb_v2_vfs_list_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_list_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_list_info_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         listing: *mut duckdb_v2_file_listing_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Resolves a path the user wrote to the files it names.\n\n Globbing is opt-in. Without this callback every path names exactly one file, whatever characters it holds, and the\n engine never interprets it. With it, this file system owns the mapping from what the user wrote to files: every path\n the engine reads is passed through as written, and the pattern syntax, the path separators and the meaning of a path\n without any pattern in it are all this file system's own. A path that names one existing file is reported as its own\n single match, and one that names nothing reports nothing. The built-in file systems support `*`, `?` and `[...]`\n within a path component and `**` for any number of directories, so a backend that does the same behaves consistently\n with them. Reports in `listing` the full path of each matching file, added with `duckdb_v2_file_listing_add_entry()`.\n A pattern that matches nothing reports no entries, which is not an error."]
-pub type duckdb_v2_vfs_glob_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_glob_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_glob_info_handle,
-        pattern: *const ::std::os::raw::c_char,
+        pattern: *const ::core::ffi::c_char,
         pattern_length: idx_t,
         listing: *mut duckdb_v2_file_listing_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Removes a file.\n\n The engine calls it when it overwrites or cleans up a file it wrote. Report a missing file as\n `ERROR_IO_FILE_NOT_FOUND`, and the engine then treats it as \"nothing to remove\" where that is fine, and as an error\n where it is not."]
-pub type duckdb_v2_vfs_remove_file_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_remove_file_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_remove_file_info_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Creates a directory, including any missing parents.\n\n The engine calls it when it writes partitioned output or exports a database. An existing directory is not an error,\n and neither is a missing parent, which is created along the way. A backend without directories, such as an object\n store, can make this a no-op.\n\n The engine cannot tell whether the call created the directory or found it there, so it treats every directory as one\n that existed before: a failed write leaves the directories it created behind rather than risk removing one that was\n already there."]
-pub type duckdb_v2_vfs_create_directory_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_create_directory_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_create_directory_info_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Removes a directory and everything inside it. The engine calls it when it overwrites partitioned output. It never\n calls it to remove a directory only if it is empty, which this callback cannot do in one step: the engine declines\n such a removal and leaves the directory.\n\n Report a directory that does not exist as `ERROR_IO_FILE_NOT_FOUND`, like a missing file in\n `duckdb_v2_vfs_remove_file_callback_fn`. A backend without directories, such as an object store, cannot tell a\n missing directory from an empty one and succeeds instead."]
-pub type duckdb_v2_vfs_remove_directory_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_remove_directory_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_remove_directory_info_handle,
-        path: *const ::std::os::raw::c_char,
+        path: *const ::core::ffi::c_char,
         path_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
 #[doc = " Moves a file, replacing any existing target.\n\n Report a missing source as `ERROR_IO_FILE_NOT_FOUND`. A missing target is the normal case. Both paths belong to this\n file system, since a move to a path it does not claim is rejected before the callback is reached. The engine calls it\n when it renames a file it wrote under a temporary name into its final place, so it should be atomic where the backend\n allows it."]
-pub type duckdb_v2_vfs_move_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vfs_move_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vfs_info_handle,
         op_info: duckdb_v2_vfs_move_info_handle,
-        source: *const ::std::os::raw::c_char,
+        source: *const ::core::ffi::c_char,
         source_length: idx_t,
-        target: *const ::std::os::raw::c_char,
+        target: *const ::core::ffi::c_char,
         target_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ),
@@ -7435,7 +7434,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the virtual file system.\n\n The name identifies the file system in error messages and in the `disabled_filesystems` setting, and must be unique\n among the file systems registered on a database. The name is borrowed and copied. Calling this again replaces the\n previous name. A name must be set before registration.\n\n history:\n - unstable: v2.1.0\n\n @param file_system The file system to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` need not be null-terminated and may be NULL only when this\n is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vfs_set_name(
         file_system: duckdb_v2_vfs_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -7444,7 +7443,7 @@ unsafe extern "C" {
     #[doc = " Claims every path starting with a prefix for the virtual file system.\n\n The prefix is typically a URI scheme such as `s3://`. Prefixes are compared byte for byte and require no call into\n the file system. A path that none of the prefixes match is passed to the \"claim\" callback, if one is set. Any number\n of prefixes can be added. The prefix is borrowed and copied. Registration requires at least one prefix or a \"claim\"\n callback.\n\n When several registered file systems claim a path, the most recently registered one handles it, whether it claimed\n the path by prefix or by callback. A file system the embedder installed explicitly through the C++ API takes\n precedence over all of them.\n\n history:\n - unstable: v2.1.0\n\n @param file_system The file system to add the prefix to.\n @param prefix The prefix to claim. Borrowed and copied.\n @param prefix_length The length of `prefix` in bytes. `prefix` need not be null-terminated and may be NULL only when\n this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vfs_add_prefix(
         file_system: duckdb_v2_vfs_handle,
-        prefix: *const ::std::os::raw::c_char,
+        prefix: *const ::core::ffi::c_char,
         prefix_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -7606,7 +7605,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_vfs_set_user_data()`.\n\n history:\n - unstable: v2.1.0\n\n @param info The shared info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vfs_info_get_user_data(
         info: duckdb_v2_vfs_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -7641,7 +7640,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_cast_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a cast function being built. Created with `duckdb_v2_cast_function_create()`, configured\n with the setter functions (e.g. `duckdb_v2_cast_function_set_source_type()`,\n `duckdb_v2_cast_function_set_function()`, etc.), made available with `duckdb_v2_connection_register_cast_function()`\n or `duckdb_v2_extension_register_cast_function()`, and destroyed with `duckdb_v2_cast_function_destroy()`."]
 pub type duckdb_v2_cast_function_handle = *mut _duckdb_v2_cast_function;
@@ -7727,7 +7726,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_prepared_statement {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned handle to a statement bound and planned once, executable repeatedly via\n `duckdb_v2_prepared_statement_execute()`. Construct with `duckdb_v2_prepared_statement_create()` and destroy with\n `duckdb_v2_prepared_statement_destroy()`. It keeps its connection's session alive, so it stays usable across\n executions and even after the connection is disconnected."]
 pub type duckdb_v2_prepared_statement_handle = *mut _duckdb_v2_prepared_statement;
@@ -7745,7 +7744,7 @@ unsafe extern "C" {
     #[doc = " Executes a prepared statement, streaming its result. Non-consuming.\n\n Returns a result without executing anything: execution happens incrementally as the result is stepped or drained,\n exactly as with `duckdb_v2_statement_execute()`. The handle returned is an ordinary result, with identical behaviour\n throughout -- streaming, draining, the changed-row count of a DML statement, the output schema, the statement type,\n and the result type.\n\n `parameter_values` binds the statement's parameters as constants for this execution. Binding is positional by default\n (`$1 = element 0`); supply `parameter_names` to bind by name instead, where a non-empty entry binds its value to that\n named parameter ($name, matched case-insensitively) and an empty entry stays positional. Pass NULL for both arrays,\n or a count of 0, for a statement without parameters. Both arrays are borrowed and copied in, so the caller still owns\n and destroys them. A key set that does not match the statement's parameters is rejected with `ERROR_INPUT_INVALID`,\n with one exception: a named parameter left without a value reads the session variable of the same name (`SET\n VARIABLE`) when one exists.\n\n Not consumed: execute the same handle again, with the same values or different ones, as often as you like. Values are\n bound per execution and nothing carries over between them. A catalog change since the statement was prepared, or a\n parameter type that differs from the one the cached plan assumed, triggers a re-bind that is invisible apart from its\n cost.\n\n Refuses with `ERROR_RESOURCE_IN_USE` while a statement on the connection is still running; drain, destroy, or\n interrupt that result first, or execute on another connection. A failed execution, at any stage, leaves the prepared\n statement usable. `*out_result` is set to NULL on failure.\n\n history:\n - unstable: v2.0.0\n\n @param prepared The prepared statement to execute. Borrowed; not consumed.\n @param parameter_names Optional. An array of `parameter_count` parameter names; a non-empty entry binds its value to\n the named parameter ($name, case-insensitive), an empty entry (NULL or zero length) keeps it positional (`$1 =\n element 0`). Pass NULL to bind everything positionally.\n @param parameter_names_lengths Byte lengths of the entries in `parameter_names`; element i is the length of\n `parameter_names[i]`. May be NULL only when `parameter_names` is NULL.\n @param parameter_values Optional. An array of `parameter_count` values. Each binds by name when `parameter_names`\n supplies one, and positionally (`$1 = element 0`) otherwise. Borrowed and copied in. Pass NULL for a statement\n without parameters.\n @param parameter_count The number of entries in `parameter_names` and `parameter_values`. Pass 0 for a statement\n without parameters.\n @param out_result On success, receives the new result. Owned by the caller; destroy via `duckdb_v2_result_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_prepared_statement_execute(
         prepared: duckdb_v2_prepared_statement_handle,
-        parameter_names: *const *const ::std::os::raw::c_char,
+        parameter_names: *const *const ::core::ffi::c_char,
         parameter_names_lengths: *const idx_t,
         parameter_values: *const duckdb_v2_value_handle,
         parameter_count: idx_t,
@@ -7796,7 +7795,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_statement_execute(
         conn: duckdb_v2_connection_handle,
         statement: duckdb_v2_sql_statement_handle,
-        parameter_names: *const *const ::std::os::raw::c_char,
+        parameter_names: *const *const ::core::ffi::c_char,
         parameter_names_lengths: *const idx_t,
         parameter_values: *const duckdb_v2_value_handle,
         parameter_count: idx_t,
@@ -7839,12 +7838,12 @@ unsafe extern "C" {
         max_rows: idx_t,
         max_width: idx_t,
         max_col_width: idx_t,
-        null_value: *const ::std::os::raw::c_char,
+        null_value: *const ::core::ffi::c_char,
         null_value_length: idx_t,
         render_mode: idx_t,
         limit: idx_t,
         sink: duckdb_v2_text_sink_fn,
-        user_data: *mut ::std::os::raw::c_void,
+        user_data: *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -7924,7 +7923,7 @@ pub enum DUCKDB_V2_TABLE_OPERATOR_INPUT {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_table_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a custom table function being built. Created with `duckdb_v2_table_function_create()`,\n configured with the setter functions (e.g. `duckdb_v2_table_function_set_name()`,\n `duckdb_v2_table_function_set_data_source()`, etc.) and the signature obtained via\n `duckdb_v2_table_function_get_signature()`, made available with `duckdb_v2_connection_register_table_function()` or\n `duckdb_v2_extension_register_table_function()`, and destroyed with `duckdb_v2_table_function_destroy()`."]
 pub type duckdb_v2_table_function_handle = *mut _duckdb_v2_table_function;
@@ -7932,7 +7931,7 @@ pub type duckdb_v2_table_function_handle = *mut _duckdb_v2_table_function;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_table_function_bind_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the result of a table function's \"bind\" phase. The \"bind\" callback receives this handle\n next to a `duckdb_v2_function_bind_info_handle`, which gives access to the arguments, the user data and the bind\n data. It must use this handle to declare the columns the function returns, and can use it to hint at the number of\n rows the scan will produce."]
 pub type duckdb_v2_table_function_bind_info_handle = *mut _duckdb_v2_table_function_bind_info;
@@ -7940,7 +7939,7 @@ pub type duckdb_v2_table_function_bind_info_handle = *mut _duckdb_v2_table_funct
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_table_function_filter_pushdown_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a table function during the \"filter pushdown\" phase of query\n optimization. The \"filter pushdown\" callback receives this handle and can use it to inspect the filter predicates the\n query applies to the function's rows, and to accept the ones it will apply itself."]
 pub type duckdb_v2_table_function_filter_pushdown_info_handle = *mut _duckdb_v2_table_function_filter_pushdown_info;
@@ -7948,7 +7947,7 @@ pub type duckdb_v2_table_function_filter_pushdown_info_handle = *mut _duckdb_v2_
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_table_function_stats_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a table function during the \"stats\" phase of query\n optimization. The engine invokes the callback once per column the query reads, and the callback can use the handle to\n find out which column is asked about and to report what it knows about the column's values (its minimum and maximum,\n whether it holds NULLs, ...) by narrowing the statistics of that column."]
 pub type duckdb_v2_table_function_stats_info_handle = *mut _duckdb_v2_table_function_stats_info;
@@ -7956,7 +7955,7 @@ pub type duckdb_v2_table_function_stats_info_handle = *mut _duckdb_v2_table_func
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_table_function_partitioning_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a table function during the \"partitioning\" phase of query\n optimization. The engine invokes the callback once per candidate `GROUP BY` column set, before execution starts, to\n decide whether the scan can feed a partitioned aggregate directly instead of hashing."]
 pub type duckdb_v2_table_function_partitioning_info_handle = *mut _duckdb_v2_table_function_partitioning_info;
@@ -7964,7 +7963,7 @@ pub type duckdb_v2_table_function_partitioning_info_handle = *mut _duckdb_v2_tab
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_table_function_get_bind_info_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a table function when the engine asks it to describe a bound\n call. The \"get bind info\" callback receives this handle, and can use it to describe the call in more detail than its\n columns: with identifiers of its columns (e.g. field ids), and with options - key-value facts about what the call\n reads."]
 pub type duckdb_v2_table_function_get_bind_info_info_handle = *mut _duckdb_v2_table_function_get_bind_info_info;
@@ -7972,7 +7971,7 @@ pub type duckdb_v2_table_function_get_bind_info_info_handle = *mut _duckdb_v2_ta
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_table_function_to_string_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a table function when the engine describes a bound call of it\n in a query plan, e.g. for `EXPLAIN`. The \"to string\" callback receives this handle and can use it to report the\n key-value pairs the plan shows for the scan."]
 pub type duckdb_v2_table_function_to_string_info_handle = *mut _duckdb_v2_table_function_to_string_info;
@@ -7980,11 +7979,11 @@ pub type duckdb_v2_table_function_to_string_info_handle = *mut _duckdb_v2_table_
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_multi_file_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a multi-file table function being built. A multi-file function wraps an already registered\n table function that reads a single file, and adds everything that is needed to read many files at once on top of it:\n globbing, lists of files, hive partitioning, the `filename` column, `union_by_name` and the like. Created with\n `duckdb_v2_multi_file_function_create()`, configured with the setter functions (e.g.\n `duckdb_v2_multi_file_function_set_name()`, `duckdb_v2_multi_file_function_set_single_file_function()`), made\n available with `duckdb_v2_connection_register_multi_file_function()` or\n `duckdb_v2_extension_register_multi_file_function()`, and destroyed with `duckdb_v2_multi_file_function_destroy()`."]
 pub type duckdb_v2_multi_file_function_handle = *mut _duckdb_v2_multi_file_function;
-pub type duckdb_v2_table_function_bind_callback_fn = ::std::option::Option<
+pub type duckdb_v2_table_function_bind_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_function_bind_info_handle,
         result: duckdb_v2_table_function_bind_info_handle,
@@ -7992,35 +7991,35 @@ pub type duckdb_v2_table_function_bind_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_table_function_filter_pushdown_callback_fn = ::std::option::Option<
+pub type duckdb_v2_table_function_filter_pushdown_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_table_function_filter_pushdown_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_table_function_partitioning_callback_fn = ::std::option::Option<
+pub type duckdb_v2_table_function_partitioning_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_table_function_partitioning_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_table_function_get_bind_info_callback_fn = ::std::option::Option<
+pub type duckdb_v2_table_function_get_bind_info_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_table_function_get_bind_info_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_table_function_stats_callback_fn = ::std::option::Option<
+pub type duckdb_v2_table_function_stats_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_table_function_stats_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_table_function_to_string_callback_fn = ::std::option::Option<
+pub type duckdb_v2_table_function_to_string_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(info: duckdb_v2_table_function_to_string_info_handle, err: *mut duckdb_v2_error_info_handle),
 >;
 unsafe extern "C" {
@@ -8035,7 +8034,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the table function.\n\n The name is borrowed and copied. Calling this again replaces the previous name. A name must be set before\n registration.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_set_name(
         function: duckdb_v2_table_function_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -8125,7 +8124,7 @@ unsafe extern "C" {
     #[doc = " Declares one of the columns the function returns.\n\n Call this once per column, in order: the columns declared here are the columns of the table the function produces,\n and the vectors of the output chunk the exec callback fills follow the same order. At least one column must be\n declared. The type must be a fully defined concrete type; ANY is rejected, as a result column carries data. The name\n and type are borrowed and copied.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param name The name of the column. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param type The type of the column. Borrowed and copied.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_bind_add_result_column(
         info: duckdb_v2_table_function_bind_info_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         type_: duckdb_v2_logical_type_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -8152,7 +8151,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_table_function_set_user_data()`, or null if none was set.\n\n history:\n - unstable: v2.0.0\n\n @param info The filter pushdown info handle.\n @param data Receives the user data pointer.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_filter_pushdown_get_user_data(
         info: duckdb_v2_table_function_filter_pushdown_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -8160,7 +8159,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set via `duckdb_v2_function_bind_set_bind_data()`, or null if none was set.\n\n This is the same object the init and exec callbacks later receive, so a predicate the callback accepts can be\n recorded in it for the scan to apply.\n\n history:\n - unstable: v2.0.0\n\n @param info The filter pushdown info handle.\n @param data Receives the bind data pointer.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_filter_pushdown_get_bind_data(
         info: duckdb_v2_table_function_filter_pushdown_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -8210,7 +8209,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_table_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The partitioning info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_partitioning_get_user_data(
         info: duckdb_v2_table_function_partitioning_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -8218,7 +8217,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The partitioning info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_partitioning_get_bind_data(
         info: duckdb_v2_table_function_partitioning_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -8269,7 +8268,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_table_function_bind_get_input_column_name(
         info: duckdb_v2_table_function_bind_info_handle,
         index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -8278,7 +8277,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_table_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The stats info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_stats_get_user_data(
         info: duckdb_v2_table_function_stats_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -8286,7 +8285,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The stats info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_stats_get_bind_data(
         info: duckdb_v2_table_function_stats_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -8338,7 +8337,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_table_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The get bind info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_get_bind_info_get_user_data(
         info: duckdb_v2_table_function_get_bind_info_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -8346,7 +8345,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data the function's bind callback set for the bound call being described.\n\n history:\n - unstable: v2.0.0\n\n @param info The get bind info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_get_bind_info_get_bind_data(
         info: duckdb_v2_table_function_get_bind_info_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -8365,7 +8364,7 @@ unsafe extern "C" {
     #[doc = " Sets an option describing the bound call: a key-value fact about what the call reads, e.g. a property of the file it\n reads. Setting a key again replaces its value.\n\n A multi-file function registered with `duckdb_v2_connection_register_multi_file_function()` or\n `duckdb_v2_extension_register_multi_file_function()` exposes the options of the function it wraps as the metadata of\n the reader of each file, e.g. to a custom multi-file reader of another extension.\n\n history:\n - unstable: v2.0.0\n\n @param info The get bind info handle.\n @param key The key of the option. Borrowed and copied.\n @param key_length The length of `key` in bytes. `key` need not be null-terminated and may be NULL only when this is\n 0.\n @param value The value of the option. Borrowed and copied.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_get_bind_info_set_option(
         info: duckdb_v2_table_function_get_bind_info_info_handle,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
         value: duckdb_v2_value_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -8383,7 +8382,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_table_function_set_user_data()`.\n\n history:\n - unstable: v2.1.0\n\n @param info The to string info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_to_string_get_user_data(
         info: duckdb_v2_table_function_to_string_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -8391,7 +8390,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data the function's bind callback set for the bound call being described.\n\n history:\n - unstable: v2.1.0\n\n @param info The to string info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_to_string_get_bind_data(
         info: duckdb_v2_table_function_to_string_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -8399,9 +8398,9 @@ unsafe extern "C" {
     #[doc = " Reports a key-value pair the query plan shows for the scan, e.g. `File` and the path of the file it reads. The plan\n shows the pairs in the order they were first reported; setting a key again replaces its value in place. Fails with\n `ERROR_INPUT_INVALID` when the key is empty.\n\n history:\n - unstable: v2.1.0\n\n @param info The to string info handle.\n @param key The key. Borrowed and copied.\n @param key_length The length of `key` in bytes. `key` need not be null-terminated.\n @param value The value. Borrowed and copied. May span several lines.\n @param value_length The length of `value` in bytes. `value` need not be null-terminated and may be NULL only when\n this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_to_string_set(
         info: duckdb_v2_table_function_to_string_info_handle,
-        key: *const ::std::os::raw::c_char,
+        key: *const ::core::ffi::c_char,
         key_length: idx_t,
-        value: *const ::std::os::raw::c_char,
+        value: *const ::core::ffi::c_char,
         value_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -8427,7 +8426,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the multi-file function, as SQL will call it.\n\n The name is borrowed and copied. Calling this again replaces the previous name. A name must be set before\n registration.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` need not be null-terminated and may be NULL only when this\n is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_multi_file_function_set_name(
         function: duckdb_v2_multi_file_function_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -8436,7 +8435,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the table function that reads a single file, which the multi-file function wraps.\n\n The single-file function must be registered before the multi-file function is, and must take the file to read as its\n only positional parameter, of type ANY. It is bound once for every file that is read, and receives the file the way a\n multi-file function takes one: as the VARCHAR path of the file when there is nothing more to know about it, and\n otherwise as a STRUCT holding the path in its `filename` field and the options to open the file with in its other\n fields - e.g. the size of the file, as a file system reported it while globbing, or the options a caller passed along\n with the file (`read_x([{'filename': 'f.x', 'file_size': 42}])`). Opening the file with those options lets the file\n system skip work it would otherwise repeat, such as asking a remote store for the size of the file. Set them on the\n metadata whose view is passed to `duckdb_v2_file_system_open()`: `type`, `file_size`, `last_modified` and `etag` with\n `duckdb_v2_file_metadata_set_type()`, `duckdb_v2_file_metadata_set_size()`,\n `duckdb_v2_file_metadata_set_last_modified()` and `duckdb_v2_file_metadata_set_version_tag()`, and any other option\n with `duckdb_v2_file_metadata_set_value()`. A single-file function that takes a VARCHAR parameter instead is still\n accepted, and only receives the path. Every named parameter the single-file function declares is also a named\n parameter of the multi-file function, forwarded to it as given. Everything that involves several files - globbing,\n lists of files, hive partitioning, the `filename` column, `union_by_name` and the like - is provided by the\n multi-file function on top of it. The name is borrowed and copied. A single-file function must be set before\n registration.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the single-file function of.\n @param name The name of the registered single-file table function. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` need not be null-terminated and may be NULL only when this\n is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_multi_file_function_set_single_file_function(
         function: duckdb_v2_multi_file_function_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -8445,7 +8444,7 @@ unsafe extern "C" {
     #[doc = " Sets how the files the function reads are referred to in messages, e.g. \"Avro\" or \"JSON\".\n\n Optional: without it, the files are referred to by the name of the multi-file function. The name is borrowed and\n copied.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the reader type of.\n @param reader_type The reader type. Borrowed and copied.\n @param reader_type_length The length of `reader_type` in bytes. `reader_type` need not be null-terminated and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_multi_file_function_set_reader_type(
         function: duckdb_v2_multi_file_function_handle,
-        reader_type: *const ::std::os::raw::c_char,
+        reader_type: *const ::core::ffi::c_char,
         reader_type_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -8454,7 +8453,7 @@ unsafe extern "C" {
     #[doc = " Sets the file extension of the files the function reads, e.g. \"avro\".\n\n Optional. With a file extension, a path that names a directory rather than a file reads the files with that extension\n inside it. Without one, the paths passed to the function must match at least one file. The extension is given without\n a leading dot, and is borrowed and copied.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the file extension of.\n @param extension The file extension, without a leading dot. Borrowed and copied.\n @param extension_length The length of `extension` in bytes. `extension` need not be null-terminated and may be NULL\n only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_multi_file_function_set_file_extension(
         function: duckdb_v2_multi_file_function_handle,
-        extension: *const ::std::os::raw::c_char,
+        extension: *const ::core::ffi::c_char,
         extension_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -8485,7 +8484,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_arrow_importer {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " Converts Arrow arrays into DuckDB data chunks, against one resolved ArrowSchema. Create it with\n `duckdb_v2_arrow_importer_create()`, which resolves every column's DuckDB type once, so the same importer serves any\n number of arrays of that shape. `duckdb_v2_arrow_importer_get_schema()` reports the resolved DuckDB schema.\n `duckdb_v2_arrow_importer_append()` takes an array, `duckdb_v2_arrow_importer_next_chunk()` produces chunks from it,\n and `duckdb_v2_arrow_importer_destroy()` frees the importer.\n\n The importer borrows the context it was created with and must not outlive it. One array is in flight at a time, and\n an importer must not be used from two threads at once."]
 pub type duckdb_v2_arrow_importer_handle = *mut _duckdb_v2_arrow_importer;
@@ -8493,7 +8492,7 @@ pub type duckdb_v2_arrow_importer_handle = *mut _duckdb_v2_arrow_importer;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_arrow_exporter {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " Converts DuckDB data chunks into Arrow arrays, for one fixed list of columns. Create it with\n `duckdb_v2_arrow_exporter_create()`, which captures the session's Arrow settings and resolves the extension types\n once. `duckdb_v2_arrow_exporter_get_schema()` reports the Arrow schema. `duckdb_v2_arrow_exporter_append()` takes a\n chunk, `duckdb_v2_arrow_exporter_next_array()` produces arrays from it, and `duckdb_v2_arrow_exporter_destroy()`\n frees the exporter.\n\n An exporter must not be used from two threads at once."]
 pub type duckdb_v2_arrow_exporter_handle = *mut _duckdb_v2_arrow_exporter;
@@ -8501,7 +8500,7 @@ pub type duckdb_v2_arrow_exporter_handle = *mut _duckdb_v2_arrow_exporter;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_arrow_result {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A query result that produces Arrow arrays. Works like a result, which produces data chunks. Create it with\n `duckdb_v2_statement_execute_arrow()` or `duckdb_v2_prepared_statement_execute_arrow()`.\n\n - Use it from one thread at a time.\n - `duckdb_v2_connection_interrupt()` cancels it: `duckdb_v2_arrow_result_step()` reports `CANCELLED`, and\n `duckdb_v2_arrow_result_fetch_array()` and a stream's `get_next` fail.\n - Arrays and schemas it hands out belong to the caller and stay valid after the result is destroyed."]
 pub type duckdb_v2_arrow_result_handle = *mut _duckdb_v2_arrow_result;
@@ -8550,7 +8549,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_arrow_exporter_create(
         context: duckdb_v2_context_handle,
         types: *const duckdb_v2_logical_type_handle,
-        names: *const *const ::std::os::raw::c_char,
+        names: *const *const ::core::ffi::c_char,
         names_lengths: *const idx_t,
         count: idx_t,
         batch_size: idx_t,
@@ -8593,7 +8592,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_statement_execute_arrow(
         conn: duckdb_v2_connection_handle,
         statement: duckdb_v2_sql_statement_handle,
-        parameter_names: *const *const ::std::os::raw::c_char,
+        parameter_names: *const *const ::core::ffi::c_char,
         parameter_names_lengths: *const idx_t,
         parameter_values: *const duckdb_v2_value_handle,
         parameter_count: idx_t,
@@ -8606,7 +8605,7 @@ unsafe extern "C" {
     #[doc = " Executes a prepared statement. The result produces Arrow arrays.\n\n Works like `duckdb_v2_prepared_statement_execute()`. `*out_result` is set to NULL on failure.\n\n history:\n - unstable: v2.0.0\n\n @param prepared The prepared statement to execute. Not consumed.\n @param parameter_names Optional. As in `duckdb_v2_prepared_statement_execute()`.\n @param parameter_names_lengths Byte lengths of the entries in `parameter_names`; element i is the length of\n `parameter_names[i]`. May be NULL only when `parameter_names` is NULL.\n @param parameter_values Optional. As in `duckdb_v2_prepared_statement_execute()`.\n @param parameter_count The number of parameters. 0 for none.\n @param batch_size Maximum rows per array. Arrays can be shorter. 0 means 131072.\n @param out_result Receives the new result. Destroy via `duckdb_v2_arrow_result_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_prepared_statement_execute_arrow(
         prepared: duckdb_v2_prepared_statement_handle,
-        parameter_names: *const *const ::std::os::raw::c_char,
+        parameter_names: *const *const ::core::ffi::c_char,
         parameter_names_lengths: *const idx_t,
         parameter_values: *const duckdb_v2_value_handle,
         parameter_count: idx_t,
@@ -8703,7 +8702,7 @@ pub enum DUCKDB_V2_DATA_SOURCE_RESULT {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_data_source {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a data source being built. A data source is what scans a source of rows: like a physical\n operator source it sets up the state of the scan, hands out the work to the scanning threads, and produces the\n batches of rows, without knowing how the call that scans it was bound. It is configured with the setter functions\n (e.g. `duckdb_v2_data_source_set_exec_callback()`), and made the scan of a table function with\n `duckdb_v2_table_function_set_data_source()`, which any number of table functions can do. The COPY FROM side of a\n copy function scans with a data source in the same way (`copy_from_set_data_source`).\n\n The callbacks of a data source run when a scan executes, and receive the handles of the scan (e.g.\n `duckdb_v2_data_source_exec_info_handle`). The \"bind data\" they can read is the bind data of the call or statement\n that scans the data source (the table function call, or the `COPY ... FROM` statement), and the user data they can\n read is the one set with `duckdb_v2_data_source_set_user_data()`. Created with `duckdb_v2_data_source_create()`,\n destroyed with `duckdb_v2_data_source_destroy()`."]
 pub type duckdb_v2_data_source_handle = *mut _duckdb_v2_data_source;
@@ -8711,7 +8710,7 @@ pub type duckdb_v2_data_source_handle = *mut _duckdb_v2_data_source;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_data_source_init_global_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a data source during the global state initialization \"init\n global\" phase. The \"init global\" callback receives this handle and can use it to e.g. set up the state shared by\n every thread scanning the data source, and to declare how many threads may scan it."]
 pub type duckdb_v2_data_source_init_global_info_handle = *mut _duckdb_v2_data_source_init_global_info;
@@ -8719,7 +8718,7 @@ pub type duckdb_v2_data_source_init_global_info_handle = *mut _duckdb_v2_data_so
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_data_source_init_local_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a data source during the local state initialization \"init\n local\" phase. The \"init local\" callback receives this handle and can use it to e.g. set up worker-local state,\n typically by claiming work from the shared global state."]
 pub type duckdb_v2_data_source_init_local_info_handle = *mut _duckdb_v2_data_source_init_local_info;
@@ -8727,7 +8726,7 @@ pub type duckdb_v2_data_source_init_local_info_handle = *mut _duckdb_v2_data_sou
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_data_source_exec_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a data source during the execution \"exec\" phase. The \"exec\"\n callback receives this handle and can use it to e.g. access the global and local state and write the next batch of\n rows to the output chunk."]
 pub type duckdb_v2_data_source_exec_info_handle = *mut _duckdb_v2_data_source_exec_info;
@@ -8735,7 +8734,7 @@ pub type duckdb_v2_data_source_exec_info_handle = *mut _duckdb_v2_data_source_ex
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_data_source_progress_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a data source during the \"progress\" phase. The \"progress\"\n callback receives this handle and can use it to report how far the scan has advanced."]
 pub type duckdb_v2_data_source_progress_info_handle = *mut _duckdb_v2_data_source_progress_info;
@@ -8743,7 +8742,7 @@ pub type duckdb_v2_data_source_progress_info_handle = *mut _duckdb_v2_data_sourc
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_data_source_partition_data_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a data source during the \"partition data\" phase. The engine\n invokes the callback on the worker thread that just produced a batch of rows, once per batch, only when a downstream\n operator needs to know the batch's ordering position, the values of a set of partitioning columns, or both; the\n handle reports which of those were actually requested and receives the answer."]
 pub type duckdb_v2_data_source_partition_data_info_handle = *mut _duckdb_v2_data_source_partition_data_info;
@@ -8751,7 +8750,7 @@ pub type duckdb_v2_data_source_partition_data_info_handle = *mut _duckdb_v2_data
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_data_source_claim_batch_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a data source when a scanning thread claims its next batch of\n work. The \"claim batch\" callback receives this handle and can use it to claim the next part of the scan from the\n shared global state for the thread's local state, and to report whether it claimed one."]
 pub type duckdb_v2_data_source_claim_batch_info_handle = *mut _duckdb_v2_data_source_claim_batch_info;
@@ -8759,56 +8758,55 @@ pub type duckdb_v2_data_source_claim_batch_info_handle = *mut _duckdb_v2_data_so
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_data_source_metrics_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a data source when the engine collects the metrics of a scan.\n The \"metrics\" callback receives this handle and can use it to report the operator metrics of the scan, e.g. how many\n row groups it read."]
 pub type duckdb_v2_data_source_metrics_info_handle = *mut _duckdb_v2_data_source_metrics_info;
-pub type duckdb_v2_data_source_task_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(data: *mut ::std::os::raw::c_void, err: *mut duckdb_v2_error_info_handle),
->;
-pub type duckdb_v2_data_source_init_global_callback_fn = ::std::option::Option<
+pub type duckdb_v2_data_source_task_callback_fn =
+    ::core::option::Option<unsafe extern "C" fn(data: *mut ::core::ffi::c_void, err: *mut duckdb_v2_error_info_handle)>;
+pub type duckdb_v2_data_source_init_global_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_data_source_init_global_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_data_source_init_local_callback_fn = ::std::option::Option<
+pub type duckdb_v2_data_source_init_local_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_data_source_init_local_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_data_source_exec_callback_fn = ::std::option::Option<
+pub type duckdb_v2_data_source_exec_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_data_source_exec_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_data_source_progress_callback_fn = ::std::option::Option<
+pub type duckdb_v2_data_source_progress_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_data_source_progress_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_data_source_metrics_callback_fn = ::std::option::Option<
+pub type duckdb_v2_data_source_metrics_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_data_source_metrics_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_data_source_partition_data_callback_fn = ::std::option::Option<
+pub type duckdb_v2_data_source_partition_data_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_data_source_partition_data_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_data_source_claim_batch_callback_fn = ::std::option::Option<
+pub type duckdb_v2_data_source_claim_batch_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_data_source_claim_batch_info_handle,
         context: duckdb_v2_context_handle,
@@ -8903,7 +8901,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_data_source_set_user_data()`, or the user data of the table function or\n copy function that scans it when the data source has none or its pointer is null.\n\n history:\n - unstable: v2.1.0\n\n @param info The global init info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_init_global_get_user_data(
         info: duckdb_v2_data_source_init_global_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -8911,7 +8909,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The global init info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_init_global_get_bind_data(
         info: duckdb_v2_data_source_init_global_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -8952,7 +8950,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_data_source_set_user_data()`, or the user data of the table function or\n copy function that scans it when the data source has none or its pointer is null.\n\n history:\n - unstable: v2.1.0\n\n @param info The local init info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_init_local_get_user_data(
         info: duckdb_v2_data_source_init_local_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -8960,7 +8958,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The local init info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_init_local_get_bind_data(
         info: duckdb_v2_data_source_init_local_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -8968,7 +8966,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the global state set by the function's global init callback.\n\n Shared with every other thread scanning the function; access to it must be synchronized by the function.\n\n history:\n - unstable: v2.1.0\n\n @param info The local init info handle.\n @param data Receives the global state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_init_local_get_global_state(
         info: duckdb_v2_data_source_init_local_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9001,7 +8999,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_data_source_set_user_data()`, or the user data of the table function or\n copy function that scans it when the data source has none or its pointer is null.\n\n history:\n - unstable: v2.1.0\n\n @param info The exec info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_exec_get_user_data(
         info: duckdb_v2_data_source_exec_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9009,7 +9007,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The exec info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_exec_get_bind_data(
         info: duckdb_v2_data_source_exec_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9017,7 +9015,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the global state set by the function's global init callback.\n\n Shared with every other thread scanning the function; access to it must be synchronized by the function.\n\n history:\n - unstable: v2.1.0\n\n @param info The exec info handle.\n @param data Receives the global state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_exec_get_global_state(
         info: duckdb_v2_data_source_exec_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9025,7 +9023,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the worker-local local state set by the function's local init callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The exec info handle.\n @param data Receives the local state pointer for the executing thread, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_exec_get_local_state(
         info: duckdb_v2_data_source_exec_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9075,7 +9073,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_data_source_set_user_data()`, or the user data of the table function or\n copy function that scans it when the data source has none or its pointer is null.\n\n history:\n - unstable: v2.1.0\n\n @param info The progress info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_progress_get_user_data(
         info: duckdb_v2_data_source_progress_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9083,7 +9081,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The progress info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_progress_get_bind_data(
         info: duckdb_v2_data_source_progress_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9091,7 +9089,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the global state set by the function's global init callback.\n\n The progress callback runs concurrently with the exec callbacks scanning the function, so it must read the global\n state in a thread-safe way.\n\n history:\n - unstable: v2.1.0\n\n @param info The progress info handle.\n @param data Receives the global state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_progress_get_global_state(
         info: duckdb_v2_data_source_progress_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9107,7 +9105,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_data_source_set_user_data()`, or the user data of the table function or\n copy function that scans it when the data source has none or its pointer is null.\n\n history:\n - unstable: v2.1.0\n\n @param info The partition data info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_partition_data_get_user_data(
         info: duckdb_v2_data_source_partition_data_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9115,7 +9113,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The partition data info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_partition_data_get_bind_data(
         info: duckdb_v2_data_source_partition_data_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9123,7 +9121,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the global state set by the function's global init callback.\n\n Shared with every other thread scanning the function; access to it must be synchronized by the function.\n\n history:\n - unstable: v2.1.0\n\n @param info The partition data info handle.\n @param data Receives the global state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_partition_data_get_global_state(
         info: duckdb_v2_data_source_partition_data_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9131,7 +9129,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the worker-local local state set by the function's local init callback, for the thread that produced the\n batch this call reports on. No other thread observes it, so it needs no synchronization.\n\n history:\n - unstable: v2.1.0\n\n @param info The partition data info handle.\n @param data Receives the local state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_partition_data_get_local_state(
         info: duckdb_v2_data_source_partition_data_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9189,7 +9187,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_data_source_set_user_data()`, or the user data of the table function or\n copy function that scans it when the data source has none or its pointer is null.\n\n history:\n - unstable: v2.1.0\n\n @param info The metrics info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_metrics_get_user_data(
         info: duckdb_v2_data_source_metrics_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9197,7 +9195,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The metrics info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_metrics_get_bind_data(
         info: duckdb_v2_data_source_metrics_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9205,7 +9203,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the global state set by the function's global init callback.\n\n The metrics callback can run while the scan is still running, so it must read the global state in a thread-safe way.\n The global state is null if the scan has not been initialized.\n\n history:\n - unstable: v2.1.0\n\n @param info The metrics info handle.\n @param data Receives the global state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_metrics_get_global_state(
         info: duckdb_v2_data_source_metrics_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9213,7 +9211,7 @@ unsafe extern "C" {
     #[doc = " Reports an operator metric of the scan, by the name DuckDB's profiler uses for it (the names `tracked_metrics`\n accepts).\n\n The metrics a scan can report are counters:\n\n - `operator.rows_scanned`: the rows the scan read.\n - `operator.row_groups_scanned`: the row groups the scan read. A row group is the unit a format lets the scan skip,\n e.g. a Parquet row group or an ORC stripe.\n - `operator.total_row_groups_to_scan`: the row groups the scan read or skipped.\n - `operator.bytes_scanned`: the bytes the scan read.\n\n The engine may collect the metrics of a scan more than once, and adds up what it is told: each value is the amount\n since the metrics were last collected, except `operator.total_row_groups_to_scan`, which is the number found so far\n in all. Fails for a name that is not one of the above.\n\n history:\n - unstable: v2.1.0\n\n @param info The metrics info handle.\n @param name The name of the metric. Borrowed.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8 and need not be null-terminated.\n @param value The value of the metric.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_metrics_set(
         info: duckdb_v2_data_source_metrics_info_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         value: u64,
         err: *mut duckdb_v2_error_info_handle,
@@ -9223,7 +9221,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_data_source_set_user_data()`, or the user data of the table function or\n copy function that scans it when the data source has none or its pointer is null.\n\n history:\n - unstable: v2.1.0\n\n @param info The claim batch info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_claim_batch_get_user_data(
         info: duckdb_v2_data_source_claim_batch_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9231,7 +9229,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's bind callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The claim batch info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_claim_batch_get_bind_data(
         info: duckdb_v2_data_source_claim_batch_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9239,7 +9237,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the global state set by the function's global init callback.\n\n Shared with every other thread scanning the function; access to it must be synchronized by the function.\n\n history:\n - unstable: v2.1.0\n\n @param info The claim batch info handle.\n @param data Receives the global state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_claim_batch_get_global_state(
         info: duckdb_v2_data_source_claim_batch_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9247,7 +9245,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the local state set by the function's local init callback, for the thread claiming a batch.\n\n history:\n - unstable: v2.1.0\n\n @param info The claim batch info handle.\n @param data Receives the local state pointer for the claiming thread, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_data_source_claim_batch_get_local_state(
         info: duckdb_v2_data_source_claim_batch_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9275,7 +9273,7 @@ pub enum DUCKDB_V2_VCATALOG_ENTRY_KIND {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a vcatalog being built. Created with `duckdb_v2_vcatalog_create()`, configured with\n `duckdb_v2_vcatalog_set_name()`, `duckdb_v2_vcatalog_set_attach_callback()` and the other setters, made available\n with `duckdb_v2_connection_register_vcatalog()` or `duckdb_v2_extension_register_vcatalog()`, and destroyed with\n `duckdb_v2_vcatalog_destroy()`."]
 pub type duckdb_v2_vcatalog_handle = *mut _duckdb_v2_vcatalog;
@@ -9283,7 +9281,7 @@ pub type duckdb_v2_vcatalog_handle = *mut _duckdb_v2_vcatalog;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_attach_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to a database being attached, received by the attach callback and valid only for the\n duration of that call. It gives access to the name, path and options of the `ATTACH`, and sets the catalog state of\n the database."]
 pub type duckdb_v2_vcatalog_attach_info_handle = *mut _duckdb_v2_vcatalog_attach_info;
@@ -9291,7 +9289,7 @@ pub type duckdb_v2_vcatalog_attach_info_handle = *mut _duckdb_v2_vcatalog_attach
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_transaction_begin_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to a transaction beginning on an attached database, received by the begin callback and valid\n only for the duration of that call. It tells whether the transaction is read-only and whether it commits\n automatically, and sets the transaction state."]
 pub type duckdb_v2_vcatalog_transaction_begin_info_handle = *mut _duckdb_v2_vcatalog_transaction_begin_info;
@@ -9299,7 +9297,7 @@ pub type duckdb_v2_vcatalog_transaction_begin_info_handle = *mut _duckdb_v2_vcat
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_transaction {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to a transaction on an attached database, passed to every callback that runs in one, next to\n the database, and valid only for the duration of that call. It gives access to the transaction state set by the begin\n callback, see `duckdb_v2_vcatalog_transaction_get_state()`."]
 pub type duckdb_v2_vcatalog_transaction_handle = *mut _duckdb_v2_vcatalog_transaction;
@@ -9307,7 +9305,7 @@ pub type duckdb_v2_vcatalog_transaction_handle = *mut _duckdb_v2_vcatalog_transa
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_database {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to a database attached with a vcatalog, passed to every callback that runs on it, and valid\n for as long as the database stays attached. It gives access to the user data and the catalog state, and is what the\n schemas of the database are built in, with `duckdb_v2_vcatalog_schema_builder_create()`."]
 pub type duckdb_v2_vcatalog_database_handle = *mut _duckdb_v2_vcatalog_database;
@@ -9315,7 +9313,7 @@ pub type duckdb_v2_vcatalog_database_handle = *mut _duckdb_v2_vcatalog_database;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_schema_builder {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a schema being built. Created with `duckdb_v2_vcatalog_schema_builder_create()`, configured\n with `duckdb_v2_vcatalog_schema_builder_set_state()`, turned into a schema with\n `duckdb_v2_vcatalog_schema_builder_build()`, and destroyed with `duckdb_v2_vcatalog_schema_builder_destroy()`."]
 pub type duckdb_v2_vcatalog_schema_builder_handle = *mut _duckdb_v2_vcatalog_schema_builder;
@@ -9323,7 +9321,7 @@ pub type duckdb_v2_vcatalog_schema_builder_handle = *mut _duckdb_v2_vcatalog_sch
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_schema {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a schema of a database attached with a vcatalog. Built with\n `duckdb_v2_vcatalog_schema_builder_build()`, handed to DuckDB by the schema find and list callbacks, and destroyed\n with `duckdb_v2_vcatalog_schema_destroy()` within the rules of the module notes. It carries a name and the\n implementation's own state, and is immutable."]
 pub type duckdb_v2_vcatalog_schema_handle = *mut _duckdb_v2_vcatalog_schema;
@@ -9331,7 +9329,7 @@ pub type duckdb_v2_vcatalog_schema_handle = *mut _duckdb_v2_vcatalog_schema;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_entry {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a table or a view of a schema of a database attached with a vcatalog, told apart by its\n kind, see `duckdb_v2_vcatalog_entry_get_kind()`. Tables and views share a namespace, so they share a handle. Built\n with `duckdb_v2_vcatalog_table_builder_build()` or `duckdb_v2_vcatalog_view_builder_build()`, handed to DuckDB by the\n table find and list callbacks, and destroyed with `duckdb_v2_vcatalog_entry_destroy()` within the rules of the module\n notes. It carries a name and the implementation's own state, and is immutable. Entry kinds added later, e.g. macros\n or sequences, are handed out through the same handle.\n\n A table also carries its columns and the scan its rows are read with. A view carries a query, which DuckDB runs in\n place of a statement's reference to the view: it binds the query every time, resolving unqualified names in the\n database and schema of the view before the search path of the connection, so the query can refer to the tables next\n to the view by their bare names. The columns of the view are those of the query: DuckDB determines them when it first\n binds the view.\n\n The query of a view must be in DuckDB's SQL dialect. Expose a view DuckDB cannot run itself as a table instead,\n scanned with a function that leaves running the view to the backing store."]
 pub type duckdb_v2_vcatalog_entry_handle = *mut _duckdb_v2_vcatalog_entry;
@@ -9339,7 +9337,7 @@ pub type duckdb_v2_vcatalog_entry_handle = *mut _duckdb_v2_vcatalog_entry;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_scan {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to how the tables of a database are scanned: a table function and a scan bind callback, built\n once and shared by every table set to it. Created with `duckdb_v2_vcatalog_scan_create()`, configured with\n `duckdb_v2_vcatalog_scan_set_bind_callback()`, set on tables with `duckdb_v2_vcatalog_table_builder_set_scan()`, and\n destroyed with `duckdb_v2_vcatalog_scan_destroy()`."]
 pub type duckdb_v2_vcatalog_scan_handle = *mut _duckdb_v2_vcatalog_scan;
@@ -9347,7 +9345,7 @@ pub type duckdb_v2_vcatalog_scan_handle = *mut _duckdb_v2_vcatalog_scan;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_schema_find_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to a request to find a schema by name, received by the schema find callback and valid only\n for the duration of that call. It gives access to the name, and reports the schema found."]
 pub type duckdb_v2_vcatalog_schema_find_info_handle = *mut _duckdb_v2_vcatalog_schema_find_info;
@@ -9355,7 +9353,7 @@ pub type duckdb_v2_vcatalog_schema_find_info_handle = *mut _duckdb_v2_vcatalog_s
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_schema_list_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the listing of the schemas of a database, received by the schema list callback and valid\n only for the duration of that call. It receives the schemas."]
 pub type duckdb_v2_vcatalog_schema_list_info_handle = *mut _duckdb_v2_vcatalog_schema_list_info;
@@ -9363,7 +9361,7 @@ pub type duckdb_v2_vcatalog_schema_list_info_handle = *mut _duckdb_v2_vcatalog_s
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_table_builder {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a table being built. Created with `duckdb_v2_vcatalog_table_builder_create()`, configured\n with `duckdb_v2_vcatalog_table_builder_add_column()`, `duckdb_v2_vcatalog_table_builder_set_scan()` and the other\n setters, turned into a table entry with `duckdb_v2_vcatalog_table_builder_build()`, and destroyed with\n `duckdb_v2_vcatalog_table_builder_destroy()`."]
 pub type duckdb_v2_vcatalog_table_builder_handle = *mut _duckdb_v2_vcatalog_table_builder;
@@ -9371,7 +9369,7 @@ pub type duckdb_v2_vcatalog_table_builder_handle = *mut _duckdb_v2_vcatalog_tabl
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_view_builder {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a view being built. Created with `duckdb_v2_vcatalog_view_builder_create()` or\n `duckdb_v2_vcatalog_view_builder_create_from_sql()`, configured with `duckdb_v2_vcatalog_view_builder_set_query()`\n and the other setters, turned into a view entry with `duckdb_v2_vcatalog_view_builder_build()`, and destroyed with\n `duckdb_v2_vcatalog_view_builder_destroy()`."]
 pub type duckdb_v2_vcatalog_view_builder_handle = *mut _duckdb_v2_vcatalog_view_builder;
@@ -9379,7 +9377,7 @@ pub type duckdb_v2_vcatalog_view_builder_handle = *mut _duckdb_v2_vcatalog_view_
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_entry_create_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to what creating a schema, a table and a view have in common, received by every create\n callback next to the info of its kind, and valid only for the duration of that call. It gives access to the name of\n the entry to create."]
 pub type duckdb_v2_vcatalog_entry_create_info_handle = *mut _duckdb_v2_vcatalog_entry_create_info;
@@ -9387,7 +9385,7 @@ pub type duckdb_v2_vcatalog_entry_create_info_handle = *mut _duckdb_v2_vcatalog_
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_schema_create_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to a schema to create, received by the schema create callback and valid only for the\n duration of that call. It reports the schema created."]
 pub type duckdb_v2_vcatalog_schema_create_info_handle = *mut _duckdb_v2_vcatalog_schema_create_info;
@@ -9395,7 +9393,7 @@ pub type duckdb_v2_vcatalog_schema_create_info_handle = *mut _duckdb_v2_vcatalog
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_table_create_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to a table to create, received by the table create callback and valid only for the duration\n of that call. It gives access to the columns and the constraints of the table, and reports the table created."]
 pub type duckdb_v2_vcatalog_table_create_info_handle = *mut _duckdb_v2_vcatalog_table_create_info;
@@ -9403,7 +9401,7 @@ pub type duckdb_v2_vcatalog_table_create_info_handle = *mut _duckdb_v2_vcatalog_
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_view_create_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to a view to create, received by the view create callback and valid only for the duration of\n that call. It gives access to the query and the column aliases of the view, and reports the view created."]
 pub type duckdb_v2_vcatalog_view_create_info_handle = *mut _duckdb_v2_vcatalog_view_create_info;
@@ -9411,7 +9409,7 @@ pub type duckdb_v2_vcatalog_view_create_info_handle = *mut _duckdb_v2_vcatalog_v
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_entry_drop_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to what dropping a schema, a table and a view have in common, received by every drop\n callback, and valid only for the duration of that call. It tells whether the drop cascades."]
 pub type duckdb_v2_vcatalog_entry_drop_info_handle = *mut _duckdb_v2_vcatalog_entry_drop_info;
@@ -9419,7 +9417,7 @@ pub type duckdb_v2_vcatalog_entry_drop_info_handle = *mut _duckdb_v2_vcatalog_en
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_table_scan_bind_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to a scan of a table being bound, received by the scan bind callback and valid only for the\n duration of that call. It sets the bind data, the cardinality and the order guarantee of the scan."]
 pub type duckdb_v2_vcatalog_table_scan_bind_info_handle = *mut _duckdb_v2_vcatalog_table_scan_bind_info;
@@ -9427,7 +9425,7 @@ pub type duckdb_v2_vcatalog_table_scan_bind_info_handle = *mut _duckdb_v2_vcatal
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_table_find_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to a request to find a table or view of a schema by name, received by the table find\n callback and valid only for the duration of that call. It gives access to the name, and reports the table or view\n found."]
 pub type duckdb_v2_vcatalog_table_find_info_handle = *mut _duckdb_v2_vcatalog_table_find_info;
@@ -9435,11 +9433,11 @@ pub type duckdb_v2_vcatalog_table_find_info_handle = *mut _duckdb_v2_vcatalog_ta
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_vcatalog_table_list_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the listing of the tables and views of a schema, received by the table list callback and\n valid only for the duration of that call. It tells which kind of entry is listed, and receives them."]
 pub type duckdb_v2_vcatalog_table_list_info_handle = *mut _duckdb_v2_vcatalog_table_list_info;
-pub type duckdb_v2_vcatalog_attach_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_attach_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vcatalog_attach_info_handle,
         database: duckdb_v2_vcatalog_database_handle,
@@ -9447,28 +9445,28 @@ pub type duckdb_v2_vcatalog_attach_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_vcatalog_transaction_begin_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_transaction_begin_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vcatalog_transaction_begin_info_handle,
         database: duckdb_v2_vcatalog_database_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_vcatalog_transaction_commit_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_transaction_commit_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         transaction: duckdb_v2_vcatalog_transaction_handle,
         database: duckdb_v2_vcatalog_database_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_vcatalog_transaction_rollback_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_transaction_rollback_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         transaction: duckdb_v2_vcatalog_transaction_handle,
         database: duckdb_v2_vcatalog_database_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_vcatalog_schema_find_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_schema_find_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vcatalog_schema_find_info_handle,
         database: duckdb_v2_vcatalog_database_handle,
@@ -9477,7 +9475,7 @@ pub type duckdb_v2_vcatalog_schema_find_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_vcatalog_schema_list_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_schema_list_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vcatalog_schema_list_info_handle,
         database: duckdb_v2_vcatalog_database_handle,
@@ -9486,7 +9484,7 @@ pub type duckdb_v2_vcatalog_schema_list_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_vcatalog_table_find_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_table_find_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vcatalog_table_find_info_handle,
         database: duckdb_v2_vcatalog_database_handle,
@@ -9496,7 +9494,7 @@ pub type duckdb_v2_vcatalog_table_find_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_vcatalog_table_list_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_table_list_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vcatalog_table_list_info_handle,
         database: duckdb_v2_vcatalog_database_handle,
@@ -9506,7 +9504,7 @@ pub type duckdb_v2_vcatalog_table_list_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_vcatalog_schema_create_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_schema_create_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vcatalog_entry_create_info_handle,
         schema_info: duckdb_v2_vcatalog_schema_create_info_handle,
@@ -9516,7 +9514,7 @@ pub type duckdb_v2_vcatalog_schema_create_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_vcatalog_schema_drop_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_schema_drop_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vcatalog_entry_drop_info_handle,
         database: duckdb_v2_vcatalog_database_handle,
@@ -9526,7 +9524,7 @@ pub type duckdb_v2_vcatalog_schema_drop_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_vcatalog_table_create_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_table_create_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vcatalog_entry_create_info_handle,
         table_info: duckdb_v2_vcatalog_table_create_info_handle,
@@ -9537,7 +9535,7 @@ pub type duckdb_v2_vcatalog_table_create_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_vcatalog_table_drop_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_table_drop_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vcatalog_entry_drop_info_handle,
         database: duckdb_v2_vcatalog_database_handle,
@@ -9547,7 +9545,7 @@ pub type duckdb_v2_vcatalog_table_drop_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_vcatalog_view_create_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_view_create_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vcatalog_entry_create_info_handle,
         view_info: duckdb_v2_vcatalog_view_create_info_handle,
@@ -9558,7 +9556,7 @@ pub type duckdb_v2_vcatalog_view_create_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_vcatalog_view_drop_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_view_drop_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vcatalog_entry_drop_info_handle,
         database: duckdb_v2_vcatalog_database_handle,
@@ -9568,7 +9566,7 @@ pub type duckdb_v2_vcatalog_view_drop_callback_fn = ::std::option::Option<
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_vcatalog_table_scan_bind_callback_fn = ::std::option::Option<
+pub type duckdb_v2_vcatalog_table_scan_bind_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_vcatalog_table_scan_bind_info_handle,
         database: duckdb_v2_vcatalog_database_handle,
@@ -9594,7 +9592,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the database type, as `ATTACH '<path>' (TYPE <name>)` refers to it.\n\n Names are matched case-insensitively. A name of at least two characters, all alphanumeric or underscores, can also be\n given as a path prefix: `ATTACH '<name>:<path>'`. The name is borrowed and copied. Calling this again replaces the\n previous name. A name must be set before registration.\n\n history:\n - unstable: v2.1.0\n\n @param vcatalog The vcatalog to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_set_name(
         vcatalog: duckdb_v2_vcatalog_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -9723,7 +9721,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the name the database is attached under: the alias of `ATTACH ... AS <alias>`, or else the name DuckDB\n derived from the path. The name is borrowed and valid only for the duration of the callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The attach info handle.\n @param name Receives a borrowed pointer to the name. Valid only for the duration of the callback.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_attach_get_name(
         info: duckdb_v2_vcatalog_attach_info_handle,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -9732,7 +9730,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the path the database is attached from, as given to `ATTACH`, with a leading `<name>:` prefix removed. What\n the path means is up to the vcatalog: a file, a connection string, a URL. The path is borrowed and valid only for the\n duration of the callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The attach info handle.\n @param path Receives a borrowed pointer to the path. Valid only for the duration of the callback.\n @param path_length Receives the length of `*path` in bytes. `*path` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_attach_get_path(
         info: duckdb_v2_vcatalog_attach_info_handle,
-        path: *mut *const ::std::os::raw::c_char,
+        path: *mut *const ::core::ffi::c_char,
         path_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -9749,7 +9747,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the value of an option given to `ATTACH`, e.g. `ATTACH '<path>' (TYPE <name>, <option> <value>)`.\n\n Option names are matched case-insensitively. The options DuckDB interprets itself, such as `TYPE` and `READ_ONLY`,\n are not visible here. Retrieving an option marks it as recognized: an option no call retrieves fails the `ATTACH`\n once the attach callback returns. An option that was not given has no value: `present` then receives false and\n `value` is left untouched.\n\n history:\n - unstable: v2.1.0\n\n @param info The attach info handle.\n @param name The name of the option. Borrowed for the duration of the call.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param value Receives the value of the option, if present. Owned by the caller; destroy via\n `duckdb_v2_value_destroy()`.\n @param present Receives whether the option was given.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_attach_get_option(
         info: duckdb_v2_vcatalog_attach_info_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         value: *mut duckdb_v2_value_handle,
         present: *mut bool,
@@ -9768,7 +9766,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the default schema of the database being attached: the schema a statement refers to when it names\n the database but no schema, as in `<database>.<table>`, and the one `USE <database>` selects.\n\n Defaults to `main`. The name is not checked against the schemas of the database: a default schema the schema find\n callback does not find behaves as a schema that does not exist. Calling this again replaces the name.\n\n history:\n - unstable: v2.1.0\n\n @param info The attach info handle.\n @param name The name of the default schema. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and must\n not be 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_attach_set_default_schema(
         info: duckdb_v2_vcatalog_attach_info_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -9801,7 +9799,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the transaction state set via `duckdb_v2_vcatalog_transaction_begin_set_transaction_state()`.\n\n The state stays valid until the transaction has ended. Several threads of one query may use it at once.\n\n history:\n - unstable: v2.1.0\n\n @param transaction The transaction.\n @param data Receives the transaction state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_transaction_get_state(
         transaction: duckdb_v2_vcatalog_transaction_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9809,7 +9807,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_vcatalog_set_user_data()`.\n\n history:\n - unstable: v2.1.0\n\n @param database The database.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_database_get_user_data(
         database: duckdb_v2_vcatalog_database_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9817,7 +9815,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the catalog state the attach callback set via `duckdb_v2_vcatalog_attach_set_catalog_state()`. In the\n attach callback itself, this is null until the callback sets one.\n\n history:\n - unstable: v2.1.0\n\n @param database The database.\n @param data Receives the catalog state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_database_get_catalog_state(
         database: duckdb_v2_vcatalog_database_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9825,7 +9823,7 @@ unsafe extern "C" {
     #[doc = " Creates a builder for a schema of the database.\n\n The builder starts out with the given name and no state. Configure it with the setter functions, then build the\n schema with `duckdb_v2_vcatalog_schema_builder_build()`. The caller owns the returned handle and must destroy it with\n `duckdb_v2_vcatalog_schema_builder_destroy()` unless it is built, and before the database is detached.\n\n A schema named `main`, in any case, is internal, as DuckDB's own `main` schema: `duckdb_schemas()` reports it as\n internal, `EXPORT DATABASE` writes no `CREATE SCHEMA` for it, as the database imported into has its own, and `DROP\n SCHEMA` and `CREATE OR REPLACE SCHEMA` refuse it before any callback is invoked.\n\n history:\n - unstable: v2.1.0\n\n @param database The database to build the schema in.\n @param name The name of the schema. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param builder On success, receives the newly created builder. Owned by the caller.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_schema_builder_create(
         database: duckdb_v2_vcatalog_database_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         builder: *mut duckdb_v2_vcatalog_schema_builder_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -9861,7 +9859,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the name of the schema. The name is borrowed and valid for as long as the schema is.\n\n history:\n - unstable: v2.1.0\n\n @param schema The schema.\n @param name Receives a borrowed pointer to the name. Valid for as long as the schema is.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_schema_get_name(
         schema: duckdb_v2_vcatalog_schema_handle,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -9878,7 +9876,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the state of the schema, set via `duckdb_v2_vcatalog_schema_builder_set_state()`.\n\n history:\n - unstable: v2.1.0\n\n @param schema The schema.\n @param data Receives the state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_schema_get_state(
         schema: duckdb_v2_vcatalog_schema_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -9886,7 +9884,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the name to resolve, as written in the statement. How it is matched against the schemas of the database is\n up to the vcatalog; DuckDB's own databases match names case-insensitively. The name is borrowed and valid only for\n the duration of the callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The find info handle.\n @param name Receives a borrowed pointer to the name. Valid only for the duration of the callback.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_schema_find_get_name(
         info: duckdb_v2_vcatalog_schema_find_info_handle,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -9911,7 +9909,7 @@ unsafe extern "C" {
     #[doc = " Creates a builder for a table of the schema.\n\n The builder starts out with the given name, no columns and no state. Configure it with\n `duckdb_v2_vcatalog_table_builder_add_column()` and the setter functions, then build the table with\n `duckdb_v2_vcatalog_table_builder_build()`. The caller owns the returned handle and must destroy it with\n `duckdb_v2_vcatalog_table_builder_destroy()` unless it is built, and before the schema.\n\n history:\n - unstable: v2.1.0\n\n @param schema The schema to build the table in.\n @param name The name of the table. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param builder On success, receives the newly created builder. Owned by the caller.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_table_builder_create(
         schema: duckdb_v2_vcatalog_schema_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         builder: *mut duckdb_v2_vcatalog_table_builder_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -9927,7 +9925,7 @@ unsafe extern "C" {
     #[doc = " Appends a column to the table being built.\n\n Columns are numbered in the order they are added. Their names must be unique within the table, and their types fully\n defined. The name is borrowed and copied.\n\n history:\n - unstable: v2.1.0\n\n @param builder The builder to add the column to.\n @param name The name of the column. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param type The type of the column. Borrowed.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_table_builder_add_column(
         builder: duckdb_v2_vcatalog_table_builder_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         type_: duckdb_v2_logical_type_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -9962,7 +9960,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_vcatalog_table_builder_set_column_default(
         builder: duckdb_v2_vcatalog_table_builder_handle,
         index: idx_t,
-        sql: *const ::std::os::raw::c_char,
+        sql: *const ::core::ffi::c_char,
         sql_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -9971,7 +9969,7 @@ unsafe extern "C" {
     #[doc = " Adds a constraint to the table being built, as the SQL of a table constraint, e.g. `PRIMARY KEY (id)`, `UNIQUE (a,\n b)`, `CHECK (x > 0)` or `FOREIGN KEY (a) REFERENCES other (b)`.\n\n This is the form the constraints of a table to create are handed out in, see\n `duckdb_v2_vcatalog_table_create_get_constraint()`. DuckDB reports the constraint e.g. in `duckdb_constraints()`; it\n does not check the rows the scan function produces against it. Constraints refer to columns by name, so add the\n columns first. Fails if the SQL is not a single table constraint, refers to a column the table does not have, or is a\n second `PRIMARY KEY` of the table. A `NOT NULL` of a column is set with\n `duckdb_v2_vcatalog_table_builder_set_column_not_null()`; a `PRIMARY KEY` sets it for its columns, as in `CREATE\n TABLE`.\n\n DuckDB binds a `CHECK` where it uses it, as it binds those of its own tables: in `INSERT`, `UPDATE`, `DELETE` and\n `MERGE INTO`, and in `EXPORT DATABASE` and `COPY FROM DATABASE`, which write the table as `CREATE TABLE`. These fail\n with the error of `CREATE TABLE` for a `CHECK` it refuses, e.g. one with an aggregate, or one calling a function the\n session does not have. Finding, listing, reading and dropping the table do not bind it, and `duckdb_constraints()`\n lists it by its SQL. `EXPORT DATABASE` and `COPY FROM DATABASE` also refuse a `FOREIGN KEY` as `CREATE TABLE` does:\n its referenced table must be a table of the same schema, with a `PRIMARY KEY` or `UNIQUE` on the referenced columns.\n\n history:\n - unstable: v2.1.0\n\n @param builder The builder of the table.\n @param sql The SQL of the constraint. Borrowed and copied.\n @param sql_length The length of `sql` in bytes. `sql` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_table_builder_add_constraint(
         builder: duckdb_v2_vcatalog_table_builder_handle,
-        sql: *const ::std::os::raw::c_char,
+        sql: *const ::core::ffi::c_char,
         sql_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -9980,7 +9978,7 @@ unsafe extern "C" {
     #[doc = " Sets the comment of the table being built, shown e.g. by `duckdb_tables()`. Calling this again replaces the comment.\n\n history:\n - unstable: v2.1.0\n\n @param builder The builder of the table.\n @param comment The comment. Borrowed and copied.\n @param comment_length The length of `comment` in bytes. `comment` must be valid UTF-8, need not be null-terminated,\n and may be NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_table_builder_set_comment(
         builder: duckdb_v2_vcatalog_table_builder_handle,
-        comment: *const ::std::os::raw::c_char,
+        comment: *const ::core::ffi::c_char,
         comment_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -9990,7 +9988,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_vcatalog_table_builder_set_column_comment(
         builder: duckdb_v2_vcatalog_table_builder_handle,
         index: idx_t,
-        comment: *const ::std::os::raw::c_char,
+        comment: *const ::core::ffi::c_char,
         comment_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10019,7 +10017,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the name of the entry. The name is borrowed and valid for as long as the entry is.\n\n history:\n - unstable: v2.1.0\n\n @param entry The entry.\n @param name Receives a borrowed pointer to the name. Valid for as long as the table is.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_entry_get_name(
         entry: duckdb_v2_vcatalog_entry_handle,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10036,7 +10034,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the state of the entry, set via `duckdb_v2_vcatalog_table_builder_set_state()` or\n `duckdb_v2_vcatalog_view_builder_set_state()`.\n\n history:\n - unstable: v2.1.0\n\n @param entry The entry.\n @param data Receives the state pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_entry_get_state(
         entry: duckdb_v2_vcatalog_entry_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10053,7 +10051,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_vcatalog_entry_get_column_name(
         entry: duckdb_v2_vcatalog_entry_handle,
         index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10080,7 +10078,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the name to resolve, as written in the statement. How it is matched against the tables of the schema is up\n to the vcatalog. The name is borrowed and valid only for the duration of the callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The find info handle.\n @param name Receives a borrowed pointer to the name. Valid only for the duration of the callback.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_table_find_get_name(
         info: duckdb_v2_vcatalog_table_find_info_handle,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10113,7 +10111,7 @@ unsafe extern "C" {
     #[doc = " Creates a builder for a view of the schema.\n\n The builder starts out with the given name, no query, no column aliases and no state. Set its query with\n `duckdb_v2_vcatalog_view_builder_set_query()`, then build the view with `duckdb_v2_vcatalog_view_builder_build()`.\n The caller owns the returned handle and must destroy it with `duckdb_v2_vcatalog_view_builder_destroy()` unless it is\n built, and before the schema.\n\n history:\n - unstable: v2.1.0\n\n @param schema The schema to build the view in.\n @param name The name of the view. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param builder On success, receives the newly created builder. Owned by the caller.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_view_builder_create(
         schema: duckdb_v2_vcatalog_schema_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         builder: *mut duckdb_v2_vcatalog_view_builder_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -10123,7 +10121,7 @@ unsafe extern "C" {
     #[doc = " Creates a builder for a view of the schema from a `CREATE VIEW` statement, as e.g. a backing store that keeps the\n statements its views were created with has them.\n\n The builder starts out with the name, the column aliases and the query of the statement, and no state. A database or\n schema the statement qualifies the name with is ignored: the view is one of the given schema. The statement is parsed\n with DuckDB's built-in grammar, without the syntax extensions add; fails with `ERROR_INPUT_INVALID` when it does not\n parse, or is not a single `CREATE VIEW` statement. The caller owns the returned handle and must destroy it with\n `duckdb_v2_vcatalog_view_builder_destroy()`, also after building, and before the schema.\n\n history:\n - unstable: v2.1.0\n\n @param schema The schema to build the view in.\n @param sql The `CREATE VIEW` statement. Borrowed and copied.\n @param sql_length The length of `sql` in bytes. `sql` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param builder On success, receives the newly created builder. Owned by the caller.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_view_builder_create_from_sql(
         schema: duckdb_v2_vcatalog_schema_handle,
-        sql: *const ::std::os::raw::c_char,
+        sql: *const ::core::ffi::c_char,
         sql_length: idx_t,
         builder: *mut duckdb_v2_vcatalog_view_builder_handle,
         err: *mut duckdb_v2_error_info_handle,
@@ -10139,7 +10137,7 @@ unsafe extern "C" {
     #[doc = " Sets the query of the view being built: what `CREATE VIEW <name> AS <query>` would be given.\n\n The query is parsed with DuckDB's built-in grammar, without the syntax extensions add; fails with\n `ERROR_INPUT_INVALID` when it does not parse, or is not a single `SELECT` statement. It is not bound here, so a name\n it refers to need not exist yet: a statement using the view fails if it does not exist by then. The query is borrowed\n and copied. Calling this again replaces the previous query.\n\n history:\n - unstable: v2.1.0\n\n @param builder The builder to set the query of.\n @param sql The query. Borrowed and copied.\n @param sql_length The length of `sql` in bytes. `sql` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_view_builder_set_query(
         builder: duckdb_v2_vcatalog_view_builder_handle,
-        sql: *const ::std::os::raw::c_char,
+        sql: *const ::core::ffi::c_char,
         sql_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10148,7 +10146,7 @@ unsafe extern "C" {
     #[doc = " Appends a column alias to the view being built: one of the names of `CREATE VIEW <name> (<alias>, ...)`.\n\n The aliases rename the columns of the query in order. Columns beyond the last alias keep the names the query gives\n them. The name is borrowed and copied.\n\n history:\n - unstable: v2.1.0\n\n @param builder The builder to add the alias to.\n @param name The alias. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_view_builder_add_column_alias(
         builder: duckdb_v2_vcatalog_view_builder_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10165,7 +10163,7 @@ unsafe extern "C" {
     #[doc = " Sets the comment of the view being built, shown e.g. by `duckdb_views()`. Calling this again replaces the comment.\n\n history:\n - unstable: v2.1.0\n\n @param builder The builder of the view.\n @param comment The comment. Borrowed and copied.\n @param comment_length The length of `comment` in bytes. `comment` must be valid UTF-8, need not be null-terminated,\n and may be NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_view_builder_set_comment(
         builder: duckdb_v2_vcatalog_view_builder_handle,
-        comment: *const ::std::os::raw::c_char,
+        comment: *const ::core::ffi::c_char,
         comment_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10228,7 +10226,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the name of the schema, table or view to create, as written in the statement. The name is borrowed and\n valid only for the duration of the callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The create info handle.\n @param name Receives a borrowed pointer to the name. Valid only for the duration of the callback.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_entry_create_get_name(
         info: duckdb_v2_vcatalog_entry_create_info_handle,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10254,7 +10252,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_vcatalog_table_create_get_column_name(
         info: duckdb_v2_vcatalog_table_create_info_handle,
         index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10282,7 +10280,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_vcatalog_table_create_get_column_default(
         info: duckdb_v2_vcatalog_table_create_info_handle,
         index: idx_t,
-        sql: *mut *const ::std::os::raw::c_char,
+        sql: *mut *const ::core::ffi::c_char,
         sql_length: *mut idx_t,
         present: *mut bool,
         err: *mut duckdb_v2_error_info_handle,
@@ -10301,7 +10299,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_vcatalog_table_create_get_constraint(
         info: duckdb_v2_vcatalog_table_create_info_handle,
         index: idx_t,
-        sql: *mut *const ::std::os::raw::c_char,
+        sql: *mut *const ::core::ffi::c_char,
         sql_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10318,7 +10316,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the query of the view to create, as SQL in DuckDB's dialect: what\n `duckdb_v2_vcatalog_view_builder_set_query()` takes. The SQL is borrowed and valid only for the duration of the\n callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The view create info handle.\n @param sql Receives a borrowed pointer to the SQL of the query. Valid only for the duration of the callback.\n @param sql_length Receives the length of `*sql` in bytes. `*sql` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_vcatalog_view_create_get_query(
         info: duckdb_v2_vcatalog_view_create_info_handle,
-        sql: *mut *const ::std::os::raw::c_char,
+        sql: *mut *const ::core::ffi::c_char,
         sql_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10336,7 +10334,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_vcatalog_view_create_get_column_alias(
         info: duckdb_v2_vcatalog_view_create_info_handle,
         index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10377,7 +10375,7 @@ unsafe extern "C" {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_copy_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " An owned opaque handle to a custom copy function being built: an output format for `COPY ... TO`, an input format for\n `COPY ... FROM`, or both. Created with `duckdb_v2_copy_function_create()`, configured with the setter functions (e.g.\n `duckdb_v2_copy_function_set_name()`, `duckdb_v2_copy_to_set_batch_callback()`,\n `duckdb_v2_copy_from_set_data_source()`, etc.), made available with `duckdb_v2_connection_register_copy_function()`\n or `duckdb_v2_extension_register_copy_function()`, and destroyed with `duckdb_v2_copy_function_destroy()`."]
 pub type duckdb_v2_copy_function_handle = *mut _duckdb_v2_copy_function;
@@ -10385,7 +10383,7 @@ pub type duckdb_v2_copy_function_handle = *mut _duckdb_v2_copy_function;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_copy_to_bind_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the query preparation \"bind\" phase of a\n `COPY ... TO` statement. The \"bind\" callback receives this handle and can use it to e.g. inspect the names and types\n of the columns being written, read the statement's options and initialize some constant state."]
 pub type duckdb_v2_copy_to_bind_info_handle = *mut _duckdb_v2_copy_to_bind_info;
@@ -10393,7 +10391,7 @@ pub type duckdb_v2_copy_to_bind_info_handle = *mut _duckdb_v2_copy_to_bind_info;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_copy_to_batch_size_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch size\" phase of a `COPY ...\n TO` statement. The \"batch size\" callback receives this handle and must use it to report how many rows a batch should\n carry."]
 pub type duckdb_v2_copy_to_batch_size_info_handle = *mut _duckdb_v2_copy_to_batch_size_info;
@@ -10401,7 +10399,7 @@ pub type duckdb_v2_copy_to_batch_size_info_handle = *mut _duckdb_v2_copy_to_batc
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_copy_to_init_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"init\" phase of a `COPY ...\n TO` statement. The \"init\" callback receives this handle and can use it to e.g. read the path of the file being\n written and set up the state shared by every batch written to that file."]
 pub type duckdb_v2_copy_to_init_info_handle = *mut _duckdb_v2_copy_to_init_info;
@@ -10409,7 +10407,7 @@ pub type duckdb_v2_copy_to_init_info_handle = *mut _duckdb_v2_copy_to_init_info;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_copy_to_batch_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch\" phase of a `COPY ... TO`\n statement. The \"batch\" callback receives this handle and can use it to take ownership of the rows of the batch and to\n set the prepared form of the batch handed to the \"flush\" callback."]
 pub type duckdb_v2_copy_to_batch_info_handle = *mut _duckdb_v2_copy_to_batch_info;
@@ -10417,7 +10415,7 @@ pub type duckdb_v2_copy_to_batch_info_handle = *mut _duckdb_v2_copy_to_batch_inf
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_copy_to_flush_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"flush\" phase of a `COPY ... TO`\n statement. The \"flush\" callback receives this handle and can use it to access the prepared batch and write it to the\n output."]
 pub type duckdb_v2_copy_to_flush_info_handle = *mut _duckdb_v2_copy_to_flush_info;
@@ -10425,7 +10423,7 @@ pub type duckdb_v2_copy_to_flush_info_handle = *mut _duckdb_v2_copy_to_flush_inf
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_copy_to_finalize_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"finalize\" phase of a `COPY\n ... TO` statement. The \"finalize\" callback receives this handle and can use it to e.g. close the file after every\n batch has been flushed to it."]
 pub type duckdb_v2_copy_to_finalize_info_handle = *mut _duckdb_v2_copy_to_finalize_info;
@@ -10433,7 +10431,7 @@ pub type duckdb_v2_copy_to_finalize_info_handle = *mut _duckdb_v2_copy_to_finali
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_copy_to_statistics_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a copy function when a `COPY ... TO` statement reports\n statistics about the files it wrote (e.g. with `RETURN_STATS`). The \"statistics\" callback receives this handle and\n uses it to report the statistics of one written file."]
 pub type duckdb_v2_copy_to_statistics_info_handle = *mut _duckdb_v2_copy_to_statistics_info;
@@ -10441,63 +10439,63 @@ pub type duckdb_v2_copy_to_statistics_info_handle = *mut _duckdb_v2_copy_to_stat
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_copy_from_bind_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
+    pub internal_ptr: *mut ::core::ffi::c_void,
 }
 #[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the query preparation \"bind\" phase of a\n `COPY ... FROM` statement. The \"bind\" callback receives this handle and can use it to e.g. read the path of the file\n to read, inspect the names and types of the columns the target table expects, read the statement's options, hint at\n the number of rows the read will produce and initialize some constant state."]
 pub type duckdb_v2_copy_from_bind_info_handle = *mut _duckdb_v2_copy_from_bind_info;
-pub type duckdb_v2_copy_to_bind_callback_fn = ::std::option::Option<
+pub type duckdb_v2_copy_to_bind_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_copy_to_bind_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_copy_to_batch_size_callback_fn = ::std::option::Option<
+pub type duckdb_v2_copy_to_batch_size_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_copy_to_batch_size_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_copy_to_init_callback_fn = ::std::option::Option<
+pub type duckdb_v2_copy_to_init_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_copy_to_init_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_copy_to_batch_callback_fn = ::std::option::Option<
+pub type duckdb_v2_copy_to_batch_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_copy_to_batch_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_copy_to_flush_callback_fn = ::std::option::Option<
+pub type duckdb_v2_copy_to_flush_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_copy_to_flush_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_copy_to_finalize_callback_fn = ::std::option::Option<
+pub type duckdb_v2_copy_to_finalize_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_copy_to_finalize_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_copy_to_statistics_callback_fn = ::std::option::Option<
+pub type duckdb_v2_copy_to_statistics_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_copy_to_statistics_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
 >;
-pub type duckdb_v2_copy_to_file_size_callback_fn = ::std::option::Option<
+pub type duckdb_v2_copy_to_file_size_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(info: duckdb_v2_copy_to_statistics_info_handle, err: *mut duckdb_v2_error_info_handle),
 >;
-pub type duckdb_v2_copy_from_bind_callback_fn = ::std::option::Option<
+pub type duckdb_v2_copy_from_bind_callback_fn = ::core::option::Option<
     unsafe extern "C" fn(
         info: duckdb_v2_copy_from_bind_info_handle,
         context: duckdb_v2_context_handle,
@@ -10516,7 +10514,7 @@ unsafe extern "C" {
     #[doc = " Sets the name of the copy function.\n\n The name is the format SQL selects the function with: `COPY ... TO 'path' (FORMAT name)` or `COPY table FROM 'path'\n (FORMAT name)`. It is borrowed and copied. Calling this again replaces the previous name. A name must be set before\n registration.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_function_set_name(
         function: duckdb_v2_copy_function_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10525,7 +10523,7 @@ unsafe extern "C" {
     #[doc = " Sets the file extension of the files the copy function writes, without the leading dot, e.g. `parquet`.\n\n DuckDB uses it when it names files itself, e.g. the files of `COPY ... TO 'dir' (PARTITION_BY ...)` or\n `(PER_THREAD_OUTPUT)`. A statement can override it with the `FILE_EXTENSION` option. An extension starting with a dot\n is rejected. The extension is borrowed and copied. Calling this again replaces the previous extension. Optional, but\n without it the names DuckDB gives files end in a bare dot, e.g. `data_0.`.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the file extension of.\n @param extension The extension to set, without the leading dot. Borrowed and copied.\n @param extension_length The length of `extension` in bytes. `extension` need not be null-terminated and may be NULL\n only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_function_set_file_extension(
         function: duckdb_v2_copy_function_handle,
-        extension: *const ::std::os::raw::c_char,
+        extension: *const ::core::ffi::c_char,
         extension_length: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10590,7 +10588,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_bind_get_user_data(
         info: duckdb_v2_copy_to_bind_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10606,7 +10604,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the path the `COPY ... TO` statement writes to, as written in the statement.\n\n This is the target before the engine's own rewrites: the path of each file actually being written, e.g. a temporary\n name or a per-partition path, is only known to the init callback via `duckdb_v2_copy_to_init_get_file_path()`. The\n path is borrowed and valid only for the duration of the callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param path Receives a borrowed pointer to the file path. Valid only for the duration of the callback.\n @param path_length Receives the length of `*path` in bytes. `*path` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_bind_get_file_path(
         info: duckdb_v2_copy_to_bind_info_handle,
-        path: *mut *const ::std::os::raw::c_char,
+        path: *mut *const ::core::ffi::c_char,
         path_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10633,7 +10631,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_copy_to_bind_get_column_name(
         info: duckdb_v2_copy_to_bind_info_handle,
         index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10651,7 +10649,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_copy_to_bind_get_option_name(
         info: duckdb_v2_copy_to_bind_info_handle,
         index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10669,7 +10667,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch size info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_batch_size_get_user_data(
         info: duckdb_v2_copy_to_batch_size_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10677,7 +10675,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch size info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_batch_size_get_bind_data(
         info: duckdb_v2_copy_to_batch_size_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10693,7 +10691,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_init_get_user_data(
         info: duckdb_v2_copy_to_init_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10701,7 +10699,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_init_get_bind_data(
         info: duckdb_v2_copy_to_init_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10709,7 +10707,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the path of the file the init callback is preparing.\n\n This is the path the batches of this file are to be written to, after the engine has applied its own rewrites (e.g. a\n temporary name while the file is being written, or a per-partition path). The path is borrowed and valid only for the\n duration of the callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param path Receives a borrowed pointer to the file path. Valid only for the duration of the callback.\n @param path_length Receives the length of `*path` in bytes. `*path` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_init_get_file_path(
         info: duckdb_v2_copy_to_init_info_handle,
-        path: *mut *const ::std::os::raw::c_char,
+        path: *mut *const ::core::ffi::c_char,
         path_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10726,7 +10724,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_batch_get_user_data(
         info: duckdb_v2_copy_to_batch_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10734,7 +10732,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_batch_get_bind_data(
         info: duckdb_v2_copy_to_batch_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10742,7 +10740,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the init data set by the function's `COPY ... TO` init callback for the file this batch belongs to.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch info handle.\n @param data Receives the init data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_batch_get_init_data(
         info: duckdb_v2_copy_to_batch_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10766,7 +10764,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The flush info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_flush_get_user_data(
         info: duckdb_v2_copy_to_flush_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10774,7 +10772,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The flush info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_flush_get_bind_data(
         info: duckdb_v2_copy_to_flush_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10782,7 +10780,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the init data set by the function's `COPY ... TO` init callback for the file this batch belongs to.\n\n history:\n - unstable: v2.0.0\n\n @param info The flush info handle.\n @param data Receives the init data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_flush_get_init_data(
         info: duckdb_v2_copy_to_flush_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10790,7 +10788,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the batch data set by the function's batch callback for the batch being flushed.\n\n history:\n - unstable: v2.0.0\n\n @param info The flush info handle.\n @param data Receives the batch data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_flush_get_batch_data(
         info: duckdb_v2_copy_to_flush_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10798,7 +10796,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The finalize info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_finalize_get_user_data(
         info: duckdb_v2_copy_to_finalize_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10806,7 +10804,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The finalize info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_finalize_get_bind_data(
         info: duckdb_v2_copy_to_finalize_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10814,7 +10812,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the init data set by the function's `COPY ... TO` init callback for the file being finalized.\n\n history:\n - unstable: v2.0.0\n\n @param info The finalize info handle.\n @param data Receives the init data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_finalize_get_init_data(
         info: duckdb_v2_copy_to_finalize_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10838,7 +10836,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_from_bind_get_user_data(
         info: duckdb_v2_copy_from_bind_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10854,7 +10852,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the path the `COPY ... FROM` statement reads from, as written in the statement.\n\n The engine does not expand globs or check that the file exists; both are left to the function. The path is borrowed\n and valid only for the duration of the callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param path Receives a borrowed pointer to the file path. Valid only for the duration of the callback.\n @param path_length Receives the length of `*path` in bytes. `*path` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_from_bind_get_file_path(
         info: duckdb_v2_copy_from_bind_info_handle,
-        path: *mut *const ::std::os::raw::c_char,
+        path: *mut *const ::core::ffi::c_char,
         path_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10881,7 +10879,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_copy_from_bind_get_column_name(
         info: duckdb_v2_copy_from_bind_info_handle,
         index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10899,7 +10897,7 @@ unsafe extern "C" {
     pub fn duckdb_v2_copy_from_bind_get_option_name(
         info: duckdb_v2_copy_from_bind_info_handle,
         index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
+        name: *mut *const ::core::ffi::c_char,
         name_length: *mut idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
@@ -10954,7 +10952,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the user data set on the copy function via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The statistics info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_statistics_get_user_data(
         info: duckdb_v2_copy_to_statistics_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10962,7 +10960,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The statistics info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_statistics_get_bind_data(
         info: duckdb_v2_copy_to_statistics_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -10970,7 +10968,7 @@ unsafe extern "C" {
     #[doc = " Retrieves the init data set by the function's `COPY ... TO` init callback for the file being reported.\n\n history:\n - unstable: v2.0.0\n\n @param info The statistics info handle.\n @param data Receives the init data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_statistics_get_init_data(
         info: duckdb_v2_copy_to_statistics_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
+        data: *mut *mut ::core::ffi::c_void,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
@@ -11010,7 +11008,7 @@ unsafe extern "C" {
     #[doc = " Reports a named, unsigned integer entry in the extra information of the written file. The entries are returned in the\n `extra_info` map of `RETURN_STATS`. Setting a name again replaces its value.\n\n history:\n - unstable: v2.1.0\n\n @param info The statistics info handle.\n @param name The name of the entry.\n @param name_length The length of the name in bytes.\n @param value The value of the entry.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_copy_to_statistics_set_extra_info(
         info: duckdb_v2_copy_to_statistics_info_handle,
-        name: *const ::std::os::raw::c_char,
+        name: *const ::core::ffi::c_char,
         name_length: idx_t,
         value: idx_t,
         err: *mut duckdb_v2_error_info_handle,
@@ -11023,27 +11021,27 @@ pub struct duckdb_extension_descriptor {
     #[doc = "! In: the layout DuckDB offers. Out: the layout the describe function filled, never higher than the offer."]
     pub version: u32,
     #[doc = "! Reports why the describe function refused. DuckDB copies the message."]
-    pub set_error: ::std::option::Option<
-        unsafe extern "C" fn(descriptor: *mut duckdb_extension_descriptor, message: *const ::std::os::raw::c_char),
+    pub set_error: ::core::option::Option<
+        unsafe extern "C" fn(descriptor: *mut duckdb_extension_descriptor, message: *const ::core::ffi::c_char),
     >,
     #[doc = "! DuckDB's state for set_error, opaque to the extension."]
-    pub internal: *mut ::std::os::raw::c_void,
-    pub name: *const ::std::os::raw::c_char,
-    pub extension_version: *const ::std::os::raw::c_char,
+    pub internal: *mut ::core::ffi::c_void,
+    pub name: *const ::core::ffi::c_char,
+    pub extension_version: *const ::core::ffi::c_char,
     #[doc = "! What the entry point was built against: the DuckDB version for entry_cpp, the C API version the extension\n! targets for entry_capi_v1 and entry_capi_v2. The same values the loadable extension metadata carries. DuckDB\n! records it and reports it; it does not refuse a mismatch on it yet."]
-    pub api_version: *const ::std::os::raw::c_char,
+    pub api_version: *const ::core::ffi::c_char,
     #[doc = "! void (duckdb::ExtensionLoader &)"]
-    pub entry_cpp: ::std::option::Option<unsafe extern "C" fn()>,
+    pub entry_cpp: ::core::option::Option<unsafe extern "C" fn()>,
     #[doc = "! bool (duckdb_extension_info, struct duckdb_extension_access *)"]
-    pub entry_capi_v1: ::std::option::Option<unsafe extern "C" fn()>,
+    pub entry_capi_v1: ::core::option::Option<unsafe extern "C" fn()>,
     #[doc = "! void (struct duckdb_v2_extension_input *)"]
-    pub entry_capi_v2: ::std::option::Option<unsafe extern "C" fn()>,
+    pub entry_capi_v2: ::core::option::Option<unsafe extern "C" fn()>,
     #[doc = "! Set instead of an entry point by a capability, something linked like an extension that is not one (such as\n! httplib): DuckDB calls it for every database it opens, before loading extensions, and neither lists nor loads\n! it as an extension.\n! void (duckdb::DatabaseInstance &)"]
-    pub database_callback: ::std::option::Option<unsafe extern "C" fn()>,
+    pub database_callback: ::core::option::Option<unsafe extern "C" fn()>,
 }
 #[doc = "! Every statically linkable extension provides duckdb_extension_<name>_describe with this signature. Returns 0 on\n! success."]
 pub type duckdb_extension_describe_t =
-    ::std::option::Option<unsafe extern "C" fn(descriptor: *mut duckdb_extension_descriptor) -> i32>;
+    ::core::option::Option<unsafe extern "C" fn(descriptor: *mut duckdb_extension_descriptor) -> i32>;
 unsafe extern "C" {
     #[doc = "! Calls describe and registers what it describes for every database opened afterwards. Returns 0 on\n! success. Registering the same describe function again is a no-op; a different one under a registered name is an\n! error. A failed registration also makes opening a database fail with the reason."]
     pub fn duckdb_register_static_extension(describe: duckdb_extension_describe_t) -> i32;

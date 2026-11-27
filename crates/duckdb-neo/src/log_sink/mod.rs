@@ -1,4 +1,5 @@
-use std::marker::PhantomData;
+use alloc::{format, string::String};
+use core::marker::PhantomData;
 
 use duckdb_loadable_macros::AsRaw;
 
@@ -123,7 +124,7 @@ pub struct LogSinkFlushInput<'a> {
 
 fn flush_callback<T: LogSinkCallbacks>(
     _info: ffi::duckdb_v2_log_sink_flush_info_handle,
-    user_data: *mut ::std::os::raw::c_void,
+    user_data: *mut core::ffi::c_void,
 ) -> Result<()> {
     let user_data = unsafe { &*(user_data as *const T) };
 
@@ -138,13 +139,13 @@ fn entry_str<'a>(text: DuckDBStr<'a>, what: &str) -> Result<&'a str> {
 #[allow(clippy::too_many_arguments)]
 fn write_callback<T: LogSinkCallbacks>(
     info: ffi::duckdb_v2_log_sink_write_info_handle,
-    user_data: *mut ::std::os::raw::c_void,
+    user_data: *mut core::ffi::c_void,
     timestamp: i64,
     level: ffi::DUCKDB_V2_LOG_LEVEL,
     scope: ffi::DUCKDB_V2_LOG_SCOPE,
-    type_: *const std::os::raw::c_char,
+    type_: *const core::ffi::c_char,
     type_length: ffi::idx_t,
-    message: *const std::os::raw::c_char,
+    message: *const core::ffi::c_char,
     message_length: ffi::idx_t,
 ) -> Result<()> {
     let user_data = unsafe { &*(user_data as *const T) };
@@ -201,7 +202,7 @@ impl<T: LogSinkCallbacks> LogSinkBuilder<T> {
             context = none,
             args = (
                 info: ffi::duckdb_v2_log_sink_flush_info_handle,
-                user_data: *mut ::std::os::raw::c_void,
+                user_data: *mut core::ffi::c_void,
             ),
             exec = flush_callback,
         }?;
@@ -213,13 +214,13 @@ impl<T: LogSinkCallbacks> LogSinkBuilder<T> {
             context = none,
             args = (
                 info: ffi::duckdb_v2_log_sink_write_info_handle,
-                user_data: *mut ::std::os::raw::c_void,
+                user_data: *mut core::ffi::c_void,
                 timestamp: i64,
                 level: ffi::DUCKDB_V2_LOG_LEVEL,
                 scope: ffi::DUCKDB_V2_LOG_SCOPE,
-                type_: *const std::os::raw::c_char,
+                type_: *const core::ffi::c_char,
                 type_length: ffi::idx_t,
-                message: *const std::os::raw::c_char,
+                message: *const core::ffi::c_char,
                 message_length: ffi::idx_t,
             ),
             exec = write_callback,

@@ -1,3 +1,5 @@
+use alloc::format;
+
 use super::{TableFunctionBuilder, TableFunctionCallbacks};
 use crate::{Error, Result, builder_helpers::ffi_enum_redeclaration, ffi};
 

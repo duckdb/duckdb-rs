@@ -14,7 +14,11 @@
 //! by a [`MultiFileFunctionBuilder`](crate::multi_file::MultiFileFunctionBuilder)
 //! can also implement [`TableGetBindInfoCallbacks`] and [`TableClaimBatchCallbacks`].
 
-use std::{any::Any, collections::HashMap, marker::PhantomData, num::NonZeroUsize};
+use alloc::{
+    string::{String, ToString},
+    vec::Vec,
+};
+use core::{any::Any, marker::PhantomData, num::NonZeroUsize};
 
 use crate::ffi;
 
@@ -22,7 +26,8 @@ use crate::{
     Result,
     bind_arguments::BindArguments,
     builder_helpers::{
-        OpaqueHandle, callback_trampoline, ffi_enum_redeclaration, get_callback_data, into_opaque, register_callback,
+        FunctionProperties, OpaqueHandle, callback_trampoline, ffi_enum_redeclaration, get_callback_data, into_opaque,
+        register_callback,
     },
     check_api_call,
     connection::{Context, FunctionRegistrar, HasFactory},
@@ -435,7 +440,7 @@ pub struct TableFunctionBuilder<T: TableFunctionCallbacks> {
     name: String,
     signature: SignatureBuilder,
     user_data: OpaqueHandle<T>,
-    properties: HashMap<ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY, ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE>,
+    properties: FunctionProperties,
     projection_pushdown: bool,
     virtual_columns: Vec<TableVirtualColumn>,
     progress_callback: ffi::duckdb_v2_data_source_progress_callback_fn,
@@ -456,7 +461,7 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
             name: name.to_string(),
             signature,
             user_data: OpaqueHandle::new(implementation),
-            properties: HashMap::new(),
+            properties: FunctionProperties::default(),
             projection_pushdown: false,
             virtual_columns: Vec::new(),
             progress_callback: None,
@@ -473,8 +478,7 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
 
     /// Set a DuckDB function property.
     pub fn set_property(mut self, item: TableFunctionProperty) -> Self {
-        let (key, value) = item.into();
-        self.properties.insert(key, value);
+        self.properties.insert(item.into());
         self
     }
 
@@ -512,9 +516,9 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
 
         let docs = check_api_call!(ffi::duckdb_v2_table_function_get_docs, handle.raw(), RET)?;
 
-        std::mem::take(&mut self.signature).build(link, &signature, &docs)?;
+        core::mem::take(&mut self.signature).build(link, &signature, &docs)?;
 
-        for (key, value) in &self.properties {
+        for (key, value) in self.properties.iter() {
             check_api_call!(ffi::duckdb_v2_table_function_set_property, handle.raw(), *key, *value)?;
         }
 
