@@ -11,7 +11,8 @@
 //! by a [`MultiFileFunctionBuilder`](crate::multi_file::MultiFileFunctionBuilder)
 //! can also implement [`TableGetBindInfoCallbacks`] and [`TableClaimBatchCallbacks`].
 
-use std::{any::Any, marker::PhantomData, num::NonZeroUsize};
+use alloc::string::{String, ToString};
+use core::{any::Any, marker::PhantomData, num::NonZeroUsize};
 
 use crate::ffi;
 
@@ -452,7 +453,7 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
 
         let docs = check_api_call!(ffi::duckdb_v2_table_function_get_docs, handle.raw(), RET)?;
 
-        std::mem::take(&mut self.signature).build(link, &signature, &docs)?;
+        core::mem::take(&mut self.signature).build(link, &signature, &docs)?;
 
         check_api_call!(
             ffi::duckdb_v2_table_function_set_projection_pushdown,

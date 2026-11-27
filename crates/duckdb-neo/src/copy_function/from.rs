@@ -1,4 +1,5 @@
-use std::{any::Any, marker::PhantomData, num::NonZeroUsize};
+use alloc::{borrow::ToOwned, string::String, vec::Vec};
+use core::{any::Any, marker::PhantomData, num::NonZeroUsize};
 
 use super::CopyFunctionBuilder;
 use crate::ffi_str::DuckDBStr;

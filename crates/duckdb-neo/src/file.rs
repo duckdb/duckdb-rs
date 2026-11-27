@@ -1,6 +1,12 @@
 //! File access through DuckDB's file system.
 
-use std::marker::PhantomData;
+use alloc::{
+    format,
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
+use core::marker::PhantomData;
 
 use duckdb_loadable_macros::{AsRaw, DropHandle, FromRaw};
 
@@ -17,9 +23,9 @@ use crate::{
 };
 
 unsafe extern "C" fn copy_glob_callback(
-    text: *const std::os::raw::c_char,
+    text: *const core::ffi::c_char,
     text_length: ffi::idx_t,
-    user_data: *mut std::os::raw::c_void,
+    user_data: *mut core::ffi::c_void,
     err: *mut ffi::duckdb_v2_error_info_handle,
 ) {
     handle_unwind(
@@ -45,9 +51,9 @@ unsafe extern "C" fn copy_glob_callback(
 }
 
 unsafe extern "C" fn copy_path_callback(
-    text: *const std::os::raw::c_char,
+    text: *const core::ffi::c_char,
     text_length: ffi::idx_t,
-    user_data: *mut std::os::raw::c_void,
+    user_data: *mut core::ffi::c_void,
     err: *mut ffi::duckdb_v2_error_info_handle,
 ) {
     handle_unwind(
@@ -146,7 +152,7 @@ impl<'link> FileSystem<'link> {
             path.as_ptr().cast(),
             path.len() as u64,
             Some(copy_path_callback),
-            (&raw mut string).cast::<std::os::raw::c_void>()
+            (&raw mut string).cast::<core::ffi::c_void>()
         )?;
 
         Ok(string)
@@ -162,7 +168,7 @@ impl<'link> FileSystem<'link> {
             path.as_ptr().cast(),
             path.len() as u64,
             Some(copy_glob_callback),
-            (&raw mut items).cast::<std::os::raw::c_void>()
+            (&raw mut items).cast::<core::ffi::c_void>()
         )?;
 
         Ok(items)
@@ -356,7 +362,7 @@ impl File {
         check_api_call!(
             ffi::duckdb_v2_file_read,
             self.handle,
-            buffer.as_mut_ptr() as *mut std::ffi::c_void,
+            buffer.as_mut_ptr() as *mut core::ffi::c_void,
             buffer.len() as u64,
             &raw mut bytes_read,
         )?;
@@ -391,7 +397,7 @@ impl File {
         check_api_call!(
             ffi::duckdb_v2_file_write,
             self.handle,
-            buffer.as_ptr() as *const std::ffi::c_void,
+            buffer.as_ptr() as *const core::ffi::c_void,
             buffer.len() as u64,
             &raw mut bytes_written,
         )?;
@@ -412,7 +418,7 @@ impl File {
         let bytes_read = check_api_call!(
             ffi::duckdb_v2_file_read_at,
             self.handle,
-            buffer.as_mut_ptr() as *mut std::ffi::c_void,
+            buffer.as_mut_ptr() as *mut core::ffi::c_void,
             buffer.len() as u64,
             position as u64,
             RET
@@ -434,7 +440,7 @@ impl File {
         check_api_call!(
             ffi::duckdb_v2_file_write_at,
             self.handle,
-            buffer.as_ptr() as *const std::ffi::c_void,
+            buffer.as_ptr() as *const core::ffi::c_void,
             buffer.len() as u64,
             position as u64,
             RET

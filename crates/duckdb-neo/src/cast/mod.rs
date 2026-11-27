@@ -4,8 +4,8 @@
 //! `CAST` and one for `TRY_CAST`. [`CastFunctionBuilder`] creates both from one
 //! [`CastFunctionCallbacks`] implementation.
 
-use std::marker::PhantomData;
-use std::sync::Arc;
+use alloc::{format, sync::Arc};
+use core::marker::PhantomData;
 
 use crate::ffi;
 

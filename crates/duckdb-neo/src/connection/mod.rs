@@ -11,7 +11,8 @@
 //! interruption, and [`Context`], the non-owning connection-like handle passed
 //! to extension callbacks.
 
-use std::{cell::Cell, marker::PhantomData, sync::Weak};
+use alloc::{string::String, sync::Weak};
+use core::{cell::Cell, marker::PhantomData};
 
 use crate::{
     AsRaw, DropHandle, FromRaw, Result,

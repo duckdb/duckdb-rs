@@ -1,6 +1,7 @@
 //! Replacing unresolved table references with table functions, column data collections, or subqueries.
 
-use std::{cell::OnceCell, collections::HashMap};
+use alloc::{collections::BTreeMap, format, string::String};
+use core::cell::OnceCell;
 
 use crate::{
     Result,
@@ -36,7 +37,7 @@ pub trait ReplacementScanCallbacks: Send + Sync + 'static {
 #[derive(Debug)]
 pub struct ReplacementScanInput<'a> {
     info: ffi::duckdb_v2_replacement_scan_info_handle,
-    collections: &'a HashMap<String, ColumnDataCollection<'a>>,
+    collections: &'a BTreeMap<String, ColumnDataCollection<'a>>,
     name: OnceCell<QualifiedName>,
 }
 
@@ -150,7 +151,7 @@ impl ReplacementScanInput<'_> {
 #[derive(Debug)]
 struct ReplacementScanData<'conn, T> {
     implementation: T,
-    collections: HashMap<String, ColumnDataCollection<'conn>>,
+    collections: BTreeMap<String, ColumnDataCollection<'conn>>,
 }
 
 fn replacement_callback<T: ReplacementScanCallbacks>(
@@ -186,7 +187,7 @@ fn replacement_callback<T: ReplacementScanCallbacks>(
 #[derive(Debug)]
 pub struct ReplacementScanBuilder<'conn, T> {
     implementation: T,
-    collections: HashMap<String, ColumnDataCollection<'conn>>,
+    collections: BTreeMap<String, ColumnDataCollection<'conn>>,
 }
 
 impl<'conn, T> ReplacementScanBuilder<'conn, T>
@@ -197,7 +198,7 @@ where
     pub fn new(implementation: T) -> Self {
         Self {
             implementation,
-            collections: HashMap::new(),
+            collections: BTreeMap::new(),
         }
     }
 
