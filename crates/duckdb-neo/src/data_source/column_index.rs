@@ -1,3 +1,5 @@
+use alloc::format;
+
 use crate::{Error, Result, ffi, table_function::TableVirtualColumn};
 
 /// A column of a scan: one declared in bind, or a virtual column.

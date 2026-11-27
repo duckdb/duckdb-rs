@@ -1,4 +1,5 @@
-use std::marker::PhantomData;
+use alloc::string::String;
+use core::marker::PhantomData;
 
 use super::{
     CopyToFunctionCallbacks, batch::batch_to_callback, batch_size::batch_size_callback, bind::bind_to_callback,

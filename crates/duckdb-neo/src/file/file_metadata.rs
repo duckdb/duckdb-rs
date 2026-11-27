@@ -1,4 +1,4 @@
-use std::marker::PhantomData;
+use core::marker::PhantomData;
 
 use duckdb_loadable_macros::{AsRaw, DropHandle};
 
@@ -47,7 +47,7 @@ impl FileMetadata {
 
     /// Give up ownership, for a callback that hands the metadata to DuckDB.
     pub(crate) fn into_handle(self) -> ffi::duckdb_v2_file_metadata_handle {
-        std::mem::ManuallyDrop::new(self).handle
+        core::mem::ManuallyDrop::new(self).handle
     }
 
     /// A read-only view, e.g. to pass to [`FileListing::add_entry`](super::FileListing::add_entry).

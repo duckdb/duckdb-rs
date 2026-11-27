@@ -39,7 +39,7 @@ pub(super) fn finalize_callback<T: AggregateCallbacks>(
 
     let count: u64 = check_api_call!(ffi::duckdb_v2_aggregate_function_finalize_get_state_count, info, RET)?;
 
-    let states_ptr: *mut *mut std::ffi::c_void =
+    let states_ptr: *mut *mut core::ffi::c_void =
         check_api_call!(ffi::duckdb_v2_aggregate_function_finalize_get_states, info, RET)?;
 
     // SAFETY: DuckDB lends count initialized, aligned states for shared access during finalization.

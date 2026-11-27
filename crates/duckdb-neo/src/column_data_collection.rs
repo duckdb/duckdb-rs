@@ -4,7 +4,8 @@
 //! appending state or borrowed for scanning. Appended chunks are copied into
 //! storage owned by the collection.
 
-use std::{marker::PhantomData, sync::Arc};
+use alloc::{string::String, sync::Arc, vec::Vec};
+use core::marker::PhantomData;
 
 use crate::column_data_collection::ColumnParameter::{Named, Positional};
 use crate::connection::HasFactory;

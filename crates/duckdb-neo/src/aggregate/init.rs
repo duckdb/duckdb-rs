@@ -1,4 +1,4 @@
-use std::{cell::OnceCell, panic::AssertUnwindSafe};
+use core::cell::OnceCell;
 
 use super::{AggregateCallbacks, bound_data, states::state_slice};
 use crate::{Result, bound::Bound, builder_helpers::get_callback_data, check_api_call, ffi};
@@ -32,7 +32,7 @@ pub(super) unsafe extern "C" fn init_callback<T: AggregateCallbacks>(
     // DuckDB runs `destroy_callback` on every state even when init fails, and
     // that drops each state in place. Returning early would leave states
     // uninitialized, so any failure here (error or panic) aborts instead.
-    let result = std::panic::catch_unwind(AssertUnwindSafe(|| -> Result<()> {
+    let init = || -> Result<()> {
         let user_data = get_callback_data!(&T, ffi::duckdb_v2_aggregate_function_init_get_user_data, info)?;
         let input = AggregateInitInput::<T> {
             info,
@@ -55,17 +55,23 @@ pub(super) unsafe extern "C" fn init_callback<T: AggregateCallbacks>(
         }
 
         Ok(())
-    }));
+    };
 
-    match result {
+    #[cfg(any(feature = "std", test))]
+    match std::panic::catch_unwind(core::panic::AssertUnwindSafe(init)) {
         Ok(Ok(())) => {}
         Ok(Err(e)) => {
-            eprintln!("aggregate state initialization failed: {}", e.message);
+            std::eprintln!("aggregate state initialization failed: {}", e.message);
             std::process::abort();
         }
         Err(_) => {
-            eprintln!("aggregate state initialization panicked");
+            std::eprintln!("aggregate state initialization panicked");
             std::process::abort();
         }
+    }
+    // A panic cannot unwind out of this callback, so it aborts.
+    #[cfg(not(any(feature = "std", test)))]
+    if let Err(e) = init() {
+        panic!("aggregate state initialization failed: {}", e.message);
     }
 }

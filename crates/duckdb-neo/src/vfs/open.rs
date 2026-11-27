@@ -1,4 +1,5 @@
-use std::os::raw::c_char;
+use alloc::vec::Vec;
+use core::ffi::c_char;
 
 use super::{
     VirtualFileSystemCallbacks,

@@ -1,3 +1,5 @@
+use alloc::{string::String, vec, vec::Vec};
+
 use super::{
     IndexFilterStrategy, IndexTypeCallbacks, append::append_callback, clear_callback, create_callback,
     delete::delete_callback, destroy_callback,

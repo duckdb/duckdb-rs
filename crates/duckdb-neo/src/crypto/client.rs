@@ -1,3 +1,5 @@
+use alloc::{vec, vec::Vec};
+
 use crate::{Result, crypto::HashFunction, error::check_api_call, ffi, instance::Instance, raw::RawExt};
 
 /// The cryptographic primitives of an instance's crypto provider; see [`Instance::crypto`].

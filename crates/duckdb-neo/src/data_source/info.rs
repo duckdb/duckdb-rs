@@ -16,16 +16,16 @@ macro_rules! scan_input {
         pub struct $input<$lifetime, $callbacks: ?Sized> {
             info: $handle,
             // Invariant, so that nothing given to the input can borrow data shorter-lived than the scan's states.
-            lifetime: ::std::marker::PhantomData<fn(&$lifetime ()) -> &$lifetime ()>,
-            callbacks: ::std::marker::PhantomData<fn(&$callbacks)>,
+            lifetime: ::core::marker::PhantomData<fn(&$lifetime ()) -> &$lifetime ()>,
+            callbacks: ::core::marker::PhantomData<fn(&$callbacks)>,
         }
 
         impl<$callbacks: ?Sized> $input<'_, $callbacks> {
             fn new(info: $handle) -> Self {
                 Self {
                     info,
-                    lifetime: ::std::marker::PhantomData,
-                    callbacks: ::std::marker::PhantomData,
+                    lifetime: ::core::marker::PhantomData,
+                    callbacks: ::core::marker::PhantomData,
                 }
             }
         }

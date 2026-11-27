@@ -13,7 +13,7 @@ mod secret_function;
 
 pub use secret_function::*;
 
-use std::marker::PhantomData;
+use core::marker::PhantomData;
 
 use crate::{
     Result,

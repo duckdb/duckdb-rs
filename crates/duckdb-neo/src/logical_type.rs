@@ -1,8 +1,14 @@
 //! Construct and inspect DuckDB logical types.
 
+use alloc::{
+    format,
+    string::{String, ToString},
+    vec::Vec,
+};
+
 pub use crate::enums::LogicalTypeID;
 
-use std::ptr::NonNull;
+use core::ptr::NonNull;
 
 use crate::connection::HasFactory;
 use crate::ffi_str::DuckDBStr;
@@ -74,7 +80,7 @@ fn with_type_parameters<C: HasFactory + ?Sized, T>(
     link: &C,
     parameters: Parameters<'_>,
     call: impl FnOnce(
-        *const *const std::os::raw::c_char,
+        *const *const core::ffi::c_char,
         *const ffi::idx_t,
         *const ffi::duckdb_v2_value_handle,
         u64,
@@ -89,11 +95,11 @@ fn with_type_parameters<C: HasFactory + ?Sized, T>(
     let (names_ptr, lengths_ptr) = names
         .as_ref()
         .filter(|(names, _)| !names.is_empty())
-        .map_or((std::ptr::null(), std::ptr::null()), |(names, lengths)| {
+        .map_or((core::ptr::null(), core::ptr::null()), |(names, lengths)| {
             (names.as_ptr(), lengths.as_ptr())
         });
     let values_ptr = if values.is_empty() {
-        std::ptr::null()
+        core::ptr::null()
     } else {
         values.as_ptr()
     };
@@ -213,7 +219,7 @@ impl LogicalType {
     ///
     /// An out-of-range index returns an error.
     pub fn get_param(&self, index: usize) -> Result<(&str, Value)> {
-        let mut value = std::ptr::null_mut();
+        let mut value = core::ptr::null_mut();
 
         let name = check_api_call!(
             ffi::duckdb_v2_logical_type_get_param,
@@ -253,14 +259,14 @@ impl crate::ToValue for LogicalType {
     }
 }
 
-impl std::fmt::Display for LogicalType {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.to_text().map_err(|_| std::fmt::Error)?)
+impl core::fmt::Display for LogicalType {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&self.to_text().map_err(|_| core::fmt::Error)?)
     }
 }
 
-impl std::fmt::Debug for LogicalType {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Debug for LogicalType {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let text = self.to_text().unwrap_or_else(|error| format!("<{error}>"));
         f.debug_tuple("LogicalType").field(&text).finish()
     }

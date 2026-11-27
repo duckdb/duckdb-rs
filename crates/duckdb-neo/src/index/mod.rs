@@ -109,6 +109,8 @@ mod scan;
 mod size;
 mod strategy;
 
+use alloc::boxed::Box;
+
 pub use append::IndexAppendInput;
 pub use builder::IndexTypeBuilder;
 pub use delete::IndexDeleteInput;
@@ -186,7 +188,7 @@ unsafe extern "C" fn destroy_callback<T: IndexTypeCallbacks>(info: ffi::duckdb_v
             unsafe { drop_opaque::<T::State>(state) };
             Ok(())
         },
-        std::ptr::null_mut(),
+        core::ptr::null_mut(),
     );
 }
 

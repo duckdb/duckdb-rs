@@ -1,3 +1,5 @@
+use alloc::{boxed::Box, string::String};
+
 use crate::{data_source::DataSourceBuilder, table_function::TableFunctionBuilder};
 
 /// Configures the table function a `COPY FROM` format reads through, created over a

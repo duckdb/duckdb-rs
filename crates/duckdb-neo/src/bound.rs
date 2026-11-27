@@ -4,7 +4,10 @@
 //! The argument count and the argument and result types of a call site never change, so the count
 //! is taken at bind time and the first execution fetches the type ids.
 
-use std::{ffi::c_void, sync::OnceLock};
+use alloc::boxed::Box;
+use core::ffi::c_void;
+
+use once_cell::race::OnceBox;
 
 use crate::{Result, data_chunk::GetArgument, ffi, logical_type::LogicalTypeID, vector::vector_type_id};
 
@@ -12,8 +15,8 @@ use crate::{Result, data_chunk::GetArgument, ffi, logical_type::LogicalTypeID, v
 pub(crate) struct Bound<B> {
     pub(crate) data: B,
     arg_count: usize,
-    arg_type_ids: OnceLock<Box<[LogicalTypeID]>>,
-    result_type_id: OnceLock<LogicalTypeID>,
+    arg_type_ids: OnceBox<Box<[LogicalTypeID]>>,
+    result_type_id: OnceBox<LogicalTypeID>,
 }
 
 // DuckDB compares the bind data of two call sites whose functions and arguments already match, to
@@ -29,8 +32,8 @@ impl<B> Bound<B> {
         Self {
             data,
             arg_count,
-            arg_type_ids: OnceLock::new(),
-            result_type_id: OnceLock::new(),
+            arg_type_ids: OnceBox::new(),
+            result_type_id: OnceBox::new(),
         }
     }
 
@@ -61,7 +64,7 @@ impl<B> Bound<B> {
         let type_ids = (0..self.arg_count)
             .map(|index| vector_type_id(get(info, index)?))
             .collect::<Result<Box<[_]>>>()?;
-        Ok(self.arg_type_ids.get_or_init(|| type_ids))
+        Ok(self.arg_type_ids.get_or_init(|| Box::new(type_ids)))
     }
 
     /// The logical type id of the result, read from the callback's result vector the first time.
@@ -77,6 +80,6 @@ impl<B> Bound<B> {
     #[inline(never)]
     fn init_result_type_id(&self, result: ffi::duckdb_v2_vector_handle) -> Result<LogicalTypeID> {
         let type_id = vector_type_id(result)?;
-        Ok(*self.result_type_id.get_or_init(|| type_id))
+        Ok(*self.result_type_id.get_or_init(|| Box::new(type_id)))
     }
 }

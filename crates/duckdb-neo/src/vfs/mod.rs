@@ -81,7 +81,7 @@ mod stat;
 mod truncate;
 mod write;
 
-use std::os::raw::c_void;
+use core::ffi::c_void;
 
 pub use abort::{VFSFileAbortInput, VirtualFileSystemAbortCallback};
 pub use builder::VirtualFileSystemBuilder;

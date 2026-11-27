@@ -1,4 +1,4 @@
-use std::marker::PhantomData;
+use core::marker::PhantomData;
 
 use duckdb_loadable_macros::{AsRaw, DropHandle};
 
@@ -53,7 +53,7 @@ impl FileListing {
 
     /// Give up ownership, for a callback that hands the listing to DuckDB.
     pub(crate) fn into_handle(self) -> ffi::duckdb_v2_file_listing_handle {
-        std::mem::ManuallyDrop::new(self).handle
+        core::mem::ManuallyDrop::new(self).handle
     }
 
     /// Add an entry: a name relative to the directory for a listing, a full path for a glob.
@@ -72,7 +72,7 @@ impl FileListing {
             path.as_ptr().cast(),
             path.len() as u64,
             file_type.into(),
-            metadata.map_or(std::ptr::null_mut(), |view| view.raw())
+            metadata.map_or(core::ptr::null_mut(), |view| view.raw())
         )
     }
 

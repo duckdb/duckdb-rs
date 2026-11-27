@@ -1,4 +1,4 @@
-use std::cell::OnceCell;
+use core::cell::OnceCell;
 
 use crate::connection::{Config, Connection};
 use crate::raw::RawExt;
@@ -62,7 +62,7 @@ impl Context {
     pub fn object_cache<'conn>(&'conn self) -> Result<ObjectCache<'conn>> {
         check_api_call!(ffi::duckdb_v2_context_get_object_cache, self.raw(), RET).map(|handle| ObjectCache {
             handle,
-            conn: std::marker::PhantomData,
+            conn: core::marker::PhantomData,
         })
     }
 }

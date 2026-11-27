@@ -83,7 +83,7 @@ mod partition_data;
 mod progress;
 mod scan_state;
 
-use std::{any::Any, num::NonZeroUsize};
+use core::{any::Any, num::NonZeroUsize};
 
 pub use builder::DataSourceBuilder;
 pub use claim_batch::{DataSourceClaimBatchCallbacks, DataSourceClaimBatchInput};

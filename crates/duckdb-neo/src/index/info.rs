@@ -1,4 +1,5 @@
-use std::marker::PhantomData;
+use alloc::{format, vec::Vec};
+use core::marker::PhantomData;
 
 use crate::{
     Error, Result, builder_helpers::get_callback_data, check_api_call, ffi, ffi_str::DuckDBStr,
@@ -91,7 +92,7 @@ impl<'a> IndexInfo<'a> {
     }
 }
 
-fn text<'a>(raw: (*const std::os::raw::c_char, ffi::idx_t), what: &str) -> Result<&'a str> {
+fn text<'a>(raw: (*const core::ffi::c_char, ffi::idx_t), what: &str) -> Result<&'a str> {
     DuckDBStr::from_raw(raw)
         .as_str()
         .ok_or_else(|| Error::internal(format!("{what} is NULL")))
@@ -139,7 +140,7 @@ macro_rules! index_input {
             }
 
             /// The options of the `WITH` clause of `CREATE INDEX`, ordered by name.
-            pub fn options(&self) -> $crate::Result<Vec<(&$lifetime str, $crate::value::Value)>> {
+            pub fn options(&self) -> $crate::Result<::alloc::vec::Vec<(&$lifetime str, $crate::value::Value)>> {
                 self.info.options()
             }
 

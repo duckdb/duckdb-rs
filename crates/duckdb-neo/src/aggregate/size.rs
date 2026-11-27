@@ -1,4 +1,5 @@
-use std::marker::PhantomData;
+use alloc::format;
+use core::marker::PhantomData;
 
 use super::{AggregateCallbacks, bound_data};
 use crate::{Error, Result, bound::Bound, builder_helpers::get_callback_data, check_api_call, ffi};

@@ -1,5 +1,7 @@
 //! File access through DuckDB's file system.
 
+use alloc::{format, string::String, vec::Vec};
+#[cfg(feature = "std")]
 use std::path::{Path, PathBuf};
 
 use crate::{Result, error::Error};
@@ -16,6 +18,8 @@ pub use file_metadata::{FileMetadata, FileMetadataView};
 pub use file_system::FileSystem;
 
 mod sealed {
+    use alloc::vec::Vec;
+
     use crate::Result;
 
     pub trait PathBytes {
@@ -50,10 +54,12 @@ impl FilePath for String {
     type Owned = String;
 }
 
+#[cfg(feature = "std")]
 impl FilePath for Path {
     type Owned = PathBuf;
 }
 
+#[cfg(feature = "std")]
 impl FilePath for PathBuf {
     type Owned = PathBuf;
 }
@@ -70,6 +76,7 @@ pub trait BorrowedPath: BorrowPathBytes {}
 
 impl BorrowedPath for str {}
 
+#[cfg(feature = "std")]
 impl BorrowedPath for Path {}
 
 impl PathBytes for str {
@@ -84,6 +91,7 @@ impl PathBytes for String {
     }
 }
 
+#[cfg(feature = "std")]
 impl PathBytes for Path {
     #[cfg(unix)]
     fn path_bytes(&self) -> Result<&[u8]> {
@@ -100,6 +108,7 @@ impl PathBytes for Path {
     }
 }
 
+#[cfg(feature = "std")]
 impl PathBytes for PathBuf {
     fn path_bytes(&self) -> Result<&[u8]> {
         self.as_path().path_bytes()
@@ -114,7 +123,7 @@ impl<P: PathBytes + ?Sized> PathBytes for &P {
 
 impl BorrowPathBytes for str {
     fn borrow_path_bytes(bytes: &[u8]) -> Result<&Self> {
-        std::str::from_utf8(bytes).map_err(|_| {
+        core::str::from_utf8(bytes).map_err(|_| {
             Error::invalid_input(format!(
                 "path is not valid UTF-8: {}; read it as a `Path` instead of a string to get its exact name",
                 String::from_utf8_lossy(bytes)
@@ -123,6 +132,7 @@ impl BorrowPathBytes for str {
     }
 }
 
+#[cfg(feature = "std")]
 impl BorrowPathBytes for Path {
     #[cfg(unix)]
     fn borrow_path_bytes(bytes: &[u8]) -> Result<&Self> {
@@ -133,7 +143,7 @@ impl BorrowPathBytes for Path {
 
     #[cfg(not(unix))]
     fn borrow_path_bytes(bytes: &[u8]) -> Result<&Self> {
-        std::str::from_utf8(bytes)
+        core::str::from_utf8(bytes)
             .map(Path::new)
             .map_err(|_| Error::invalid_input(format!("path is not valid UTF-8: {}", String::from_utf8_lossy(bytes))))
     }
@@ -150,6 +160,7 @@ impl FromPathBytes for String {
     }
 }
 
+#[cfg(feature = "std")]
 impl FromPathBytes for PathBuf {
     #[cfg(unix)]
     fn from_path_bytes(bytes: Vec<u8>) -> Result<Self> {

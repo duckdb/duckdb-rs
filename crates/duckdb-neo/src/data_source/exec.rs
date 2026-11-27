@@ -1,4 +1,4 @@
-use std::ffi::c_void;
+use core::ffi::c_void;
 
 use super::{DataSourceCallbacks, info::scan_input, scan_state::ScanState};
 use crate::{

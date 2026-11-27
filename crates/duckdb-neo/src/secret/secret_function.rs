@@ -1,3 +1,5 @@
+use alloc::{string::String, vec::Vec};
+
 use crate::{
     Result,
     builder_helpers::{CallbackData, OpaqueHandle, register_callback},
@@ -120,7 +122,7 @@ impl<T: SecretFunctionCallbacks> SecretFunctionBuilder<T> {
             args = (
                 input: ffi::duckdb_v2_secret_handle,
                 output: ffi::duckdb_v2_secret_handle,
-                user_data: *mut std::ffi::c_void,
+                user_data: *mut core::ffi::c_void,
             ),
             exec = create_callback,
         }
@@ -139,7 +141,7 @@ fn create_callback<T: SecretFunctionCallbacks>(
     context: &Context,
     input: ffi::duckdb_v2_secret_handle,
     output: ffi::duckdb_v2_secret_handle,
-    user_data: *mut std::ffi::c_void,
+    user_data: *mut core::ffi::c_void,
 ) -> Result<()> {
     // SAFETY: the user data is the `T` set in `build`, alive while the function is registered.
     let user_data = unsafe { <&T>::from_ptr(user_data, "user_data") }?;

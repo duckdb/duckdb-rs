@@ -1,6 +1,6 @@
 //! Parsing, binding, and preparing SQL statements.
 
-use std::sync::Arc;
+use alloc::{string::String, sync::Arc, vec::Vec};
 
 use crate::column_data_collection::ColumnDataCollection;
 use crate::ffi_str::{DuckDBStr, str_arrays};
@@ -20,27 +20,27 @@ use crate::{
 struct ParameterBuffers<'a> {
     _values: Vec<ParameterValue<'a>>,
     handles: Vec<ffi::duckdb_v2_value_handle>,
-    names: Option<(Vec<*const std::os::raw::c_char>, Vec<ffi::idx_t>)>,
+    names: Option<(Vec<*const core::ffi::c_char>, Vec<ffi::idx_t>)>,
 }
 
 impl ParameterBuffers<'_> {
-    fn names_ptr(&self) -> *const *const std::os::raw::c_char {
+    fn names_ptr(&self) -> *const *const core::ffi::c_char {
         self.names
             .as_ref()
             .filter(|(names, _)| !names.is_empty())
-            .map_or(std::ptr::null(), |(names, _)| names.as_ptr())
+            .map_or(core::ptr::null(), |(names, _)| names.as_ptr())
     }
 
     fn names_lengths_ptr(&self) -> *const ffi::idx_t {
         self.names
             .as_ref()
             .filter(|(_, lengths)| !lengths.is_empty())
-            .map_or(std::ptr::null(), |(_, lengths)| lengths.as_ptr())
+            .map_or(core::ptr::null(), |(_, lengths)| lengths.as_ptr())
     }
 
     fn values_ptr(&self) -> *const ffi::duckdb_v2_value_handle {
         if self.handles.is_empty() {
-            std::ptr::null()
+            core::ptr::null()
         } else {
             self.handles.as_ptr()
         }
@@ -156,7 +156,7 @@ pub struct Statement<'a> {
 impl<'a> Statement<'a> {
     /// Bind the statement and return its result and parameter schemas.
     pub fn bind(&self, conn: &Connection) -> Result<SchemaBind> {
-        let mut out_parameters = std::ptr::null_mut();
+        let mut out_parameters = core::ptr::null_mut();
 
         check_api_call!(
             ffi::duckdb_v2_statement_bind,
@@ -195,10 +195,10 @@ impl<'a> Statement<'a> {
             collection.raw(),
             column_names
                 .as_ref()
-                .map_or(std::ptr::null(), |(ptrs, _)| ptrs.as_ptr()),
+                .map_or(core::ptr::null(), |(ptrs, _)| ptrs.as_ptr()),
             column_names
                 .as_ref()
-                .map_or(std::ptr::null(), |(_, lengths)| lengths.as_ptr()),
+                .map_or(core::ptr::null(), |(_, lengths)| lengths.as_ptr()),
             column_names.as_ref().map_or(0, |(ptrs, _)| ptrs.len() as u64)
         )?;
 

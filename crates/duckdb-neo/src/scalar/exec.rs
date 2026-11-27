@@ -23,7 +23,7 @@ impl<'a, T: ScalarCallbacks + ?Sized> ScalarExecInput<'a, T> {
     }
 }
 
-fn exec_arg(info: *mut std::ffi::c_void, index: usize) -> Result<ffi::duckdb_v2_vector_handle> {
+fn exec_arg(info: *mut core::ffi::c_void, index: usize) -> Result<ffi::duckdb_v2_vector_handle> {
     check_api_call!(
         ffi::duckdb_v2_scalar_function_exec_get_arg,
         info.cast(),

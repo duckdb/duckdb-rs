@@ -1,4 +1,5 @@
-use std::os::raw::c_void;
+use alloc::format;
+use core::ffi::c_void;
 
 use super::{
     VirtualFileSystemCallbacks, file_ref,

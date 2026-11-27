@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use alloc::{collections::BTreeMap, string::String};
 
 use super::{
     AggregateCallbacks, bind::bind_callback, combine::combine_callback, destroy::drop_callback,
@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     Result,
-    builder_helpers::{OpaqueHandle, callback_trampoline, register_callback},
+    builder_helpers::{FunctionProperties, OpaqueHandle, callback_trampoline, register_callback},
     check_api_call,
     connection::{FunctionRegistrar, HasFactory},
     enums::AggregateFunctionProperty,
@@ -22,8 +22,8 @@ use crate::{
 pub struct AggregateFunctionBuilder<T: AggregateCallbacks> {
     name: String,
     signature: SignatureBuilder,
-    pub(super) properties: HashMap<ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY, ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE>,
-    generic_properties: HashMap<String, Value>,
+    pub(super) properties: FunctionProperties,
+    generic_properties: BTreeMap<String, Value>,
     user_data: OpaqueHandle<T>,
     pub(super) stats_callback: ffi::duckdb_v2_aggregate_function_stats_callback_fn,
     pub(super) destroy_callback: ffi::duckdb_v2_aggregate_function_destroy_callback_fn,
@@ -35,7 +35,7 @@ impl<T: AggregateCallbacks> AggregateFunctionBuilder<T> {
     /// States that need no drop register no destroy callback, which lets DuckDB stream running window aggregates.
     pub fn new(name: impl Into<String>, signature: SignatureBuilder, implementation: T) -> Self {
         let destroy_callback: ffi::duckdb_v2_aggregate_function_destroy_callback_fn =
-            if std::mem::needs_drop::<T::StateItem>() {
+            if core::mem::needs_drop::<T::StateItem>() {
                 callback_trampoline! {
                     T = AggregateCallbacks,
                     context = none,
@@ -49,8 +49,8 @@ impl<T: AggregateCallbacks> AggregateFunctionBuilder<T> {
         Self {
             name: name.into(),
             signature,
-            properties: HashMap::new(),
-            generic_properties: HashMap::new(),
+            properties: FunctionProperties::default(),
+            generic_properties: BTreeMap::new(),
             user_data: OpaqueHandle::new(implementation),
             stats_callback: None,
             destroy_callback,
@@ -59,8 +59,7 @@ impl<T: AggregateCallbacks> AggregateFunctionBuilder<T> {
 
     /// Set a DuckDB function property.
     pub fn set_property(mut self, item: impl Into<AggregateFunctionProperty>) -> Self {
-        let (key, value) = item.into().into();
-        self.properties.insert(key, value);
+        self.properties.insert(item.into().into());
         self
     }
 
@@ -82,9 +81,9 @@ impl<T: AggregateCallbacks> AggregateFunctionBuilder<T> {
 
         let docs = check_api_call!(ffi::duckdb_v2_aggregate_function_get_docs, handle.raw(), RET)?;
 
-        std::mem::take(&mut self.signature).build(link, &signature, &docs)?;
+        core::mem::take(&mut self.signature).build(link, &signature, &docs)?;
 
-        for (key, value) in &self.properties {
+        for (key, value) in self.properties.iter() {
             check_api_call!(
                 ffi::duckdb_v2_aggregate_function_set_property,
                 handle.raw(),

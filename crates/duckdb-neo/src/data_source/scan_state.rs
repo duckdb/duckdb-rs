@@ -1,4 +1,6 @@
-use std::sync::OnceLock;
+use alloc::boxed::Box;
+
+use once_cell::race::OnceBox;
 
 use crate::{Result, data_chunk::DataChunk, logical_type::LogicalTypeID};
 
@@ -10,14 +12,14 @@ use crate::{Result, data_chunk::DataChunk, logical_type::LogicalTypeID};
 #[derive(Debug)]
 pub(super) struct ScanState<G> {
     pub(super) data: G,
-    column_type_ids: OnceLock<Box<[LogicalTypeID]>>,
+    column_type_ids: OnceBox<Box<[LogicalTypeID]>>,
 }
 
 impl<G> ScanState<G> {
     pub(super) fn new(data: G) -> Self {
         Self {
             data,
-            column_type_ids: OnceLock::new(),
+            column_type_ids: OnceBox::new(),
         }
     }
 
@@ -33,6 +35,6 @@ impl<G> ScanState<G> {
     #[inline(never)]
     fn init_column_type_ids(&self, output: &DataChunk<'_>) -> Result<&[LogicalTypeID]> {
         let type_ids = output.fetch_type_ids()?;
-        Ok(self.column_type_ids.get_or_init(|| type_ids))
+        Ok(self.column_type_ids.get_or_init(|| Box::new(type_ids)))
     }
 }
