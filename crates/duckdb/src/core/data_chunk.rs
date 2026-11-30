@@ -54,22 +54,54 @@ impl DataChunkHandle {
     }
 
     /// Get the vector at the specific column index: `idx`.
+    ///
+    /// # Panics
+    /// Panics if `idx >= self.num_columns()`.
     pub fn flat_vector(&self, idx: usize) -> FlatVector<'_> {
+        assert!(
+            idx < self.num_columns(),
+            "column index {idx} out of range for {} columns",
+            self.num_columns()
+        );
         unsafe { FlatVector::from_raw(duckdb_data_chunk_get_vector(self.ptr, idx as u64)) }
     }
 
     /// Get a list vector from the column index.
+    ///
+    /// # Panics
+    /// Panics if `idx >= self.num_columns()`.
     pub fn list_vector(&self, idx: usize) -> ListVector<'_> {
+        assert!(
+            idx < self.num_columns(),
+            "column index {idx} out of range for {} columns",
+            self.num_columns()
+        );
         unsafe { ListVector::from_raw(duckdb_data_chunk_get_vector(self.ptr, idx as u64)) }
     }
 
     /// Get a array vector from the column index.
+    ///
+    /// # Panics
+    /// Panics if `idx >= self.num_columns()`.
     pub fn array_vector(&self, idx: usize) -> ArrayVector<'_> {
+        assert!(
+            idx < self.num_columns(),
+            "column index {idx} out of range for {} columns",
+            self.num_columns()
+        );
         unsafe { ArrayVector::from_raw(duckdb_data_chunk_get_vector(self.ptr, idx as u64)) }
     }
 
     /// Get struct vector at the column index: `idx`.
+    ///
+    /// # Panics
+    /// Panics if `idx >= self.num_columns()`.
     pub fn struct_vector(&self, idx: usize) -> StructVector<'_> {
+        assert!(
+            idx < self.num_columns(),
+            "column index {idx} out of range for {} columns",
+            self.num_columns()
+        );
         unsafe { StructVector::from_raw(duckdb_data_chunk_get_vector(self.ptr, idx as u64)) }
     }
 
