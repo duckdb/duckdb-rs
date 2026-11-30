@@ -56,11 +56,11 @@ fn test_flat_vector_rejects_out_of_range_column() {
 }
 
 #[test]
-#[should_panic(expected = "column index 3 out of range")]
+#[should_panic(expected = "column index 1 out of range")]
 fn test_list_vector_rejects_out_of_range_column() {
     let list_type = LogicalTypeHandle::list(&LogicalTypeId::Integer.into());
     let chunk = DataChunkHandle::new(&[list_type]);
-    chunk.list_vector(3);
+    chunk.list_vector(chunk.num_columns());
 }
 
 #[test]
