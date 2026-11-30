@@ -49,6 +49,37 @@ fn test_list_vector_get_entry() {
 }
 
 #[test]
+#[should_panic(expected = "column index 1 out of range")]
+fn test_flat_vector_rejects_out_of_range_column() {
+    let chunk = DataChunkHandle::new(&[LogicalTypeId::Integer.into()]);
+    chunk.flat_vector(chunk.num_columns());
+}
+
+#[test]
+#[should_panic(expected = "column index 1 out of range")]
+fn test_list_vector_rejects_out_of_range_column() {
+    let list_type = LogicalTypeHandle::list(&LogicalTypeId::Integer.into());
+    let chunk = DataChunkHandle::new(&[list_type]);
+    chunk.list_vector(chunk.num_columns());
+}
+
+#[test]
+#[should_panic(expected = "column index 1 out of range")]
+fn test_array_vector_rejects_out_of_range_column() {
+    let array_type = LogicalTypeHandle::array(&LogicalTypeId::Integer.into(), 2);
+    let chunk = DataChunkHandle::new(&[array_type]);
+    chunk.array_vector(chunk.num_columns());
+}
+
+#[test]
+#[should_panic(expected = "column index 1 out of range")]
+fn test_struct_vector_rejects_out_of_range_column() {
+    let struct_type = LogicalTypeHandle::struct_type(&[("value", LogicalTypeId::Integer.into())]);
+    let chunk = DataChunkHandle::new(&[struct_type]);
+    chunk.struct_vector(chunk.num_columns());
+}
+
+#[test]
 #[should_panic(expected = "exceeds vector capacity")]
 fn test_flat_vector_row_is_null_checks_capacity() {
     let chunk = DataChunkHandle::new(&[LogicalTypeId::Integer.into()]);
