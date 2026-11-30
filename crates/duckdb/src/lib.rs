@@ -84,6 +84,7 @@ pub use crate::{
     progress::{ProgressHandle, QueryProgress},
     row::{AndThenRows, Map, MappedRows, Row, RowIndex, Rows},
     statement::Statement,
+    statement_type::StatementType,
     transaction::{DropBehavior, Transaction},
     types::ToSql,
 };
@@ -124,6 +125,7 @@ mod r2d2;
 mod raw_statement;
 mod row;
 mod statement;
+mod statement_type;
 mod transaction;
 
 #[cfg(any(
