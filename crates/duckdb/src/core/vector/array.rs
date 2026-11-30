@@ -116,7 +116,15 @@ impl<'a> ArrayVector<'a> {
     }
 
     /// Set row as null
+    ///
+    /// # Panics
+    /// Panics if `row` is outside the vector capacity.
     pub fn set_null(&mut self, row: usize) {
+        assert!(
+            row < self.capacity,
+            "row index {row} exceeds vector capacity {}",
+            self.capacity
+        );
         unsafe {
             duckdb_vector_ensure_validity_writable(self.ptr);
             let idx = duckdb_vector_get_validity(self.ptr);

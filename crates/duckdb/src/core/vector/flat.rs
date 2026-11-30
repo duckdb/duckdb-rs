@@ -131,7 +131,15 @@ impl<'a> FlatVector<'a> {
     }
 
     /// Set row as null
+    ///
+    /// # Panics
+    /// Panics if `row` is outside the vector capacity.
     pub fn set_null(&mut self, row: usize) {
+        assert!(
+            row < self.capacity,
+            "row index {row} exceeds vector capacity {}",
+            self.capacity
+        );
         unsafe {
             duckdb_vector_ensure_validity_writable(self.ptr);
             let idx = duckdb_vector_get_validity(self.ptr);
@@ -160,7 +168,14 @@ pub trait Inserter<T> {
 }
 
 impl Inserter<CString> for FlatVector<'_> {
+    /// # Panics
+    /// Panics if `index` is outside the vector capacity.
     fn insert(&self, index: usize, value: CString) {
+        assert!(
+            index < self.capacity,
+            "row index {index} exceeds vector capacity {}",
+            self.capacity
+        );
         unsafe {
             duckdb_vector_assign_string_element(self.ptr, index as u64, value.as_ptr());
         }
@@ -180,7 +195,14 @@ impl Inserter<&String> for FlatVector<'_> {
 }
 
 impl Inserter<&[u8]> for FlatVector<'_> {
+    /// # Panics
+    /// Panics if `index` is outside the vector capacity.
     fn insert(&self, index: usize, value: &[u8]) {
+        assert!(
+            index < self.capacity,
+            "row index {index} exceeds vector capacity {}",
+            self.capacity
+        );
         let value_size = value.len();
         unsafe {
             // This function also works for binary data. https://duckdb.org/docs/api/c/api#duckdb_vector_assign_string_element_len
