@@ -250,7 +250,15 @@ impl<'a> ListVector<'a> {
     }
 
     /// Set row as null
+    ///
+    /// # Panics
+    /// Panics if `row` is outside the vector capacity.
     pub fn set_null(&mut self, row: usize) {
+        assert!(
+            row < self.entries.capacity(),
+            "row index {row} exceeds vector capacity {}",
+            self.entries.capacity()
+        );
         unsafe {
             duckdb_vector_ensure_validity_writable(self.entries.ptr);
             let idx = duckdb_vector_get_validity(self.entries.ptr);

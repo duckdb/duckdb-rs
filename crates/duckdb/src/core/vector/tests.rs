@@ -6,6 +6,67 @@ use crate::ffi::duckdb_vector_size;
 use super::list::MAX_VECTOR_SIZE;
 use super::*;
 
+mod write_at_capacity {
+    use super::*;
+
+    // Use a short child view so its first invalid row is still physically allocated.
+    const CAPACITY: usize = 3;
+
+    fn list_chunk(child_type: LogicalTypeHandle) -> DataChunkHandle {
+        DataChunkHandle::new(&[LogicalTypeHandle::list(&child_type)])
+    }
+
+    #[test]
+    #[should_panic(expected = "exceeds vector capacity")]
+    fn insert_cstring() {
+        let chunk = list_chunk(LogicalTypeId::Varchar.into());
+        let vector = chunk.list_vector(0).child(CAPACITY);
+        vector.insert(vector.capacity(), CString::new("value").unwrap());
+    }
+
+    #[test]
+    #[should_panic(expected = "exceeds vector capacity")]
+    fn insert_bytes() {
+        let chunk = list_chunk(LogicalTypeId::Blob.into());
+        let vector = chunk.list_vector(0).child(CAPACITY);
+        vector.insert(vector.capacity(), b"value".as_slice());
+    }
+
+    #[test]
+    #[should_panic(expected = "exceeds vector capacity")]
+    fn flat_set_null() {
+        let chunk = list_chunk(LogicalTypeId::Integer.into());
+        let mut vector = chunk.list_vector(0).child(CAPACITY);
+        vector.set_null(vector.capacity());
+    }
+
+    #[test]
+    #[should_panic(expected = "exceeds vector capacity")]
+    fn struct_set_null() {
+        let field = LogicalTypeId::Integer.into();
+        let chunk = list_chunk(LogicalTypeHandle::struct_type(&[("value", field)]));
+        chunk.list_vector(0).struct_child(CAPACITY).set_null(CAPACITY);
+    }
+
+    #[test]
+    #[should_panic(expected = "exceeds vector capacity")]
+    fn list_set_null() {
+        let field = LogicalTypeHandle::list(&LogicalTypeId::Integer.into());
+        let chunk = list_chunk(LogicalTypeHandle::struct_type(&[("items", field)]));
+        let parent = chunk.list_vector(0).struct_child(CAPACITY);
+        parent.list_vector_child(0).set_null(CAPACITY);
+    }
+
+    #[test]
+    #[should_panic(expected = "exceeds vector capacity")]
+    fn array_set_null() {
+        let field = LogicalTypeHandle::array(&LogicalTypeId::Integer.into(), 2);
+        let chunk = list_chunk(LogicalTypeHandle::struct_type(&[("pair", field)]));
+        let parent = chunk.list_vector(0).struct_child(CAPACITY);
+        parent.array_vector_child(0).set_null(CAPACITY);
+    }
+}
+
 #[test]
 fn test_insert_string_values() {
     let chunk = DataChunkHandle::new(&[LogicalTypeId::Varchar.into()]);
@@ -46,6 +107,37 @@ fn test_list_vector_get_entry() {
     assert_eq!(list_vector.get_entry(0), (0, 2));
     assert_eq!(list_vector.get_entry(1), (2, 1));
     assert_eq!(list_vector.get_entry(2), (3, 2));
+}
+
+#[test]
+#[should_panic(expected = "column index 1 out of range")]
+fn test_flat_vector_rejects_out_of_range_column() {
+    let chunk = DataChunkHandle::new(&[LogicalTypeId::Integer.into()]);
+    chunk.flat_vector(chunk.num_columns());
+}
+
+#[test]
+#[should_panic(expected = "column index 1 out of range")]
+fn test_list_vector_rejects_out_of_range_column() {
+    let list_type = LogicalTypeHandle::list(&LogicalTypeId::Integer.into());
+    let chunk = DataChunkHandle::new(&[list_type]);
+    chunk.list_vector(chunk.num_columns());
+}
+
+#[test]
+#[should_panic(expected = "column index 1 out of range")]
+fn test_array_vector_rejects_out_of_range_column() {
+    let array_type = LogicalTypeHandle::array(&LogicalTypeId::Integer.into(), 2);
+    let chunk = DataChunkHandle::new(&[array_type]);
+    chunk.array_vector(chunk.num_columns());
+}
+
+#[test]
+#[should_panic(expected = "column index 1 out of range")]
+fn test_struct_vector_rejects_out_of_range_column() {
+    let struct_type = LogicalTypeHandle::struct_type(&[("value", LogicalTypeId::Integer.into())]);
+    let chunk = DataChunkHandle::new(&[struct_type]);
+    chunk.struct_vector(chunk.num_columns());
 }
 
 #[test]
