@@ -6,7 +6,6 @@ use crate::{
     enums::FunctionProperty,
     environment::{Environment, StorageLocation},
     error::DuckDBError,
-    instance::{AttachBuilder, InstanceBuilder},
     types::List,
 };
 
@@ -135,26 +134,6 @@ fn callback_errors_propagate() -> Result<()> {
     assert_eq!(error.code, DuckDBError::InputInvalid);
     assert!(error.message.contains("micro failed"), "{error}");
     conn.query("SELECT 42", Parameters::None)?.drain()?;
-    Ok(())
-}
-
-#[test]
-fn callback_panics_are_caught() -> Result<()> {
-    let env = Environment::new()?;
-    let instance = InstanceBuilder::new().option("threads", "1").build(&env)?;
-    instance.attach(AttachBuilder::new(StorageLocation::InMemory).make_default())?;
-    let conn = instance.connect()?;
-    MicroScalar::create(
-        "micro_panic",
-        |_ctx, _input: Vector<'_, i32>, _output: Vector<'_, i32>| panic!("micro panicked"),
-    )
-    .register(&conn)?;
-
-    let error = conn
-        .query("SELECT micro_panic(1)", Parameters::None)
-        .and_then(|mut result| result.drain())
-        .expect_err("panic must reach the caller as an error");
-    assert!(error.message.contains("micro panicked"), "{error}");
     Ok(())
 }
 

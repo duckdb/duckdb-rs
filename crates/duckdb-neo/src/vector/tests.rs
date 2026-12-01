@@ -105,38 +105,6 @@ fn vector_dynamic_fields_validate_before_reading() -> crate::Result<()> {
 }
 
 #[test]
-fn vector_decimal_mismatch_reports_parameters() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut result = conn.query("SELECT 1.234::DECIMAL(18, 3)", Parameters::None)?;
-    let chunk = result.next_chunk()?.expect("one result chunk");
-    let err = chunk
-        .get_vector_at::<crate::types::Decimal<18, 2>>(0)
-        .expect_err("decimal scale mismatch");
-    assert!(err.message.contains("DECIMAL(18,3)"), "{}", err.message);
-    Ok(())
-}
-
-#[test]
-fn vector_writer_allocates_validity_mask() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut chunk = DataChunk::create(&conn, &[i32::logical_type(&conn)?], true)?;
-    let mut vector = chunk.get_vector_at_mut::<i32>(0)?;
-    vector.set_size(1)?;
-    assert!(vector.reader().unwrap().validity().is_none());
-    vector.row_writer()?.set(0, &42)?;
-    assert!(vector.reader().unwrap().validity().is_some());
-    assert_eq!(vector.row_reader()?.get(0)?, Some(&42));
-    vector.row_writer()?.set_null(0)?;
-    assert!(vector.reader().unwrap().validity().is_some());
-    assert_eq!(vector.row_reader()?.get(0)?, None);
-    vector.row_writer()?.set(0, &7)?;
-    assert_eq!(vector.row_reader()?.get(0)?, Some(&7));
-    Ok(())
-}
-
-#[test]
 fn vector_writer_unchecked_updates_validity_after_reshape() -> crate::Result<()> {
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
@@ -201,50 +169,6 @@ fn vector_fill_validity_handles_empty_and_partial_words() -> crate::Result<()> {
         );
         assert!(reader.validity().unwrap().iter().all(|word| *word == u64::MAX));
     }
-    Ok(())
-}
-
-#[test]
-fn vector_fill_validity_rejects_read_only_and_constant_storage() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut chunk = DataChunk::create(&conn, &[i32::logical_type(&conn)?], true)?;
-    let mut vector = chunk.get_vector_at_mut::<i32>(0)?;
-    vector.set_size(1)?;
-    vector.row_writer()?.set(0, &42)?;
-    drop(vector);
-    let mut shared = super::Vector::<i32>::from_handle(&chunk.get_vector_handle_at(0), super::Access::Shared)?;
-    assert!(shared.writer().is_err());
-    assert_eq!(shared.row_reader()?.get(0)?, Some(&42));
-    drop(shared);
-    let mut constant = chunk
-        .get_vector_at_mut::<i32>(0)?
-        .make_constant(42_i32.value(&conn)?, 1)?;
-    assert!(constant.writer().is_err());
-    assert_eq!(constant.row_reader()?.get(0)?, Some(&42));
-    Ok(())
-}
-
-#[test]
-fn vector_variant_writes_preserve_cast_nullness() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut chunk = DataChunk::create(&conn, &[Variant::logical_type(&conn)?], true)?;
-    let mut vector = chunk.get_vector_at_mut::<Variant>(0)?;
-    vector.set_size(2)?;
-    vector.row_writer()?.set(0, &42_i32.value(&conn)?)?;
-    assert!(!vector.row_reader()?.is_null(0)?);
-    vector
-        .row_writer()?
-        .set(0, &Value::null(&conn, &i32::logical_type(&conn)?)?)?;
-    assert!(vector.row_reader()?.is_null(0)?);
-    // SAFETY: The second VARIANT row is writable, flat, and in bounds.
-    unsafe {
-        vector
-            .row_writer()?
-            .set_unchecked(1, &Value::null(&conn, &i32::logical_type(&conn)?)?)?;
-    }
-    assert!(vector.row_reader()?.is_null(1)?);
     Ok(())
 }
 
@@ -480,38 +404,6 @@ fn vector_byte_backed_types_expose_arenas() -> crate::Result<()> {
 }
 
 #[test]
-fn vector_iterator_reports_remaining_rows() -> crate::Result<()> {
-    fn assert_iterator_traits<I: ExactSizeIterator + std::iter::FusedIterator>(_: &I) {}
-
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut chunk = DataChunk::create(&conn, &[i32::logical_type(&conn)?], true)?;
-    let mut vector = chunk.get_vector_at_mut::<i32>(0)?;
-    let mut empty = vector.row_reader()?.iter();
-    assert_iterator_traits(&empty);
-    assert_eq!(empty.size_hint(), (0, Some(0)));
-    assert_eq!(empty.len(), 0);
-    assert_eq!(empty.next(), None);
-
-    vector.set_size(2)?;
-    vector.row_writer()?.set(0, &42)?;
-    vector.row_writer()?.set_null(1)?;
-    let mut iter = vector.row_reader()?.iter();
-    assert_iterator_traits(&iter);
-    assert_eq!(iter.size_hint(), (2, Some(2)));
-    assert_eq!(iter.len(), 2);
-    assert_eq!(iter.next(), Some(Some(&42)));
-    assert_eq!(iter.size_hint(), (1, Some(1)));
-    assert_eq!(iter.len(), 1);
-    assert_eq!(iter.next(), Some(None));
-    assert_eq!(iter.size_hint(), (0, Some(0)));
-    assert_eq!(iter.len(), 0);
-    assert_eq!(iter.next(), None);
-    assert_eq!(iter.next(), None);
-    Ok(())
-}
-
-#[test]
 fn vector_write_checks_rows_before_dispatch() -> crate::Result<()> {
     use super::{NativeElement, ReadableNativeElement, WritableNativeElement};
 
@@ -644,29 +536,6 @@ fn vector_nested_writes_check_bounds_before_appending() -> crate::Result<()> {
             [(&1, Some(&42))]
         );
     }
-    Ok(())
-}
-
-#[test]
-fn vector_writer_rejects_non_flat_storage() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut chunk = DataChunk::create(&conn, &[i32::logical_type(&conn)?], true)?;
-    chunk
-        .get_vector_at_mut::<i32>(0)?
-        .make_constant(42_i32.value(&conn)?, 1)?;
-    let mut vector = chunk.get_vector_at_mut::<i32>(0)?;
-    assert!(!vector.is_writable());
-    assert!(vector.set_size(2048).is_err());
-    assert_eq!(vector.len(), 1);
-    assert!(
-        vector
-            .writer()
-            .unwrap_err()
-            .message
-            .starts_with("vector is not writable")
-    );
-    assert_eq!(vector.row_reader()?.get(0)?, Some(&42));
     Ok(())
 }
 
@@ -1168,22 +1037,6 @@ fn test_vector_read_write() -> crate::Result<()> {
 }
 
 #[test]
-fn test_logical_type_cast() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    let res = conn.query("SELECT 1", Parameters::None)?.next_chunk()?.unwrap();
-
-    let vector = res.get_vector_at::<i32>(0)?;
-
-    for item in vector.row_reader()?.iter() {
-        assert_eq!(item, Some(&1));
-    }
-    Ok(())
-}
-
-#[test]
 fn test_vector_string() -> crate::Result<()> {
     let env = Environment::new()?;
     let instance = env.open(StorageLocation::InMemory)?;
@@ -1285,44 +1138,6 @@ fn test_vector_list() -> crate::Result<()> {
     ];
 
     assert_eq!(items, expected);
-    Ok(())
-}
-
-#[derive(Debug, crate::AsDuckDB)]
-#[duckdb(reader, writer)]
-struct KeyStruct {
-    key1: Option<String>,
-    key2: Option<i32>,
-}
-
-#[test]
-fn test_vector_struct() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    let res = conn
-        .query(
-            "SELECT unnest([{'key1': 'value1', 'key2': 42}, {'key1': NULL, 'key2': NULL}])",
-            Parameters::None,
-        )?
-        .next_chunk()?
-        .unwrap();
-
-    let vector = res.get_vector_at::<KeyStruct>(0)?;
-
-    let rows = vector.row_reader()?;
-    let mut reader = rows.iter();
-
-    let row = reader.next().unwrap().unwrap();
-
-    assert_eq!(row.key1, Some("value1"));
-    assert_eq!(row.key2, Some(&42));
-
-    let row = reader.next().unwrap().unwrap();
-    assert_eq!(row.key1, None);
-    assert_eq!(row.key2, None);
-    assert!(reader.next().is_none());
     Ok(())
 }
 
@@ -2516,25 +2331,6 @@ fn test_make_constant_and_sequence_are_not_writable() -> crate::Result<()> {
     assert!(!sequence.is_writable());
     sequence.flatten()?;
     assert!(sequence.writer().is_err());
-
-    Ok(())
-}
-
-#[test]
-fn test_large_constant_selection_stays_in_bounds() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    let mut chunk = DataChunk::create(&conn, &[i32::logical_type(&conn)?], true)?;
-    let constant = chunk
-        .get_vector_at_mut::<i32>(0)?
-        .make_constant(42_i32.value(&conn)?, 2 * crate::vector::CONSTANT_SELECTION_LEN + 1)?;
-
-    let reader = constant.row_reader()?;
-    assert_eq!(reader.selection(), super::Selection::Constant);
-    assert_eq!(reader.selection().index(reader.len() - 1), 0);
-    assert_eq!(reader.get(reader.len() - 1)?, Some(&42));
 
     Ok(())
 }

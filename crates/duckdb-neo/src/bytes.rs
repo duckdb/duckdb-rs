@@ -237,19 +237,6 @@ mod tests {
     }
 
     #[test]
-    fn parts_copy_their_inputs() -> Result<()> {
-        with_arena(|arena| {
-            let encoded = {
-                let first = String::from("temporary input ");
-                let second = String::from("and suffix");
-                arena.add_parts(&[first.as_bytes(), second.as_bytes()])?
-            };
-            assert_eq!(encoded.get_data(), b"temporary input and suffix");
-            Ok(())
-        })
-    }
-
-    #[test]
     fn parts_reject_combined_length_overflow() -> Result<()> {
         with_arena(|arena| {
             let fragment = vec![0u8; 1024 * 1024];

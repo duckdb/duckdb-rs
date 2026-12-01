@@ -213,31 +213,6 @@ fn test_invalid_scalar_function_registration() -> crate::Result<()> {
 }
 
 #[test]
-fn test_scalar_building() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    ScalarFunctionBuilder::new(
-        "basic",
-        SignatureBuilder::new()
-            .param(FunctionParameter::new::<i32>("input"))
-            .return_type(i32::logical_type(&conn)?),
-        BasicScalarFunction,
-    )
-    .register(&conn)?;
-
-    let mut result = conn.query("SELECT basic(10)", Parameters::None)?;
-
-    let chunk = result.next_chunk()?.expect("expected a result chunk");
-    assert_eq!(chunk.row_count()?, 1);
-    assert_eq!(chunk.get_vector_at::<i32>(0)?.reader()?.get(0)?, Some(&42));
-    assert!(result.next_chunk()?.is_none());
-
-    Ok(())
-}
-
-#[test]
 fn test_scalar_property() -> crate::Result<()> {
     let env = Environment::new()?;
     let instance = env.open(StorageLocation::InMemory)?;

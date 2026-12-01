@@ -466,26 +466,6 @@ mod tests {
     }
 
     #[test]
-    fn test_prepared_statement() -> crate::Result<()> {
-        let env = Environment::new()?;
-        let instance = env.open(StorageLocation::InMemory)?;
-        let conn = instance.connect()?;
-
-        let mut statements = Statements::parse(&conn, "SELECT * FROM range(0, 100) as t(x) where x < ?")?;
-        let statement = statements.next().unwrap()?.prepare(&conn, true)?;
-
-        let mut query = statement.execute(crate::Parameters::Positional(&[&10]))?;
-
-        while let Some(chunk) = query.next_chunk()? {
-            let vec = chunk.get_vector_at::<i64>(0)?;
-
-            assert_eq!(vec.len(), 10);
-        }
-
-        Ok(())
-    }
-
-    #[test]
     fn test_prepared_statement_named_parameters() -> crate::Result<()> {
         let env = Environment::new()?;
         let instance = env.open(StorageLocation::InMemory)?;

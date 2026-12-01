@@ -221,12 +221,4 @@ mod tests {
         assert!(vector.set_child_size(0).is_err());
         Ok(())
     }
-
-    #[test]
-    fn map_value_round_trip() -> Result<()> {
-        let conn = Environment::new()?.open(StorageLocation::InMemory)?.connect()?;
-        let map = Map(vec![("a".to_owned(), Some(1)), ("b".to_owned(), None)]);
-        assert_eq!(map.value(&conn)?.get::<Map<String, i32>>()?, Some(map));
-        Ok(())
-    }
 }

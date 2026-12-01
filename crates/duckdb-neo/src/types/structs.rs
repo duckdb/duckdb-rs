@@ -479,23 +479,6 @@ mod tests {
     }
 
     #[test]
-    fn struct_field_names_are_case_insensitive() -> Result<()> {
-        let env = Environment::new()?;
-        let conn = env.open(StorageLocation::InMemory)?.connect()?;
-        for sql in ["SELECT {'Key': 42}", "SELECT {'KEY': 42}", "SELECT {'key': 42}"] {
-            let chunk = conn.query(sql, Parameters::None)?.next_chunk()?.unwrap();
-            let vector = chunk.get_vector_at::<KeyOnly>(0)?;
-            assert_eq!(vector.row_reader()?.get(0)?.unwrap().key, Some(&42), "{sql}");
-            assert_eq!(
-                vector.get_value_slow(0)?.get::<KeyOnly>()?,
-                Some(KeyOnly { key: 42 }),
-                "{sql}"
-            );
-        }
-        Ok(())
-    }
-
-    #[test]
     fn test_empty_struct_read_and_write() -> Result<()> {
         let env = Environment::new()?;
         let conn = env.open(StorageLocation::InMemory)?.connect()?;

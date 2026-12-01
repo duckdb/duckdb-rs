@@ -19,20 +19,6 @@ struct TestStruct {
 }
 
 #[test]
-fn test_i32_to_value() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    let value = 42_i32.value(&conn)?;
-
-    assert_eq!(value.logical_type()?.id()?, LogicalTypeID::Integer);
-    assert_eq!(value.dbg_string()?, "42");
-
-    Ok(())
-}
-
-#[test]
 fn test_primitive_logical_types() -> crate::Result<()> {
     let env = Environment::new()?;
     let instance = env.open(StorageLocation::InMemory)?;

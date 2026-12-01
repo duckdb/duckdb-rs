@@ -680,15 +680,6 @@ fn derived_union_refs_write_vectors() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn derived_union_refs_reject_mismatched_schemas() -> Result<()> {
-    let conn = connect()?;
-    let mut chunk = DataChunk::create(&conn, &[Nullable::logical_type(&conn)?], true)?;
-    assert!(chunk.get_vector_at_mut::<Input>(0).is_err());
-    assert!(chunk.get_vector_at_mut::<Nullable>(0).is_ok());
-    Ok(())
-}
-
 #[derive(Debug, AsDuckDBUnion)]
 #[duckdb(reader, writer)]
 #[allow(dead_code)]

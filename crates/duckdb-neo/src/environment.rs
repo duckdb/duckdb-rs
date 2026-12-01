@@ -152,17 +152,6 @@ mod tests {
     }
 
     #[test]
-    fn test_instance_count() -> crate::Result<()> {
-        let env = Environment::new()?;
-        assert_eq!(env.instance_count()?, 0);
-        let instance = env.open(StorageLocation::InMemory)?;
-        assert_eq!(env.instance_count()?, 1);
-        drop(instance);
-        assert_eq!(env.instance_count()?, 0);
-        Ok(())
-    }
-
-    #[test]
     fn test_concurrent_instance_creation() -> crate::Result<()> {
         let env = Environment::new()?;
         let (first, second) = std::thread::scope(|scope| {

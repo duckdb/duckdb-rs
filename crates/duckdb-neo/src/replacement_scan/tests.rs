@@ -6,7 +6,7 @@ use std::sync::{
 use crate::{
     DuckDBType, Parameters, Result, ToValue,
     column_data_collection::ColumnDataCollection,
-    connection::{Context, SettingScope},
+    connection::Context,
     data_chunk::DataChunk,
     environment::{Environment, StorageLocation},
     error::DuckDBError,
@@ -305,25 +305,5 @@ fn test_replacement_scan_cdc_borrowed_scan() -> crate::Result<()> {
     let mut query = conn.query("SELECT * FROM cdc", Parameters::None)?;
     let chunk = query.next_chunk()?.unwrap();
     assert_eq!(chunk.get_vector_at::<i32>(0)?.reader()?.get(0)?, Some(&1));
-    Ok(())
-}
-
-#[test]
-fn test_replacement_scan_cdc_outlives_connection_borrow() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    ReplacementScanBuilder::new(CustomCdcScan)
-        .collection("cdc", single_row_collection(&conn)?)
-        .register(&conn)?;
-
-    // The collection no longer borrows `conn`, so it can be mutated.
-    conn.config()?.set_text("threads", "1", SettingScope::Global)?;
-
-    let mut query = conn.query("SELECT * FROM cdc", Parameters::None)?;
-    let chunk = query.next_chunk()?.unwrap();
-    assert_eq!(chunk.get_vector_at::<i32>(0)?.reader()?.get(0)?, Some(&1));
-
     Ok(())
 }

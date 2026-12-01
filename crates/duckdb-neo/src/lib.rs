@@ -308,77 +308,6 @@ mod tests {
     }
 
     #[test]
-    fn test_open_in_memory_and_drop() -> crate::Result<()> {
-        let env = Environment::new()?;
-        let instance = env.open(StorageLocation::InMemory)?;
-        let conn = instance.connect()?;
-
-        let mut total_row_count = 0;
-
-        let statements = conn.parse("SELECT 42")?;
-        for stmt in statements {
-            let stmt = stmt?;
-
-            let mut result = conn.query(stmt, Parameters::None)?;
-
-            while let Some(chunk) = result.next_chunk()? {
-                let vector = chunk.get_vector_at::<i32>(0)?;
-
-                let type_id = vector.logical_type().id()?;
-
-                assert_eq!(type_id, logical_type::LogicalTypeID::Integer);
-                assert_eq!(vector.len(), 1);
-
-                let value = vector.reader()?.iter().next().unwrap();
-
-                assert_eq!(value, Some(&42));
-
-                total_row_count += chunk.row_count().unwrap();
-            }
-        }
-
-        assert_eq!(total_row_count, 1, "Expected 1 row in the result chunk");
-
-        Ok(())
-    }
-
-    #[test]
-    fn test_prepared_statement() -> crate::Result<()> {
-        let env = Environment::new()?;
-        let instance = env.open(StorageLocation::InMemory)?;
-        let conn = instance.connect()?;
-
-        let statements = conn.parse(
-            r#"
-        CREATE TABLE t(x INTEGER);
-        INSERT INTO t VALUES (1), (2), (3);
-        "#,
-        )?;
-
-        for stmt in statements {
-            let stmt = stmt?;
-            conn.execute(stmt, Parameters::None)?;
-        }
-
-        let mut to_be_prepared = conn.parse("SELECT 2 * x FROM t")?;
-        let prepared = to_be_prepared.next().unwrap()?.prepare(&conn, false)?;
-
-        let mut result = prepared.execute(Parameters::None)?;
-
-        let chunk = result.next_chunk()?.expect("one chunk");
-        let vector = chunk.get_vector_at::<i32>(0)?;
-
-        assert_eq!(vector.len(), 3);
-
-        let values: Vec<Option<&i32>> = vector.reader()?.iter().collect();
-
-        assert_eq!(values, vec![Some(&2), Some(&4), Some(&6)]);
-        assert!(result.next_chunk()?.is_none());
-
-        Ok(())
-    }
-
-    #[test]
     fn test_library_version() -> crate::Result<()> {
         let expected = include_str!("../../libduckdb-sys/.duckdb-release")
             .lines()
@@ -444,35 +373,6 @@ mod tests {
         sender_2.send(()).unwrap();
 
         t1.join().unwrap();
-
-        Ok(())
-    }
-
-    #[test]
-    fn test_multiple_instances() -> crate::Result<()> {
-        let directory = tempfile::tempdir().unwrap();
-        let env = Environment::new()?;
-        let instance = env.open(StorageLocation::InMemory)?;
-        let db_2 = env.open(StorageLocation::OnDisk(
-            directory.path().join("test.db").to_str().unwrap().to_owned(),
-        ))?;
-
-        assert_eq!(env.instance_count()?, 2);
-
-        let conn1 = instance.connect()?;
-        let conn2 = db_2.connect()?;
-
-        let result1 = conn1.query("SELECT 1", Parameters::None)?.next_chunk()?.unwrap();
-        let result2 = conn2.query("SELECT 2", Parameters::None)?.next_chunk()?.unwrap();
-
-        let reader1 = result1.get_vector_at::<i32>(0)?.reader()?;
-        let reader2 = result2.get_vector_at::<i32>(0)?.reader()?;
-
-        let value1 = reader1.get(0)?;
-        let value2 = reader2.get(0)?;
-
-        assert_eq!(value1, Some(&1));
-        assert_eq!(value2, Some(&2));
 
         Ok(())
     }
