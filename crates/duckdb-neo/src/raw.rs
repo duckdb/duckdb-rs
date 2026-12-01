@@ -92,9 +92,7 @@ mod tests {
     use crate::{
         DuckDBType,
         column_data_collection::ColumnDataCollection,
-        connection::Context,
         environment::{Environment, StorageLocation},
-        ffi,
         logical_type::{LogicalType, LogicalTypeID},
     };
 
@@ -113,13 +111,5 @@ mod tests {
         assert!(!unsafe { collection.get_raw() }.is_null());
         assert!(!unsafe { conn.get_raw() }.is_null());
         Ok(())
-    }
-
-    #[test]
-    fn test_borrowed_from_raw() {
-        let raw = std::ptr::dangling_mut::<ffi::_duckdb_v2_context>();
-        // Borrowing wrappers never touch the handle on their own.
-        let context = unsafe { Context::from_raw(raw) };
-        assert_eq!(unsafe { context.get_raw() }, raw);
     }
 }

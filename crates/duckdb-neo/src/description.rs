@@ -151,12 +151,12 @@ mod tests {
         environment::{Environment, StorageLocation},
         qualified_name::QualifiedName,
     };
-    #[test]
-    fn test_description_send_sync() {
-        fn assert_send_sync<T: Send + Sync>() {}
+
+    const _: () = {
+        const fn assert_send_sync<T: Send + Sync>() {}
         assert_send_sync::<TableDescription>();
         assert_send_sync::<super::ColumnDescription>();
-    }
+    };
 
     #[test]
     fn test_table_description() -> crate::Result<()> {

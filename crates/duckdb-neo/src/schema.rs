@@ -116,11 +116,10 @@ mod tests {
         environment::{Environment, StorageLocation},
     };
 
-    #[test]
-    fn test_schema_send_sync() {
-        fn assert_send_sync<T: Send + Sync>() {}
+    const _: () = {
+        const fn assert_send_sync<T: Send + Sync>() {}
         assert_send_sync::<super::Schema>();
-    }
+    };
 
     #[test]
     fn test_schema_accessors() -> crate::Result<()> {

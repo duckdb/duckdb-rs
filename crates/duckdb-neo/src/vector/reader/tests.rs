@@ -281,15 +281,12 @@ fn nested_readers_copy_child_metadata() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn reader_handles_do_not_own_storage() {
+// Reader handles do not own storage.
+const _: () = {
     type Reader<'a> = VectorReader<'a, List<List<i32>>>;
-    assert_eq!(
-        std::mem::size_of::<Reader<'_>>(),
-        std::mem::size_of::<&()>() + std::mem::size_of::<super::CachedReader>()
-    );
+    assert!(size_of::<Reader<'_>>() == size_of::<&()>() + size_of::<super::CachedReader>());
     assert!(!std::mem::needs_drop::<Reader<'_>>());
-}
+};
 
 #[test]
 fn reader_rejects_other_storage_until_explicitly_flattened() -> Result<()> {

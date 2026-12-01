@@ -99,9 +99,8 @@ impl<'a> Parameters<'a> {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    #[test]
-    fn test_parameters_copy() {
-        fn assert_copy<T: Clone + Copy>() {}
+    const _: () = {
+        const fn assert_copy<T: Clone + Copy>() {}
         assert_copy::<super::Parameters<'_>>();
-    }
+    };
 }
