@@ -548,16 +548,16 @@ mod tests {
 
         let mut query = statement.query(&conn, Parameters::None)?;
 
-        while let Some(chunk) = query.next_chunk()? {
-            let vec = chunk.get_vector_at::<String>(0)?;
-            let vec_reader = vec.reader()?;
+        let chunk = query.next_chunk()?.expect("one result chunk");
+        let vec = chunk.get_vector_at::<String>(0)?;
+        let vec_reader = vec.reader()?;
 
-            assert_eq!(vec.len(), 3);
+        assert_eq!(vec.len(), 3);
 
-            assert_eq!(vec_reader.get(0)?, Some("first"));
-            assert_eq!(vec_reader.get(1)?, None);
-            assert_eq!(vec_reader.get(2)?, Some("third"));
-        }
+        assert_eq!(vec_reader.get(0)?, Some("first"));
+        assert_eq!(vec_reader.get(1)?, None);
+        assert_eq!(vec_reader.get(2)?, Some("third"));
+        assert!(query.next_chunk()?.is_none());
 
         Ok(())
     }

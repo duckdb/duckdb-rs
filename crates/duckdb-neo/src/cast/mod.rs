@@ -311,13 +311,13 @@ mod tests {
             Parameters::None,
         )?;
 
-        while let Some(chunk) = result.next_chunk()? {
-            let vector = chunk.get_vector_at::<f32>(0)?;
-            let vector_reader = vector.reader()?;
+        let chunk = result.next_chunk()?.expect("one result chunk");
+        let vector = chunk.get_vector_at::<f32>(0)?;
+        let vector_reader = vector.reader()?;
 
-            assert_eq!(vector_reader.get(0)?, Some(&42.0));
-            assert_eq!(vector_reader.get(1)?, None);
-        }
+        assert_eq!(vector_reader.get(0)?, Some(&42.0));
+        assert_eq!(vector_reader.get(1)?, None);
+        assert!(result.next_chunk()?.is_none());
 
         Ok(())
     }

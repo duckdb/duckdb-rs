@@ -161,13 +161,13 @@ pub fn basic_aggregate_test() -> crate::Result<()> {
         Parameters::None,
     )?;
 
-    while let Some(chunk) = result.next_chunk()? {
-        let vec = chunk.get_vector_at::<String>(0)?;
+    let chunk = result.next_chunk()?.expect("one result chunk");
+    let vec = chunk.get_vector_at::<String>(0)?;
 
-        let res = vec.reader()?.get(0)?;
+    let res = vec.reader()?.get(0)?;
 
-        assert_eq!(res, Some("12345 + (1.2 + 3.4) - 0.0"));
-    }
+    assert_eq!(res, Some("12345 + (1.2 + 3.4) - 0.0"));
+    assert!(result.next_chunk()?.is_none());
 
     Ok(())
 }

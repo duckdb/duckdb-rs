@@ -481,6 +481,7 @@ mod tests {
                 i += 1;
             }
         }
+        assert_eq!(i, 4000);
 
         Ok(())
     }
