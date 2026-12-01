@@ -19,20 +19,6 @@ struct TestStruct {
 }
 
 #[test]
-fn test_i32_to_value() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    let value = 42_i32.value(&conn)?;
-
-    assert_eq!(value.logical_type()?.id()?, LogicalTypeID::Integer);
-    assert_eq!(value.dbg_string()?, "42");
-
-    Ok(())
-}
-
-#[test]
 fn test_primitive_logical_types() -> crate::Result<()> {
     let env = Environment::new()?;
     let instance = env.open(StorageLocation::InMemory)?;
@@ -78,27 +64,32 @@ fn test_remaining_value_creators() -> crate::Result<()> {
                 LogicalTypeID::$type_id
             );
         };
+        ($value:expr, $type_id:ident, $text:expr) => {
+            assert_type!($value, $type_id);
+            assert_eq!($value.value(&conn)?.dbg_string()?, $text);
+        };
     }
 
     assert_type!(BlobValue([0_u8, 1, 2].into()), Blob);
     assert_type!(BitValue([0_u8, 0b1010_1010].into()), Bit);
-    assert_type!(DateValue(1), Date);
-    assert_type!(TimeValue(1), Time);
-    assert_type!(TimeNsValue(1), TimeNs);
+    assert_type!(DateValue(0), Date, "1970-01-01");
+    assert_type!(TimeValue(1_000_000), Time, "00:00:01");
+    assert_type!(TimeNsValue(1_000_000_000), TimeNs, "00:00:01");
     assert_type!(TimeTzValue(1), TimeTz);
-    assert_type!(TimestampValue(1), Timestamp);
-    assert_type!(TimestampSecValue(1), TimestampSec);
-    assert_type!(TimestampMsValue(1), TimestampMs);
-    assert_type!(TimestampNsValue(1), TimestampNs);
+    assert_type!(TimestampValue(0), Timestamp, "1970-01-01 00:00:00");
+    assert_type!(TimestampSecValue(1), TimestampSec, "1970-01-01 00:00:01");
+    assert_type!(TimestampMsValue(1_000), TimestampMs, "1970-01-01 00:00:01");
+    assert_type!(TimestampNsValue(1_000_000_000), TimestampNs, "1970-01-01 00:00:01");
     assert_type!(TimestampTzValue(1), TimestampTz);
     assert_type!(TimestampTzNsValue(1), TimestampTzNs);
     assert_type!(
         IntervalValue {
             months: 1,
             days: 2,
-            micros: 3,
+            micros: 3_000_000,
         },
-        Interval
+        Interval,
+        "1 month 2 days 00:00:03"
     );
     assert_type!(UuidValueRaw(0), Uuid);
 
@@ -134,39 +125,6 @@ fn test_binary_value_creators() -> crate::Result<()> {
     assert!(BitValue(vec![16, 0, 0, 0]).value(&conn).is_err());
     assert!(BitValue(vec![0]).value(&conn).is_err());
     assert!(BitValue(vec![3, 0b0001_0101]).value(&conn).is_err());
-
-    Ok(())
-}
-
-#[test]
-fn test_temporal_value_creators() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    assert_eq!(DateValue(0).value(&conn)?.dbg_string()?, "1970-01-01");
-    assert_eq!(TimeValue(1_000_000).value(&conn)?.dbg_string()?, "00:00:01");
-    assert_eq!(TimeNsValue(1_000_000_000).value(&conn)?.dbg_string()?, "00:00:01");
-    assert_eq!(TimestampValue(0).value(&conn)?.dbg_string()?, "1970-01-01 00:00:00");
-    assert_eq!(TimestampSecValue(1).value(&conn)?.dbg_string()?, "1970-01-01 00:00:01");
-    assert_eq!(
-        TimestampMsValue(1_000).value(&conn)?.dbg_string()?,
-        "1970-01-01 00:00:01"
-    );
-    assert_eq!(
-        TimestampNsValue(1_000_000_000).value(&conn)?.dbg_string()?,
-        "1970-01-01 00:00:01"
-    );
-    assert_eq!(
-        IntervalValue {
-            months: 1,
-            days: 2,
-            micros: 3_000_000,
-        }
-        .value(&conn)?
-        .dbg_string()?,
-        "1 month 2 days 00:00:03"
-    );
 
     Ok(())
 }
@@ -334,52 +292,26 @@ fn test_nullable_and_type_value_getters() -> crate::Result<()> {
 }
 
 #[test]
-fn test_list_to_value() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    let values = List(vec![Some(1_i32), None, Some(3_i32)]);
-    let value = values.value(&conn)?;
-    let logical_type = List::<i32>::logical_type(&conn)?;
-
-    assert_eq!(logical_type.id()?, LogicalTypeID::List);
-    assert_eq!(
-        logical_type.get_param(0)?.1.type_value_get_inner()?.id()?,
-        LogicalTypeID::Integer
-    );
-    assert_eq!(value.dbg_string()?, "[1, NULL, 3]");
-
-    Ok(())
-}
-
-#[test]
-fn test_array_to_value() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    let values = Array([Some(1_i32), None, Some(3_i32)]);
-    let value = values.value(&conn)?;
-    let logical_type = Array::<i32, 3>::logical_type(&conn)?;
-
-    assert_eq!(logical_type.id()?, LogicalTypeID::Array);
-    assert_eq!(logical_type.to_text()?, "INTEGER[3]");
-    assert_eq!(value.dbg_string()?, "[1, NULL, 3]");
-
-    Ok(())
-}
-
-#[test]
 fn test_nested_value_getters() -> crate::Result<()> {
     let env = Environment::new()?;
     let instance = env.open(StorageLocation::InMemory)?;
     let conn = instance.connect()?;
 
     let list = List(vec![Some(1_i32), None, Some(3_i32)]);
+    let logical_type = List::<i32>::logical_type(&conn)?;
+    assert_eq!(logical_type.id()?, LogicalTypeID::List);
+    assert_eq!(
+        logical_type.get_param(0)?.1.type_value_get_inner()?.id()?,
+        LogicalTypeID::Integer
+    );
+    assert_eq!(list.value(&conn)?.dbg_string()?, "[1, NULL, 3]");
     assert_eq!(list.value(&conn)?.get::<List<i32>>()?, Some(list));
 
     let array = Array([Some(1_i32), None, Some(3_i32)]);
+    let logical_type = Array::<i32, 3>::logical_type(&conn)?;
+    assert_eq!(logical_type.id()?, LogicalTypeID::Array);
+    assert_eq!(logical_type.to_text()?, "INTEGER[3]");
+    assert_eq!(array.value(&conn)?.dbg_string()?, "[1, NULL, 3]");
     assert!(array.value(&conn)?.get::<Array<i32, 2>>().is_err());
     assert_eq!(array.value(&conn)?.get::<Array<i32, 3>>()?, Some(array));
 

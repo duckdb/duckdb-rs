@@ -224,7 +224,7 @@ fn combined_iterator_supports_owned_row_values() -> Result<()> {
 }
 
 #[test]
-fn enumerated_rows_restart_indices_after_partial_consumption() -> Result<()> {
+fn enumerated_rows_are_exact_size_fused_and_restart_indices() -> Result<()> {
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
     let chunk = conn
@@ -235,6 +235,8 @@ fn enumerated_rows_restart_indices_after_partial_consumption() -> Result<()> {
     let mut rows = CombinedVectorIterator::new((reader,))?;
     assert_eq!(rows.next(), Some((Some(&0),)));
     let mut numbered = rows.enumerate();
+    fn assert_traits(_: &impl ExactSizeIterator, _: &impl std::iter::FusedIterator) {}
+    assert_traits(&numbered, &numbered);
     assert_eq!(numbered.len(), 3);
     assert_eq!(numbered.next(), Some((0, (Some(&1),))));
     let rest = numbered.fold(Vec::new(), |mut values, (index, (value,))| {
@@ -242,6 +244,13 @@ fn enumerated_rows_restart_indices_after_partial_consumption() -> Result<()> {
         values
     });
     assert_eq!(rest, [(1, Some(2)), (2, Some(3))]);
+
+    let reader = chunk.get_vector_at::<i32>(0)?.reader()?;
+    let mut numbered = CombinedVectorIterator::new((reader,))?.enumerate();
+    assert_eq!(numbered.nth(3), Some((3, (Some(&3),))));
+    assert_eq!(numbered.size_hint(), (0, Some(0)));
+    assert_eq!(numbered.next(), None);
+    assert_eq!(numbered.next(), None);
     Ok(())
 }
 
@@ -274,26 +283,6 @@ fn flat_and_mixed_folds_preserve_nulls_and_indices() -> Result<()> {
         values
     });
     assert_eq!(mixed, flat);
-    Ok(())
-}
-
-#[test]
-fn enumerated_rows_are_exact_size_and_fused() -> Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let chunk = conn
-        .query("SELECT 42::INTEGER", Parameters::None)?
-        .next_chunk()?
-        .unwrap();
-    let reader = chunk.get_vector_at::<i32>(0)?.reader()?;
-    let mut rows = CombinedVectorIterator::new((reader,))?.enumerate();
-    fn assert_traits(_: &impl ExactSizeIterator, _: &impl std::iter::FusedIterator) {}
-    assert_traits(&rows, &rows);
-    assert_eq!(rows.size_hint(), (1, Some(1)));
-    assert_eq!(rows.next(), Some((0, (Some(&42),))));
-    assert_eq!(rows.size_hint(), (0, Some(0)));
-    assert_eq!(rows.next(), None);
-    assert_eq!(rows.next(), None);
     Ok(())
 }
 

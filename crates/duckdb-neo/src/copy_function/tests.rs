@@ -306,58 +306,37 @@ fn test_copy_deferred_input() -> crate::Result<()> {
 }
 
 #[test]
-fn test_copy_batch_size_error() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    CopyFunctionBuilder::new(
-        "batch_size_error",
-        RapidCopy {
-            multiplier: 1.0,
-            batch_size: Err(crate::Error::invalid_input("batch size unavailable")),
-        },
-    )
-    .register(&conn)?;
-
-    let dir = TempDir::new("copy_batch_size_error");
-    let error = conn
-        .execute(
-            format!(
-                "COPY (SELECT i FROM range(10) t(i)) TO '{}' (FORMAT batch_size_error)",
-                dir.join("out.txt")
-            )
-            .as_str(),
-            Parameters::None,
+fn test_copy_to_errors() -> crate::Result<()> {
+    let batch_size_error = || Err(crate::Error::invalid_input("batch size unavailable"));
+    // RETURN_STATS needs a statistics callback, which this function does not register.
+    for (batch_size, options, message) in [
+        (batch_size_error(), "", "batch size unavailable"),
+        (Ok(None), ", RETURN_STATS", "RETURN_STATS is not supported"),
+    ] {
+        let env = Environment::new()?;
+        let conn = env.open(StorageLocation::InMemory)?.connect()?;
+        CopyFunctionBuilder::new(
+            "copy_to_error",
+            RapidCopy {
+                multiplier: 1.0,
+                batch_size,
+            },
         )
-        .unwrap_err();
-    assert!(error.message.contains("batch size unavailable"), "{error}");
-    Ok(())
-}
+        .register(&conn)?;
 
-#[test]
-fn test_copy_return_stats_requires_statistics() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    CopyFunctionBuilder::new(
-        "no_statistics",
-        RapidCopy {
-            multiplier: 1.0,
-            batch_size: Ok(None),
-        },
-    )
-    .register(&conn)?;
-
-    let dir = TempDir::new("copy_return_stats_requires_statistics");
-    let error = conn
-        .execute(
-            format!(
-                "COPY (SELECT i FROM range(10) t(i)) TO '{}' (FORMAT no_statistics, RETURN_STATS)",
-                dir.join("out.txt")
+        let dir = TempDir::new("copy_to_errors");
+        let error = conn
+            .execute(
+                format!(
+                    "COPY (SELECT i FROM range(10) t(i)) TO '{}' (FORMAT copy_to_error{options})",
+                    dir.join("out.txt")
+                )
+                .as_str(),
+                Parameters::None,
             )
-            .as_str(),
-            Parameters::None,
-        )
-        .unwrap_err();
-    assert!(error.message.contains("RETURN_STATS is not supported"), "{error}");
+            .unwrap_err();
+        assert!(error.message.contains(message), "{error}");
+    }
     Ok(())
 }
 

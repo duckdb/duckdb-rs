@@ -669,59 +669,18 @@ mod test {
     }
 
     #[test]
-    fn test_collection_scan() -> crate::Result<()> {
-        let env = Environment::new()?;
-        let instance = env.open(StorageLocation::InMemory)?;
-        let conn = instance.connect()?;
-
-        let logical_types = [i32::logical_type(&conn)?, bool::logical_type(&conn)?];
-
-        let collection = ColumnDataCollection::new(&conn, &logical_types)?;
-
-        let mut chunk = DataChunk::create(&conn, &logical_types, true)?;
-
-        let [id, is_active] = chunk.get_vector_array_mut([0, 1])?;
-        let (mut id, mut is_active) = (id.cast::<i32>()?, is_active.cast::<bool>()?);
-
-        id.set_size(2)?;
-        is_active.set_size(2)?;
-
-        id.writer()?.set(0, &10)?;
-        id.writer()?.set_null(1)?;
-
-        is_active.writer()?.set(0, &false)?;
-        is_active.writer()?.set_null(1)?;
-
-        let mut collection = collection.to_append()?;
-
-        collection.append(&mut chunk)?;
-
-        let mut scan = collection.to_scan(&conn)?;
-
-        while let Some(chunk) = scan.next_chunk()? {
-            let id = chunk.get_vector_at::<i32>(0)?;
-            let id_reader = id.reader()?;
-            let is_active = chunk.get_vector_at::<bool>(1)?;
-            let is_active_reader = is_active.reader()?;
-
-            assert_eq!(id_reader.get(0)?, Some(&10));
-            assert_eq!(is_active_reader.get(0)?, Some(&false));
-
-            assert_eq!(id_reader.get(1)?, None);
-            assert_eq!(is_active_reader.get(1)?, None);
-        }
-
-        Ok(())
-    }
-
-    #[test]
     fn test_collection_scan_borrow() -> crate::Result<()> {
         let conn = Environment::new()?.open(StorageLocation::InMemory)?.connect()?;
-        let types = [i32::logical_type(&conn)?];
+        let types = [i32::logical_type(&conn)?, bool::logical_type(&conn)?];
         let mut chunk = DataChunk::create(&conn, &types, true)?;
-        let mut values = chunk.get_vector_at_mut::<i32>(0)?;
-        values.set_size(1)?;
-        values.writer()?.set(0, &42)?;
+        let [id, is_active] = chunk.get_vector_array_mut([0, 1])?;
+        let (mut id, mut is_active) = (id.cast::<i32>()?, is_active.cast::<bool>()?);
+        id.set_size(2)?;
+        is_active.set_size(2)?;
+        id.writer()?.set(0, &42)?;
+        id.writer()?.set_null(1)?;
+        is_active.writer()?.set(0, &false)?;
+        is_active.writer()?.set_null(1)?;
         let mut appender = ColumnDataCollection::new(&conn, &types)?.to_append()?;
         appender.append(&mut chunk)?;
 
@@ -729,7 +688,10 @@ mod test {
         let mut second = appender.to_scan(&conn)?;
         for scan in [&mut first, &mut second] {
             let chunk = scan.next_chunk()?.unwrap();
-            assert_eq!(chunk.get_vector_at::<i32>(0)?.reader()?.get(0)?, Some(&42));
+            let id = chunk.get_vector_at::<i32>(0)?.reader()?;
+            assert_eq!(id.iter().collect::<Vec<_>>(), [Some(&42), None]);
+            let is_active = chunk.get_vector_at::<bool>(1)?.reader()?;
+            assert_eq!(is_active.iter().collect::<Vec<_>>(), [Some(&false), None]);
             assert!(scan.next_chunk()?.is_none());
         }
         drop(first);
@@ -737,7 +699,7 @@ mod test {
 
         appender.append(&mut chunk)?;
         let collection = appender.to_normal();
-        assert_eq!(collection.len()?, 2);
+        assert_eq!(collection.len()?, 4);
         let mut scan = collection.to_scan(&conn)?;
         let mut rows = Vec::new();
         while let Some(chunk) = scan.next_chunk()? {

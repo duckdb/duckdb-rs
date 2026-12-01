@@ -75,16 +75,18 @@ fn test_static_extension_loads_at_startup() -> duckdb_neo::Result<()> {
 
 #[test]
 fn test_static_extension_load_resolves_to_linked() -> duckdb_neo::Result<()> {
+    // Registering the same describe function again is a no-op, not a duplicate.
+    connect()?;
     let connection = connect()?;
     // Already loaded at startup, and must not go looking for a file.
     connection.execute("LOAD neo_static_demo", Parameters::None)?;
-    Ok(())
-}
-
-#[test]
-fn test_static_extension_registers_once() -> duckdb_neo::Result<()> {
-    // Registering the same describe function again is a no-op, not a duplicate.
-    connect()?;
-    connect()?;
+    assert_eq!(
+        query_string(
+            &connection,
+            "SELECT count(*)::VARCHAR FROM duckdb_extensions() WHERE extension_name = 'neo_static_demo'",
+        )?
+        .as_deref(),
+        Some("1")
+    );
     Ok(())
 }

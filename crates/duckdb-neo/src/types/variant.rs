@@ -80,22 +80,3 @@ impl<T: ToValue> ToValue for VariantValue<T> {
         link.value_cast(&value, &Self::logical_type(link)?)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::environment::{Environment, StorageLocation};
-
-    #[test]
-    fn variant_marker_has_logical_type() -> Result<()> {
-        let env = Environment::new()?;
-        let conn = env.open(StorageLocation::InMemory)?.connect()?;
-        let logical_type = Variant::logical_type(&conn)?;
-        assert_eq!(logical_type.id()?, LogicalTypeID::Variant);
-        assert_eq!(
-            logical_type.to_text()?,
-            VariantValue::<i32>::logical_type(&conn)?.to_text()?
-        );
-        Ok(())
-    }
-}

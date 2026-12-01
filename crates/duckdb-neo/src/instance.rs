@@ -329,6 +329,13 @@ mod tests {
 
         assert!(options.iter().any(|x| x.canonical_name().unwrap() == "schema"));
 
+        // A connection enumerates the same options as its instance.
+        let conn = instance.connect()?;
+        assert_eq!(
+            options[0].canonical_name()?,
+            conn.config()?.get_by_index(0)?.canonical_name()?
+        );
+
         for option in options {
             for alias in option.aliases()? {
                 assert_eq!(config.get_by_name(&alias)?.canonical_name()?, option.canonical_name()?);

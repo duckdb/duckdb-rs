@@ -168,9 +168,9 @@ mod tests {
 
         let mut query = conn.query("SELECT * FROM duckdb_logs;", Parameters::None)?;
 
-        while let Some(chunk) = query.next_chunk()? {
-            assert_eq!(chunk.row_count()?, 2)
-        }
+        let chunk = query.next_chunk()?.expect("one result chunk");
+        assert_eq!(chunk.row_count()?, 2);
+        assert!(query.next_chunk()?.is_none());
 
         Ok(())
     }

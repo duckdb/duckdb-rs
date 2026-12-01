@@ -288,30 +288,6 @@ mod test {
     }
 
     #[test]
-    fn test_create_map_type() -> crate::Result<()> {
-        let env = Environment::new()?;
-        let instance = env.open(StorageLocation::InMemory)?;
-        let conn = instance.connect()?;
-
-        let key_type = Value::from_logical_type(&conn, &i32::logical_type(&conn)?)?;
-        let value_type = Value::from_logical_type(&conn, &String::logical_type(&conn)?)?;
-        let ltype = LogicalType::create(&conn, "map", Parameters::positional(&[&key_type, &value_type]))?;
-
-        assert_eq!(ltype.name()?, "MAP");
-        assert_eq!(ltype.param_count()?, 2);
-        assert_eq!(
-            ltype.get_param(0)?.1.type_value_get_inner()?.id()?,
-            LogicalTypeID::Integer
-        );
-        assert_eq!(
-            ltype.get_param(1)?.1.type_value_get_inner()?.id()?,
-            LogicalTypeID::Varchar
-        );
-
-        Ok(())
-    }
-
-    #[test]
     fn test_create_from_id_named() -> crate::Result<()> {
         let conn = Environment::new()?.open(StorageLocation::InMemory)?.connect()?;
 
@@ -340,7 +316,11 @@ mod test {
         let instance = env.open(StorageLocation::InMemory)?;
         let conn = instance.connect()?;
 
-        let ltype = Map::<i32, String>::logical_type(&conn)?;
+        let key_type = Value::from_logical_type(&conn, &i32::logical_type(&conn)?)?;
+        let value_type = Value::from_logical_type(&conn, &String::logical_type(&conn)?)?;
+        let ltype = LogicalType::create(&conn, "map", Parameters::positional(&[&key_type, &value_type]))?;
+        assert_eq!(ltype.name()?, "MAP");
+        assert_eq!(ltype, Map::<i32, String>::logical_type(&conn)?);
 
         let alias_ltype = ltype.with_alias(&conn, "my_map")?;
 

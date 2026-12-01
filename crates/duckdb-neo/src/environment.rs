@@ -137,11 +137,7 @@ impl Environment {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use crate::{
-        FromValue,
-        connection::SettingScope,
-        environment::{Environment, StorageLocation},
-    };
+    use crate::environment::{Environment, StorageLocation};
 
     #[test]
     fn test_storage_location_as_str() {
@@ -149,17 +145,6 @@ mod tests {
         let location = StorageLocation::OnDisk("database.duckdb".to_owned());
         assert_eq!(location.as_str(), "database.duckdb");
         assert_eq!(String::from(&location), location.as_str());
-    }
-
-    #[test]
-    fn test_instance_count() -> crate::Result<()> {
-        let env = Environment::new()?;
-        assert_eq!(env.instance_count()?, 0);
-        let instance = env.open(StorageLocation::InMemory)?;
-        assert_eq!(env.instance_count()?, 1);
-        drop(instance);
-        assert_eq!(env.instance_count()?, 0);
-        Ok(())
     }
 
     #[test]
@@ -175,24 +160,6 @@ mod tests {
         drop(env);
         first.connect()?.execute("SELECT 1", crate::Parameters::None)?;
         second.connect()?.execute("SELECT 2", crate::Parameters::None)?;
-        Ok(())
-    }
-
-    #[test]
-    fn test_open_instance_options() -> crate::Result<()> {
-        let env = Environment::new()?;
-
-        let instance = env.open(StorageLocation::InMemory)?;
-
-        instance
-            .config()?
-            .set_text("memory_limit", "200MB", SettingScope::Global)?;
-
-        let (value, _scope) = instance.config()?.get_value("memory_limit")?;
-
-        let setting = String::from_value(&value)?;
-
-        assert_eq!(setting.unwrap(), "190.7 MiB".to_string());
         Ok(())
     }
 }

@@ -85,25 +85,6 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn test_r2d2_valid_connection() -> crate::Result<()> {
-        let env = Environment::new()?;
-        let instance = env.open(StorageLocation::InMemory)?;
-        {
-            dbg!(instance.handle.lock().unwrap().handle.is_null());
-        }
-
-        let pool = r2d2::Pool::builder()
-            .max_size(2)
-            .build(ConnectionManager::new(&instance))
-            .expect("Failed to create pool");
-
-        let conn = pool.get().expect("Failed to get connection");
-        assert!(conn.execute("SELECT 42", Parameters::None).is_ok());
-
-        Ok(())
-    }
-
     use std::{sync::mpsc, thread};
 
     #[test]

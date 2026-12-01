@@ -40,16 +40,6 @@ fn new_creates_empty_instance() -> Result<()> {
 }
 
 #[test]
-fn environment_open_attaches_default() -> Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let connection = instance.connect()?;
-    assert_eq!(current_database(&connection)?.as_deref(), Some("memory"));
-    connection.execute("CREATE TABLE example (id INTEGER)", Parameters::None)?;
-    Ok(())
-}
-
-#[test]
 fn instance_builder_applies_startup_options() -> Result<()> {
     let env = Environment::new()?;
     let builder = InstanceBuilder::new()

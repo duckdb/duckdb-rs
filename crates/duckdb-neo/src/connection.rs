@@ -460,6 +460,12 @@ mod tests {
 
         conn.execute("SELECT $1", Parameters::positional(&[&(42_i32, "duck")]))?;
 
+        let chunk = conn
+            .query("SELECT $test", Parameters::named(&[("test", &2)]))?
+            .next_chunk()?
+            .unwrap();
+        assert_eq!(chunk.get_vector_at::<i32>(0)?.reader()?.get(0)?, Some(&2));
+
         let mut result = conn.query(
             "SELECT * FROM range(0, 20000) as x where x % $mod = 0",
             Parameters::named(&[("mod", &5)]),
@@ -475,6 +481,7 @@ mod tests {
                 i += 1;
             }
         }
+        assert_eq!(i, 4000);
 
         Ok(())
     }

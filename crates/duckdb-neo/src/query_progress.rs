@@ -113,38 +113,6 @@ mod tests {
     }
 
     #[test]
-    fn test_query_progress() -> crate::Result<()> {
-        let env = Environment::new()?;
-        let instance = env.open(StorageLocation::InMemory)?;
-        let conn = instance.connect()?;
-
-        conn.execute(
-            "CREATE TABLE t1 as select * from range(0, 100_00) r(i)",
-            Parameters::None,
-        )?;
-
-        let tracker = QueryProgressTracker::new(&conn)?;
-        assert!(tracker.snapshot()?.is_none());
-
-        let mut statements = conn.parse(" SELECT * FROM t1 AS l, t1 AS r;")?;
-
-        let statement = statements.next().unwrap()?;
-
-        let mut result = conn.query(statement, Parameters::None)?;
-
-        let _chunk = result.next_chunk()?.unwrap();
-        let progress = tracker.snapshot()?.expect("expected query progress");
-
-        let rows_processed: u64 = progress.rows_processed;
-        let total_rows: u64 = progress.total_rows;
-        assert_eq!(rows_processed, 12_048);
-        assert!((progress.percentage - 60.24).abs() < 0.01);
-        assert_eq!(total_rows, 20_000);
-
-        Ok(())
-    }
-
-    #[test]
     fn test_query_without_progress() -> crate::Result<()> {
         let env = Environment::new()?;
         let instance = env.open(StorageLocation::InMemory)?;

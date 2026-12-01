@@ -281,15 +281,12 @@ fn nested_readers_copy_child_metadata() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn reader_handles_do_not_own_storage() {
+// Reader handles do not own storage.
+const _: () = {
     type Reader<'a> = VectorReader<'a, List<List<i32>>>;
-    assert_eq!(
-        std::mem::size_of::<Reader<'_>>(),
-        std::mem::size_of::<&()>() + std::mem::size_of::<super::CachedReader>()
-    );
+    assert!(size_of::<Reader<'_>>() == size_of::<&()>() + size_of::<super::CachedReader>());
     assert!(!std::mem::needs_drop::<Reader<'_>>());
-}
+};
 
 #[test]
 fn reader_rejects_other_storage_until_explicitly_flattened() -> Result<()> {
@@ -335,11 +332,19 @@ fn reader_handles_native_storage_layouts() -> Result<()> {
                 enumerated,
                 stepped.iter().skip(1).copied().enumerate().collect::<Vec<_>>()
             );
+            if reader.vector().storage_kind() == StorageKind::Constant {
+                // All-constant inputs run on one row; DuckDB broadcasts the result afterwards.
+                assert_eq!(reader.len(), 1);
+                assert_eq!(reader.selection(), Selection::Constant);
+                // SAFETY: The non-NULL constant has one initialized slot.
+                assert_eq!(unsafe { reader.as_slice() }.unwrap(), [i32::MIN]);
+            }
             if reader.vector().storage_kind() == StorageKind::Dictionary {
                 assert!(matches!(reader.cached().storage, ReaderStorage::Dictionary(_)));
-                let Selection::Dictionary(_) = reader.selection() else {
+                let Selection::Dictionary(selection) = reader.selection() else {
                     panic!("dictionary reader must expose its selection");
                 };
+                assert_eq!(selection.len(), 2);
                 let reader = vector.reader()?;
 
                 assert_eq!(reader.iter().collect::<Vec<_>>(), [Some(&i32::MAX), None]);
@@ -352,6 +357,13 @@ fn reader_handles_native_storage_layouts() -> Result<()> {
             }
             for (index, value) in reader.iter().enumerate() {
                 output.writer()?.set_option(index, value)?;
+            }
+            if vector.storage_kind() == StorageKind::Dictionary {
+                // Flattening keeps the logical rows.
+                vector.flatten()?;
+                assert_eq!(vector.storage_kind(), StorageKind::Flat);
+                let flattened = vector.reader()?.iter().map(|value| value.copied()).collect::<Vec<_>>();
+                assert_eq!(flattened, stepped);
             }
             Ok(())
         },

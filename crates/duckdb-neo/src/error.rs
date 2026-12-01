@@ -354,6 +354,7 @@ mod tests {
         }
         assert_eq!(crate::render_identifier_quoted("hello")?, "hello");
         assert_eq!(crate::render_identifier_quoted("a\"b")?, "\"a\"\"b\"");
+        assert_eq!(crate::render_identifier_quoted("10")?, "\"10\"");
         let name = QualifiedName::from_parts(&["main", "a\"b"])?;
         assert_eq!(name.render()?, "main.\"a\"\"b\"");
         Ok(())

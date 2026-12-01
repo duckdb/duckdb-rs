@@ -315,14 +315,13 @@ mod tests {
         );
     }
 
-    #[test]
-    fn test_property_traits() {
-        fn assert_traits<T: Copy + Eq + std::hash::Hash>() {}
+    const _: () = {
+        const fn assert_traits<T: Copy + Eq + std::hash::Hash>() {}
 
         assert_traits::<LogicalTypeID>();
         assert_traits::<FunctionPropertyStability>();
         assert_traits::<FunctionPropertyCollation>();
         assert_traits::<FunctionProperty>();
         assert_traits::<AggregateFunctionProperty>();
-    }
+    };
 }

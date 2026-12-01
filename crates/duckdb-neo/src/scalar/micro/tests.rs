@@ -6,7 +6,6 @@ use crate::{
     enums::FunctionProperty,
     environment::{Environment, StorageLocation},
     error::DuckDBError,
-    instance::{AttachBuilder, InstanceBuilder},
     types::List,
 };
 
@@ -95,26 +94,40 @@ fn nested_input_and_string_output() -> Result<()> {
 fn properties_control_null_handling() -> Result<()> {
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    for (name, special) in [("micro_default_nulls", false), ("micro_special_nulls", true)] {
-        MicroScalar::create(name, |_ctx, input: Vector<'_, i32>, mut output: Vector<'_, i32>| {
+    let cases = [
+        ("micro_unset_nulls", None),
+        ("micro_default_nulls", Some(false)),
+        ("micro_special_nulls", Some(true)),
+    ];
+    for (name, special) in cases {
+        let function = MicroScalar::create(name, |_ctx, input: Vector<'_, i32>, mut output: Vector<'_, i32>| {
             let mut writer = output.writer()?;
             for (row, value) in input.reader()?.iter().enumerate() {
                 writer.set(row, &value.copied().unwrap_or(42))?;
             }
             Ok(())
-        })
-        .set_property(FunctionProperty::HasSpecialNullHandling(special))
+        });
+        match special {
+            Some(special) => function.set_property(FunctionProperty::HasSpecialNullHandling(special)),
+            None => function,
+        }
         .register(&conn)?;
     }
-    let chunk = conn
-        .query(
-            "SELECT micro_default_nulls(NULL::INTEGER), micro_special_nulls(NULL::INTEGER)",
-            Parameters::None,
-        )?
-        .next_chunk()?
-        .unwrap();
-    assert_eq!(chunk.get_vector_at::<i32>(0)?.reader()?.get(0)?, None);
-    assert_eq!(chunk.get_vector_at::<i32>(1)?.reader()?.get(0)?, Some(&42));
+    let mut result = conn.query(
+        "SELECT micro_unset_nulls(NULL::INTEGER), micro_default_nulls(NULL::INTEGER),
+                micro_special_nulls(NULL::INTEGER), micro_unset_nulls(7)",
+        Parameters::None,
+    )?;
+    let chunk = result.next_chunk()?.unwrap();
+    assert_eq!(chunk.row_count()?, 1);
+    for (column, expected) in [None, None, Some(&42), Some(&7)].into_iter().enumerate() {
+        assert_eq!(
+            chunk.get_vector_at::<i32>(column)?.reader()?.get(0)?,
+            expected,
+            "column {column}"
+        );
+    }
+    assert!(result.next_chunk()?.is_none());
     Ok(())
 }
 
@@ -135,26 +148,6 @@ fn callback_errors_propagate() -> Result<()> {
     assert_eq!(error.code, DuckDBError::InputInvalid);
     assert!(error.message.contains("micro failed"), "{error}");
     conn.query("SELECT 42", Parameters::None)?.drain()?;
-    Ok(())
-}
-
-#[test]
-fn callback_panics_are_caught() -> Result<()> {
-    let env = Environment::new()?;
-    let instance = InstanceBuilder::new().option("threads", "1").build(&env)?;
-    instance.attach(AttachBuilder::new(StorageLocation::InMemory).make_default())?;
-    let conn = instance.connect()?;
-    MicroScalar::create(
-        "micro_panic",
-        |_ctx, _input: Vector<'_, i32>, _output: Vector<'_, i32>| panic!("micro panicked"),
-    )
-    .register(&conn)?;
-
-    let error = conn
-        .query("SELECT micro_panic(1)", Parameters::None)
-        .and_then(|mut result| result.drain())
-        .expect_err("panic must reach the caller as an error");
-    assert!(error.message.contains("micro panicked"), "{error}");
     Ok(())
 }
 

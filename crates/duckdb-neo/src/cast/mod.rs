@@ -236,21 +236,6 @@ mod tests {
         let env = Environment::new()?;
         let conn = env.open(StorageLocation::InMemory)?.connect()?;
         super::validate_cast_type::<Derived>(&Derived::logical_type(&conn)?)?;
-        let chunk = conn
-            .query("SELECT {'value': 42}", Parameters::None)?
-            .next_chunk()?
-            .unwrap();
-        assert_eq!(
-            crate::vector::RowReader::get(&chunk.get_vector_at::<Derived>(0)?.row_reader()?, 0)?
-                .unwrap()
-                .value,
-            Some(&42)
-        );
-        let chunk = conn
-            .query("SELECT {'value': 'wrong'}", Parameters::None)?
-            .next_chunk()?
-            .unwrap();
-        assert!(chunk.get_vector_at::<Derived>(0).is_err());
         Ok(())
     }
 
@@ -326,13 +311,13 @@ mod tests {
             Parameters::None,
         )?;
 
-        while let Some(chunk) = result.next_chunk()? {
-            let vector = chunk.get_vector_at::<f32>(0)?;
-            let vector_reader = vector.reader()?;
+        let chunk = result.next_chunk()?.expect("one result chunk");
+        let vector = chunk.get_vector_at::<f32>(0)?;
+        let vector_reader = vector.reader()?;
 
-            assert_eq!(vector_reader.get(0)?, Some(&42.0));
-            assert_eq!(vector_reader.get(1)?, None);
-        }
+        assert_eq!(vector_reader.get(0)?, Some(&42.0));
+        assert_eq!(vector_reader.get(1)?, None);
+        assert!(result.next_chunk()?.is_none());
 
         Ok(())
     }

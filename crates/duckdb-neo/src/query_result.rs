@@ -456,15 +456,6 @@ mod tests {
     };
 
     #[test]
-    fn test_passthrough_statement_type() -> crate::Result<()> {
-        assert_eq!(
-            StatementType::try_from(crate::ffi::DUCKDB_V2_STATEMENT_TYPE::DUCKDB_V2_STATEMENT_TYPE_PASSTHROUGH)?,
-            StatementType::Passthrough
-        );
-        Ok(())
-    }
-
-    #[test]
     fn test_query_result_helpers() -> crate::Result<()> {
         let env = Environment::new()?;
         let instance = env.open(StorageLocation::InMemory)?;

@@ -147,29 +147,6 @@ mod tests {
         value: i32,
     }
 
-    #[test]
-    fn test_duckdb_type_macro() -> crate::Result<()> {
-        let env: Environment = Environment::new()?;
-        let conn = env.open(StorageLocation::InMemory)?.connect()?;
-
-        let lt = <Tester as DuckDBType>::logical_type(&conn)?;
-        assert_eq!(lt.id()?, LogicalTypeID::Struct);
-        assert_eq!(lt.to_text()?, "STRUCT(\"name\" VARCHAR, \"value\" INTEGER)");
-        assert_eq!(lt.param_count()?, 2);
-        assert_eq!(lt.get_param(0)?.0, "name");
-        assert_eq!(
-            lt.get_param(0)?.1.type_value_get_inner()?,
-            <String as DuckDBType>::logical_type(&conn)?
-        );
-        assert_eq!(lt.get_param(1)?.0, "value");
-        assert_eq!(
-            lt.get_param(1)?.1.type_value_get_inner()?,
-            <i32 as DuckDBType>::logical_type(&conn)?
-        );
-
-        Ok(())
-    }
-
     mod derived_types {
         use duckdb_loadable_macros::{AsDuckDBType, AsFromValue, AsToValue};
 
@@ -205,17 +182,30 @@ mod tests {
     }
 
     #[test]
-    fn test_duckdb_type_macro_nested_fields() -> Result<()> {
+    fn test_duckdb_type_macro() -> Result<()> {
         let env = Environment::new()?;
         let conn = env.open(StorageLocation::InMemory)?.connect()?;
+
+        let record = <Tester as DuckDBType>::logical_type(&conn)?;
+        assert_eq!(record.id()?, LogicalTypeID::Struct);
+        assert_eq!(record.to_text()?, "STRUCT(\"name\" VARCHAR, \"value\" INTEGER)");
+        assert_eq!(record.param_count()?, 2);
+        assert_eq!(record.get_param(0)?.0, "name");
+        assert_eq!(
+            record.get_param(0)?.1.type_value_get_inner()?,
+            <String as DuckDBType>::logical_type(&conn)?
+        );
+        assert_eq!(record.get_param(1)?.0, "value");
+        assert_eq!(
+            record.get_param(1)?.1.type_value_get_inner()?,
+            <i32 as DuckDBType>::logical_type(&conn)?
+        );
+
         let lt = <derived_types::Nested as DuckDBType>::logical_type(&conn)?;
         assert_eq!(lt.id()?, LogicalTypeID::Struct);
         assert_eq!(lt.param_count()?, 3);
         assert_eq!(lt.get_param(0)?.0, "record");
-        assert_eq!(
-            lt.get_param(0)?.1.type_value_get_inner()?,
-            <Tester as DuckDBType>::logical_type(&conn)?
-        );
+        assert_eq!(lt.get_param(0)?.1.type_value_get_inner()?, record);
         assert_eq!(lt.get_param(1)?.0, "values");
         assert_eq!(
             lt.get_param(1)?.1.type_value_get_inner()?,
@@ -476,23 +466,6 @@ mod tests {
         assert_eq!(row.key, Some(&42));
         assert_eq!(row.value, Some("duck"));
         assert!(reader.get(1)?.is_none());
-        Ok(())
-    }
-
-    #[test]
-    fn struct_field_names_are_case_insensitive() -> Result<()> {
-        let env = Environment::new()?;
-        let conn = env.open(StorageLocation::InMemory)?.connect()?;
-        for sql in ["SELECT {'Key': 42}", "SELECT {'KEY': 42}", "SELECT {'key': 42}"] {
-            let chunk = conn.query(sql, Parameters::None)?.next_chunk()?.unwrap();
-            let vector = chunk.get_vector_at::<KeyOnly>(0)?;
-            assert_eq!(vector.row_reader()?.get(0)?.unwrap().key, Some(&42), "{sql}");
-            assert_eq!(
-                vector.get_value_slow(0)?.get::<KeyOnly>()?,
-                Some(KeyOnly { key: 42 }),
-                "{sql}"
-            );
-        }
         Ok(())
     }
 

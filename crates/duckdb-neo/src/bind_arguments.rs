@@ -371,11 +371,11 @@ mod tests {
             input: &mut VectorCollection,
             output: Vector<'_, Unknown>,
         ) -> Result<()> {
-            let rows = input.row_count()?;
+            let input = input.get_vector_at::<i32>(0)?;
             let mut output = output.cast::<i32>()?;
-            output.set_size(rows)?;
-            for row in 0..rows {
-                output.writer()?.set_option(row, Some(&0))?;
+            output.set_size(input.len())?;
+            for (row, value) in input.reader()?.iter().enumerate() {
+                output.writer()?.set_option(row, value)?;
             }
             Ok(())
         }
@@ -459,9 +459,15 @@ mod tests {
         assert_eq!(drain_binds(&constants), Some(None));
         conn.execute("SELECT probe(x::INTEGER) FROM range(3) t(x)", Parameters::None)?;
         assert_eq!(drain_binds(&constants), None);
+        // An unbound prepared parameter is not a constant, so binding must not fail.
         let statement = conn.parse("SELECT probe(?::INTEGER)")?.next().unwrap()?;
-        statement.prepare(&conn, true)?;
+        let prepared = statement.prepare(&conn, true)?;
         assert_eq!(drain_binds(&constants), None);
+        let chunk = prepared
+            .execute(Parameters::positional(&[&5_i32]))?
+            .next_chunk()?
+            .expect("one result chunk");
+        assert_eq!(chunk.get_vector_at::<i32>(0)?.reader()?.get(0)?, Some(&5));
         Ok(())
     }
 }
