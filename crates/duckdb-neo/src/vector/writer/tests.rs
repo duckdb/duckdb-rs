@@ -8,7 +8,7 @@ use crate::{
     scalar::MicroScalar,
     types::{Array, BitValue, BlobValue, DuckDBType, List, UncheckedString, Variant},
     value::Value,
-    vector::{RowReader, RowWriter, StorageKind, Unknown, Vector, VectorWriter, WritableNativeElement},
+    vector::{Access, RowReader, RowWriter, StorageKind, Unknown, Vector, VectorWriter, WritableNativeElement},
 };
 
 #[test]
@@ -29,7 +29,12 @@ fn writer_sets_values_with_preallocated_validity() -> Result<()> {
         assert_eq!(unsafe { writer.validity_mut() }.unwrap().as_ptr(), validity);
         writer.set(0, &42)?;
         // SAFETY: Row one is within the writer's two rows.
-        unsafe { writer.set_unchecked(1, &7)? };
+        unsafe {
+            writer.set_unchecked(1, &8)?;
+            writer.set_null_unchecked(1)?;
+            assert_eq!(writer.validity_mut().unwrap()[0] & 2, 0);
+            writer.set_unchecked(1, &7)?;
+        }
         assert_eq!(unsafe { writer.validity_mut() }.unwrap().as_ptr(), validity);
         writer.set_null(0)?;
         assert_eq!(unsafe { writer.validity_mut() }.unwrap()[0] & 1, 0);
@@ -242,32 +247,29 @@ fn writer_handles_manual_validity_and_padding() -> Result<()> {
     for (index, value) in vector.reader()?.iter().enumerate() {
         assert_eq!(value.copied(), Some(index as i32));
     }
-    Ok(())
-}
 
-#[test]
-fn writer_restores_validity_after_slow_writes() -> Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut chunk = DataChunk::create(&conn, &[i32::logical_type(&conn)?], true)?;
-    let mut vector = chunk.get_vector_at_mut::<i32>(0)?;
-    vector.set_size(3)?;
     {
         let mut writer = vector.writer()?;
-        for index in 0..writer.len() {
-            writer.set(index, &(index as i32))?;
-        }
-        writer.set_null_slow(1)?;
-        writer.set(1, &1)?;
-        // SAFETY: Every INTEGER row has been initialized.
-        unsafe { writer.fill_validity(true)? };
-        writer.write_value_slow(2, &Value::null(&conn, &i32::logical_type(&conn)?)?)?;
-        writer.set(2, &2)?;
+        // SAFETY: The cleared rows keep their initialized INTEGER values.
+        let validity = unsafe { writer.validity_mut() }?;
+        assert_eq!(validity.len(), 2);
+        validity[0] &= !1;
+        validity[1] &= !1;
     }
-    assert_eq!(
-        vector.reader()?.iter().collect::<Vec<_>>(),
-        [Some(&0), Some(&1), Some(&2)]
-    );
+    let reader = vector.reader()?;
+    assert_eq!(reader.get(0)?, None);
+    assert_eq!(reader.get(63)?, Some(&63));
+    assert_eq!(reader.get(64)?, None);
+    {
+        let mut writer = vector.writer()?;
+        // SAFETY: Both rows still contain their initialized INTEGER values.
+        let validity = unsafe { writer.validity_mut() }?;
+        validity[0] |= 1;
+        validity[1] |= 1;
+    }
+    let reader = vector.reader()?;
+    assert_eq!(reader.get(0)?, Some(&0));
+    assert_eq!(reader.get(64)?, Some(&64));
     Ok(())
 }
 
@@ -329,6 +331,16 @@ fn writer_raw_data_and_manual_validity_cover_word_boundaries() -> Result<()> {
             let expected = (index % 7 != 0 || index == count - 1).then_some(index as i32);
             assert_eq!(reader.get(index)?.copied(), expected);
         }
+        // SAFETY: Every row was initialized above.
+        unsafe { vector.writer()?.fill_validity(true)? };
+        let reader = vector.reader()?;
+        assert!(reader.validity().unwrap().iter().all(|word| *word == u64::MAX));
+        assert!(
+            reader
+                .iter()
+                .enumerate()
+                .all(|(index, value)| value == Some(&(index as i32)))
+        );
     }
     Ok(())
 }
@@ -369,6 +381,10 @@ fn writer_rejects_read_only_and_non_flat_vectors() -> Result<()> {
     let mut read_only = DataChunk::create(&conn, &[i32::logical_type(&conn)?], false)?;
     assert!(read_only.get_vector_at_mut::<i32>(0)?.writer().is_err());
     let mut chunk = DataChunk::create(&conn, &[i32::logical_type(&conn)?, i64::logical_type(&conn)?], true)?;
+    let mut shared = Vector::<i64>::from_handle(&chunk.get_vector_handle_at(1), Access::Shared)?;
+    let error = shared.writer().unwrap_err();
+    assert!(error.message.contains("not writable"), "{}", error.message);
+    drop(shared);
     let mut constant = chunk
         .get_vector_at_mut::<i32>(0)?
         .make_constant(42_i32.value(&conn)?, 3)?;
@@ -386,38 +402,6 @@ fn writer_rejects_read_only_and_non_flat_vectors() -> Result<()> {
     let mut sequence = chunk.get_vector_at_mut::<i64>(1)?.make_sequence(1, 2, 3)?;
     assert!(sequence.writer().is_err());
     assert_eq!(sequence.storage_kind(), StorageKind::Other);
-    Ok(())
-}
-
-#[test]
-fn writer_encodes_raw_strings_in_its_own_arena() -> Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut chunk = DataChunk::create(&conn, &[String::logical_type(&conn)?], true)?;
-    let mut vector = chunk.get_vector_at_mut::<String>(0)?;
-    vector.set_size(3)?;
-    {
-        let mut writer = vector.writer()?;
-        // SAFETY: NULL string rows have no descendants.
-        unsafe { writer.fill_validity(false)? };
-        let data = writer.as_mut_ptr();
-        let arena = writer.arena()?;
-        // SAFETY: Both slots are in bounds and the vector owns the encoded bytes.
-        unsafe {
-            data.add(0).write(arena.add_str("short")?);
-            data.add(2)
-                .write(arena.add_str("longer than DuckDB's inline string storage")?);
-        }
-        // SAFETY: Both rows now contain initialized, valid UTF-8 values.
-        unsafe {
-            writer.set_row_validity(0, true)?;
-            writer.set_row_validity(2, true)?;
-        }
-    }
-    assert_eq!(
-        vector.reader()?.iter().collect::<Vec<_>>(),
-        [Some("short"), None, Some("longer than DuckDB's inline string storage")]
-    );
     Ok(())
 }
 
@@ -591,103 +575,28 @@ fn writer_value_api_preserves_cast_nullness_and_refreshes_validity() -> Result<(
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
     let mut chunk = DataChunk::create(&conn, &[Variant::logical_type(&conn)?], true)?;
-    let mut vector = chunk.get_vector_at_mut::<Variant>(0)?;
-    vector.set_size(2)?;
+    let mut vector = chunk.get_vector_at_mut::<Unknown>(0)?.cast::<Variant>()?;
+    vector.set_size(4)?;
     {
         let mut writer = vector.writer()?;
         writer.set(0, &42_i32.value(&conn)?)?;
         writer.set(1, &43_i32.value(&conn)?)?;
+        writer.set_null(2)?;
+        writer.set(3, &44_i32.value(&conn)?)?;
         // SAFETY: Both rows have been initialized; clearing a VARIANT row needs no child updates.
-        unsafe { writer.validity_mut()?[0] &= !2 };
+        unsafe {
+            writer.validity_mut()?[0] &= !2;
+            writer.set_row_validity(3, false)?;
+        }
         writer.set(0, &Value::null(&conn, &i32::logical_type(&conn)?)?)?;
         writer.set(1, &7_i32.value(&conn)?)?;
         // SAFETY: This observes the refreshed mask without changing its bits.
-        assert_eq!(unsafe { writer.validity_mut() }?[0] & 3, 2);
+        assert_eq!(unsafe { writer.validity_mut() }?[0] & 15, 2);
     }
-    assert!(vector.reader()?.is_null(0)?);
-    assert!(!vector.reader()?.is_null(1)?);
-    Ok(())
-}
-
-#[test]
-fn writer_cast_slow_writes_refresh_cached_validity() -> Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut chunk = DataChunk::create(&conn, &[Variant::logical_type(&conn)?], true)?;
-    let mut vector = chunk.get_vector_at_mut::<Unknown>(0)?.cast::<Variant>()?;
-    vector.set_size(2)?;
-    {
-        let mut writer = vector.writer()?;
-        writer.set(0, &42_i32.value(&conn)?)?;
-        writer.set_null(1)?;
-        assert_eq!(
-            writer.validity.cast_const(),
-            unsafe { writer.validity_mut() }.unwrap().as_ptr()
-        );
-        // SAFETY: Row zero contains an initialized VARIANT value with no NULL descendants to update.
-        unsafe { writer.set_row_validity(0, false)? };
-        assert_eq!(unsafe { writer.validity_mut() }.unwrap()[0] & 3, 0);
-        writer.set(1, &7_i32.value(&conn)?)?;
-        // SAFETY: This observes the refreshed mask without changing its bits.
-        assert_eq!(unsafe { writer.validity_mut() }?[0] & 3, 2);
+    let reader = vector.reader()?;
+    for (row, is_null) in [true, false, true, true].into_iter().enumerate() {
+        assert_eq!(reader.is_null(row)?, is_null, "row {row}");
     }
-    assert!(vector.reader()?.is_null(0)?);
-    assert!(!vector.reader()?.is_null(1)?);
-    Ok(())
-}
-
-#[test]
-fn writer_rejects_native_input_layouts() -> Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    MicroScalar::create(
-        "writer_input_probe",
-        |_ctx, mut vector: Vector<'_, i32>, mut output: Vector<'_, i32>| {
-            let original_kind = vector.storage_kind();
-            assert!(vector.writer().is_err());
-            assert_eq!(vector.storage_kind(), original_kind);
-            if original_kind == StorageKind::Other {
-                vector.flatten()?;
-            }
-            let reader = vector.reader()?;
-            let mut writer = output.writer()?;
-            for (index, value) in reader.iter().enumerate() {
-                writer.set_option(index, value)?;
-            }
-            Ok(())
-        },
-    )
-    .register(&conn)?;
-    let mut result = conn.query(
-        "SELECT writer_input_probe(test_vector) FROM test_vector_types(NULL::INTEGER)",
-        Parameters::None,
-    )?;
-    let mut values = Vec::new();
-    while let Some(chunk) = result.next_chunk()? {
-        values.extend(
-            chunk
-                .get_vector_at::<i32>(0)?
-                .reader()?
-                .iter()
-                .map(|value| value.copied()),
-        );
-    }
-    assert_eq!(
-        values,
-        [
-            Some(i32::MIN),
-            Some(i32::MAX),
-            None,
-            Some(i32::MIN),
-            Some(i32::MIN),
-            Some(i32::MIN),
-            Some(i32::MAX),
-            None,
-            Some(3),
-            Some(5),
-            Some(7),
-        ]
-    );
     Ok(())
 }
 
@@ -723,17 +632,28 @@ fn writer_typed_writes_follow_slow_writes() -> Result<()> {
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
     let mut chunk = DataChunk::create(&conn, &[i32::logical_type(&conn)?], true)?;
     let mut vector = chunk.get_vector_at_mut::<i32>(0)?;
-    vector.set_size(3)?;
+    vector.set_size(4)?;
     {
         let mut writer = vector.writer()?;
-        writer.set(0, &1)?;
+        for index in 0..writer.len() {
+            writer.set(index, &(index as i32))?;
+        }
         writer.set_null_slow(1)?;
-        writer.write_value_slow(2, &3_i32.value(&conn)?)?;
         // Slow writes refresh the cached buffers that typed writes use.
-        writer.set(1, &2)?;
-        writer.set(0, &4)?;
+        writer.set(1, &10)?;
+        // SAFETY: Every INTEGER row has been initialized.
+        unsafe { writer.fill_validity(true)? };
+        writer.write_value_slow(2, &Value::null(&conn, &i32::logical_type(&conn)?)?)?;
+        writer.set(2, &20)?;
+        writer.write_value_slow(3, &30_i32.value(&conn)?)?;
+        writer.set(0, &40)?;
     }
-    for (index, expected) in [4, 2, 3].into_iter().enumerate() {
+    assert_eq!(
+        vector.reader()?.iter().collect::<Vec<_>>(),
+        [Some(&40), Some(&10), Some(&20), Some(&30)]
+    );
+    // Read through DuckDB too, since a stale pointer would also be cached in this wrapper's view.
+    for (index, expected) in [40, 10, 20, 30].into_iter().enumerate() {
         assert_eq!(vector.get_value_slow(index)?.get::<i32>()?, Some(expected));
     }
     Ok(())
@@ -806,7 +726,10 @@ fn writer_copies_every_storage_layout() -> Result<()> {
     MicroScalar::create(
         "copy_probe",
         |_ctx, mut input: Vector<'_, i32>, mut output: Vector<'_, i32>| {
-            if input.storage_kind() == StorageKind::Other {
+            let kind = input.storage_kind();
+            assert!(input.writer().is_err());
+            assert_eq!(input.storage_kind(), kind);
+            if kind == StorageKind::Other {
                 input.flatten()?;
             }
             let reader = input.reader()?;

@@ -335,11 +335,19 @@ fn reader_handles_native_storage_layouts() -> Result<()> {
                 enumerated,
                 stepped.iter().skip(1).copied().enumerate().collect::<Vec<_>>()
             );
+            if reader.vector().storage_kind() == StorageKind::Constant {
+                // All-constant inputs run on one row; DuckDB broadcasts the result afterwards.
+                assert_eq!(reader.len(), 1);
+                assert_eq!(reader.selection(), Selection::Constant);
+                // SAFETY: The non-NULL constant has one initialized slot.
+                assert_eq!(unsafe { reader.as_slice() }.unwrap(), [i32::MIN]);
+            }
             if reader.vector().storage_kind() == StorageKind::Dictionary {
                 assert!(matches!(reader.cached().storage, ReaderStorage::Dictionary(_)));
-                let Selection::Dictionary(_) = reader.selection() else {
+                let Selection::Dictionary(selection) = reader.selection() else {
                     panic!("dictionary reader must expose its selection");
                 };
+                assert_eq!(selection.len(), 2);
                 let reader = vector.reader()?;
 
                 assert_eq!(reader.iter().collect::<Vec<_>>(), [Some(&i32::MAX), None]);
@@ -352,6 +360,13 @@ fn reader_handles_native_storage_layouts() -> Result<()> {
             }
             for (index, value) in reader.iter().enumerate() {
                 output.writer()?.set_option(index, value)?;
+            }
+            if vector.storage_kind() == StorageKind::Dictionary {
+                // Flattening keeps the logical rows.
+                vector.flatten()?;
+                assert_eq!(vector.storage_kind(), StorageKind::Flat);
+                let flattened = vector.reader()?.iter().map(|value| value.copied()).collect::<Vec<_>>();
+                assert_eq!(flattened, stepped);
             }
             Ok(())
         },

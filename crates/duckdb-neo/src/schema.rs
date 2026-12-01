@@ -124,6 +124,8 @@ mod tests {
 
     #[test]
     fn test_schema_accessors() -> crate::Result<()> {
+        use crate::{AsRaw, FromRaw};
+
         let env = Environment::new()?;
         let instance = env.open(StorageLocation::InMemory)?;
         let conn = instance.connect()?;
@@ -137,17 +139,8 @@ mod tests {
         assert_eq!(fields.len(), 1);
         assert_eq!(fields.next().transpose()?, Some(schema.get(0)?));
         assert!(fields.next().is_none());
-        Ok(())
-    }
+        drop(fields);
 
-    #[test]
-    fn test_schema_raw_round_trip() -> crate::Result<()> {
-        use crate::{AsRaw, FromRaw};
-
-        let env = Environment::new()?;
-        let instance = env.open(StorageLocation::InMemory)?;
-        let conn = instance.connect()?;
-        let schema = conn.query("SELECT 42 AS answer", Parameters::None)?.schema()?;
         // SAFETY: ownership is transferred from schema to the replacement wrapper.
         let raw = unsafe { schema.get_raw() };
         std::mem::forget(schema);

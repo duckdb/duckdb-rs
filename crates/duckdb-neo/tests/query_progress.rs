@@ -15,9 +15,9 @@ fn test_owned_progress_snapshots() -> duckdb_neo::Result<()> {
     let mut result = connection.query("SELECT * FROM data AS a, data AS b", Parameters::None)?;
     assert!(result.next_chunk()?.is_some());
     let progress = tracker.snapshot()?.expect("query should publish progress");
-    assert!((0.0..=100.0).contains(&progress.percentage));
-    assert!(progress.rows_processed > 0);
-    assert!(progress.total_rows >= progress.rows_processed);
+    assert_eq!(progress.rows_processed, 12_048);
+    assert_eq!(progress.total_rows, 20_000);
+    assert!((progress.percentage - 60.24).abs() < 0.01);
     for _ in 0..32 {
         assert_eq!(tracker.snapshot()?, Some(progress));
     }

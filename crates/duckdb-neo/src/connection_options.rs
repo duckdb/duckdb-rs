@@ -228,6 +228,9 @@ mod test {
         assert_eq!(i64::from_value(&value)?, Some(2));
         assert_eq!(scope, SettingScope::Global);
         assert!(config.try_get_value("unknown_config_option")?.is_none());
+        config.set_text("memory_limit", "200MB", SettingScope::Global)?;
+        let (value, _scope) = config.get_value("memory_limit")?;
+        assert_eq!(String::from_value(&value)?.as_deref(), Some("190.7 MiB"));
         let options = config.options().collect::<crate::Result<Vec<_>>>()?;
         assert_eq!(options.len(), config.count()?);
         assert!(
@@ -252,28 +255,6 @@ mod test {
             std::thread::spawn(move || option.canonical_name()).join().unwrap()?,
             "threads"
         );
-        Ok(())
-    }
-
-    #[test]
-    fn test_connection_options_get() -> crate::Result<()> {
-        let env = Environment::new()?;
-        let instance = env.open(StorageLocation::InMemory)?;
-        let conn = instance.connect()?;
-
-        let mut options = vec![];
-
-        let config = instance.config()?;
-
-        for i in 0..config.count()? {
-            options.push(config.get_by_index(i)?);
-        }
-
-        assert_eq!(
-            options[0].canonical_name()?,
-            conn.config()?.get_by_index(0)?.canonical_name()?
-        );
-
         Ok(())
     }
 

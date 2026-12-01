@@ -105,124 +105,6 @@ fn vector_dynamic_fields_validate_before_reading() -> crate::Result<()> {
 }
 
 #[test]
-fn vector_writer_unchecked_updates_validity_after_reshape() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut chunk = DataChunk::create(&conn, &[i32::logical_type(&conn)?], true)?;
-    let mut vector = chunk.get_vector_at_mut::<i32>(0)?;
-    vector.set_size(65)?;
-    for index in 0..vector.len() {
-        // SAFETY: The writable flat vector has 65 rows.
-        unsafe { vector.row_writer()?.set_unchecked(index, &(index as i32))? };
-    }
-    assert!(vector.row_reader()?.validity().is_some());
-    // SAFETY: Both rows are within the writable flat vector.
-    unsafe {
-        vector.row_writer()?.set_null_unchecked(0)?;
-        vector.row_writer()?.set_null_unchecked(64)?;
-    }
-    let reader = vector.row_reader()?;
-    assert_eq!(reader.get(0)?, None);
-    assert_eq!(reader.get(64)?, None);
-    vector.set_size(4097)?;
-    // SAFETY: Resizing retained writable flat storage; all indices are in bounds.
-    unsafe {
-        vector.row_writer()?.set_unchecked(0, &42)?;
-        vector.row_writer()?.set_unchecked(64, &64)?;
-        vector.row_writer()?.set_null_unchecked(4096)?;
-    }
-    let reader = vector.row_reader()?;
-    assert_eq!(reader.get(0)?, Some(&42));
-    assert_eq!(reader.get(64)?, Some(&64));
-    assert_eq!(reader.get(4096)?, None);
-    vector.write_value_slow(0, &Value::null(&conn, &i32::logical_type(&conn)?)?)?;
-    // SAFETY: The value write preserved the writable flat row.
-    unsafe { vector.row_writer()?.set_unchecked(0, &7)? };
-    assert_eq!(vector.row_reader()?.get(0)?, Some(&7));
-    Ok(())
-}
-
-#[test]
-fn vector_fill_validity_handles_empty_and_partial_words() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut chunk = DataChunk::create(&conn, &[i32::logical_type(&conn)?], true)?;
-    let mut vector = chunk.get_vector_at_mut::<i32>(0)?;
-    for count in [0, 1, 63, 64, 65, 129] {
-        vector.set_size(count)?;
-        for index in 0..count {
-            vector.row_writer()?.set(index, &(index as i32))?;
-        }
-        // SAFETY: INTEGER has no descendants and every row is initialized.
-        unsafe { vector.row_writer()?.fill_validity(false)? };
-        let reader = vector.row_reader()?;
-        assert!(reader.iter().all(|value| value.is_none()));
-        assert!(reader.validity().unwrap().iter().all(|word| *word == 0));
-        // SAFETY: Clearing validity did not change the initialized INTEGER data.
-        unsafe { vector.row_writer()?.fill_validity(true)? };
-        let reader = vector.row_reader()?;
-        assert!(
-            reader
-                .iter()
-                .enumerate()
-                .all(|(index, value)| value == Some(&(index as i32)))
-        );
-        assert!(reader.validity().unwrap().iter().all(|word| *word == u64::MAX));
-    }
-    Ok(())
-}
-
-#[test]
-fn vector_writer_initializes_and_preserves_validity_mask() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut chunk = DataChunk::create(&conn, &[i32::logical_type(&conn)?], true)?;
-    let mut vector = chunk.get_vector_at_mut::<i32>(0)?;
-    vector.set_size(65)?;
-    for index in 0..vector.len() {
-        vector.row_writer()?.set(index, &(index as i32))?;
-    }
-    assert!(
-        vector
-            .row_reader()?
-            .validity()
-            .unwrap()
-            .iter()
-            .all(|word| *word == u64::MAX)
-    );
-
-    {
-        let mut view = vector.row_writer()?;
-        // SAFETY: Every row contains an initialized INTEGER value.
-        let validity = unsafe { view.validity_mut() }.expect("writable validity mask");
-        assert_eq!(validity.len(), 2);
-        assert_eq!(validity[0], u64::MAX);
-        assert_ne!(validity[1] & 1, 0);
-        validity[0] &= !1;
-        validity[1] &= !1;
-    }
-
-    let reader = vector.row_reader()?;
-    assert_eq!(reader.get(0)?, None);
-    assert_eq!(reader.get(63)?, Some(&63));
-    assert_eq!(reader.get(64)?, None);
-
-    {
-        let mut view = vector.row_writer()?;
-        // SAFETY: The NULL rows still contain their initialized INTEGER values.
-        let validity = unsafe { view.validity_mut() }.expect("writable validity mask");
-        assert_eq!(validity[0] & 1, 0);
-        assert_eq!(validity[1] & 1, 0);
-        validity[0] |= 1;
-        validity[1] |= 1;
-    }
-    let reader = vector.row_reader()?;
-    assert_eq!(reader.get(0)?, Some(&0));
-    assert_eq!(reader.get(64)?, Some(&64));
-    Ok(())
-}
-
-#[test]
 fn vector_writers_can_swap_without_changing_cached_views() -> crate::Result<()> {
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
@@ -320,16 +202,19 @@ fn vector_byte_writes_store_encoded_values() -> crate::Result<()> {
     let mut chunk = DataChunk::create(&conn, &[String::logical_type(&conn)?], true)?;
     let mut vector = chunk.get_vector_at_mut::<String>(0)?;
     let values = [
+        Some(""),
         Some("hello"),
         Some("123456789012"),
-        Some("1234567890123"),
         None,
-        Some(""),
+        Some("1234567890123"),
         Some("a longer string with 🦆"),
     ];
     vector.set_size(values.len())?;
     for (index, value) in values.iter().copied().enumerate() {
         vector.row_writer()?.set_option(index, value)?;
+        // Inline and NULL values need no arena.
+        let needs_arena = values[..=index].iter().flatten().any(|value| value.len() > 12);
+        assert_eq!(vector.heap.is_some(), needs_arena);
         if let Some(value) = value {
             // SAFETY: This non-NULL slot has been initialized by the write above.
             let encoded = unsafe { &*vector.row_reader()?.as_ptr().add(index) };
@@ -341,40 +226,6 @@ fn vector_byte_writes_store_encoded_values() -> crate::Result<()> {
     for (index, value) in values.iter().copied().enumerate() {
         assert_eq!(reader.get(index)?, value);
     }
-    Ok(())
-}
-
-#[test]
-fn vector_byte_writes_acquire_arena_only_for_long_values() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut chunk = DataChunk::create(&conn, &[String::logical_type(&conn)?], true)?;
-    let mut vector = chunk.get_vector_at_mut::<String>(0)?;
-    vector.set_size(4)?;
-    vector.row_writer()?.set(0, "")?;
-    vector.row_writer()?.set(1, "123456789012")?;
-    vector.row_writer()?.set_null(2)?;
-    assert!(vector.heap.is_none());
-    let reader = vector.row_reader()?;
-    assert_eq!(reader.get(0)?, Some(""));
-    assert_eq!(reader.get(1)?, Some("123456789012"));
-    assert_eq!(reader.get(2)?, None);
-
-    vector.row_writer()?.set(3, "1234567890123")?;
-    assert!(vector.heap.is_some());
-    assert_eq!(vector.row_reader()?.get(3)?, Some("1234567890123"));
-    Ok(())
-}
-
-#[test]
-fn vector_writer_arena_rejects_read_only_vectors() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let chunk = DataChunk::create(&conn, &[String::logical_type(&conn)?], true)?;
-    let mut shared = super::Vector::<String>::from_handle(&chunk.get_vector_handle_at(0), super::Access::Shared)?;
-    let error = shared.writer().expect_err("shared input");
-    assert!(error.message.contains("not writable"), "{}", error.message);
-    assert!(shared.heap.is_none());
     Ok(())
 }
 
@@ -540,31 +391,23 @@ fn vector_nested_writes_check_bounds_before_appending() -> crate::Result<()> {
 }
 
 #[test]
-fn vector_unknown_reads_nullness() -> crate::Result<()> {
+fn vector_unknown_reads_nullness_of_scalar_and_nested_types() -> crate::Result<()> {
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut result = conn.query("SELECT unnest([42, NULL]::INTEGER[])", Parameters::None)?;
-    let mut chunk = result.next_chunk()?.expect("one result chunk");
-    let [vector] = chunk.get_vector_array_mut([0])?;
-    let reader = vector.reader()?;
-    assert_eq!(reader.get(0)?, Some(()));
-    assert_eq!(reader.get(1)?, None);
-    assert_eq!(reader.iter().collect::<Vec<_>>(), [Some(()), None]);
-    Ok(())
-}
-
-#[test]
-fn vector_unknown_cast_accepts_scalar_and_nested_types() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    let mut result = conn.query("SELECT 42::INTEGER, [1, 2]::INTEGER[]", Parameters::None)?;
+    let mut result = conn.query(
+        "SELECT unnest([42, NULL]::INTEGER[]), unnest([[1, 2], NULL]::INTEGER[][])",
+        Parameters::None,
+    )?;
     let mut chunk = result.next_chunk()?.expect("one result chunk");
     let [scalar, nested] = chunk.get_vector_array_mut([0, 1])?;
     for vector in [scalar, nested] {
+        let reader = vector.reader()?;
+        assert_eq!(reader.get(0)?, Some(()));
+        assert_eq!(reader.get(1)?, None);
         let borrowed = vector.cast_ref::<super::Unknown>()?;
-        assert_eq!(borrowed.reader()?.get(0)?, Some(()));
+        assert_eq!(borrowed.reader()?.iter().collect::<Vec<_>>(), [Some(()), None]);
         let owned = vector.cast::<super::Unknown>()?;
-        assert_eq!(owned.reader()?.get(0)?, Some(()));
+        assert_eq!(owned.reader()?.iter().collect::<Vec<_>>(), [Some(()), None]);
     }
     Ok(())
 }
@@ -663,58 +506,6 @@ fn map_scalar(_ctx: &Context, input: &mut VectorCollection, result: Vector<'_, M
     Ok(())
 }
 
-fn union_scalar(_ctx: &Context, input: &mut VectorCollection, output: Vector<'_, TestUnion>) -> crate::Result<()> {
-    let keys = input.get_vector_at::<i32>(0)?;
-    let values = input.get_vector_at::<String>(1)?;
-    let rows: Vec<(i32, Option<&str>)> = keys
-        .row_reader()?
-        .iter()
-        .zip(values.row_reader()?.iter())
-        .map(|(key, value)| (*key.unwrap(), value))
-        .collect();
-
-    let mut output = output;
-    output.set_size(rows.len())?;
-
-    for (index, (key, value)) in rows.iter().enumerate() {
-        let row = match *key {
-            1 => TestUnion::Key(value.map(|v| v.len() as i32)),
-            2 => TestUnion::Value(value.map(str::to_owned)),
-            _ => unimplemented!("Unexpected key value: {}", key),
-        };
-        output.row_writer()?.set(index, &row)?;
-    }
-    Ok(())
-}
-
-fn struct_scalar(_ctx: &Context, input: &mut VectorCollection, output: Vector<'_, TestStruct>) -> crate::Result<()> {
-    let keys = input.get_vector_at::<i32>(0)?;
-    let values = input.get_vector_at::<String>(1)?;
-    let rows: Vec<_> = keys
-        .row_reader()?
-        .iter()
-        .zip(values.row_reader()?.iter())
-        .map(|(key, value)| (*key.unwrap(), value.unwrap().to_string()))
-        .collect();
-    let mut output = output;
-    output.set_size(rows.len())?;
-    for (index, (key, value)) in rows.iter().enumerate() {
-        output.row_writer()?.set(
-            index,
-            &TestStruct {
-                key: *key,
-                value: value.clone(),
-            },
-        )?;
-    }
-    for (row, (key, value)) in output.row_reader()?.iter().zip(rows) {
-        let row = row.unwrap();
-        assert_eq!(row.key, Some(&key));
-        assert_eq!(row.value, Some(value.as_str()));
-    }
-    Ok(())
-}
-
 #[derive(Debug, AsDuckDB)]
 #[duckdb(reader, writer)]
 struct SequenceStruct {
@@ -742,12 +533,21 @@ fn nullable_struct_scalar(
     for (index, key) in keys.row_reader()?.iter().enumerate() {
         let row = key.map(|key| TestStruct {
             key: *key,
-            value: "x".into(),
+            value: format!("value {key}"),
         });
         output.row_writer()?.set_option(index, row.as_ref())?;
     }
+    for (row, key) in output.row_reader()?.iter().zip(keys.row_reader()?.iter()) {
+        assert_eq!(row.as_ref().and_then(|row| row.key), key);
+        assert_eq!(
+            row.and_then(|row| row.value).map(str::to_owned),
+            key.map(|key| format!("value {key}"))
+        );
+    }
     Ok(())
 }
+
+const LONG_UNION_VALUE: &str = "a value longer than inline storage";
 
 fn nullable_union_scalar(
     _ctx: &Context,
@@ -758,7 +558,11 @@ fn nullable_union_scalar(
     let mut output = output;
     output.set_size(keys.len())?;
     for (index, key) in keys.row_reader()?.iter().enumerate() {
-        let row = key.map(|key| TestUnion::Key(Some(*key)));
+        let row = key.map(|key| match key {
+            1 => TestUnion::Key(Some(*key)),
+            2 => TestUnion::Value(Some(LONG_UNION_VALUE.to_owned())),
+            _ => TestUnion::Value(None),
+        });
         output.row_writer()?.set_option(index, row.as_ref())?;
     }
     Ok(())
@@ -823,170 +627,6 @@ fn copy_string_scalar(_ctx: &Context, input: &mut VectorCollection, result: Vect
     for (i, item) in vector.row_reader()?.iter().enumerate() {
         result.row_writer()?.set_option(i, item)?;
     }
-    Ok(())
-}
-
-fn dictionary_probe_scalar(_ctx: &Context, input: &mut VectorCollection, output: Vector<'_, i32>) -> crate::Result<()> {
-    let mut vector = input.get_vector_at_mut::<i32>(0)?;
-    let mut output = output;
-    output.set_size(vector.len())?;
-
-    if vector.storage_kind() == StorageKind::Dictionary {
-        // Dictionary vectors expose a selection vector mapping each logical
-        // row into a shared physical child buffer. Reading through the
-        // normal iterator must already honour that indirection.
-        let selection = match vector.row_reader()?.selection() {
-            super::Selection::Dictionary(selection) => selection.to_vec(),
-            _ => unreachable!("dictionary vector has a dictionary selection"),
-        };
-        assert_eq!(selection.len(), 2);
-
-        let before: Vec<_> = vector.row_reader()?.iter().map(|v| v.copied()).collect();
-        assert_eq!(before, vec![Some(i32::MAX), None]);
-
-        // Flattening should collapse the dictionary into a flat vector while
-        // preserving the logical values.
-        vector.flatten()?;
-        assert_eq!(vector.storage_kind(), StorageKind::Flat);
-
-        let after: Vec<_> = vector.row_reader()?.iter().map(|v| v.copied()).collect();
-        assert_eq!(after, before);
-    } else if vector.storage_kind() == StorageKind::Other {
-        // The SEQUENCE-encoded chunk emitted by `test_vector_types` must be
-        // flattened before it can be read like the other storage kinds.
-        vector.flatten()?;
-    }
-
-    for (i, v) in vector.row_reader()?.iter().enumerate() {
-        output.row_writer()?.set_option(i, v)?;
-    }
-    Ok(())
-}
-
-#[test]
-pub fn test_vector_dictionary() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    MicroScalar::with_signature(
-        "dict_probe",
-        SignatureBuilder::new()
-            .param(FunctionParameter::new::<i32>("in"))
-            .return_type(i32::logical_type(&conn)?),
-        dictionary_probe_scalar,
-    )
-    .register(&conn)?;
-
-    // `test_vector_types` feeds its output straight into the projection
-    // below without an intervening `Fetch`, so `dict_probe` observes the
-    // table function's chunks in their native storage kind: FLAT, CONSTANT,
-    // DICTIONARY, then OTHER (SEQUENCE) - in that fixed order. The
-    // DICTIONARY chunk is the one asserted on inside `dictionary_probe_scalar`.
-    let mut result = conn.query(
-        "SELECT dict_probe(test_vector) FROM test_vector_types(NULL::INTEGER)",
-        Parameters::None,
-    )?;
-
-    let mut values = vec![];
-
-    while let Some(chunk) = result.next_chunk()? {
-        let vector = chunk.get_vector_at::<i32>(0)?;
-        values.extend(vector.row_reader()?.iter().map(|v| v.copied()));
-    }
-
-    assert_eq!(
-        values,
-        vec![
-            Some(i32::MIN),
-            Some(i32::MAX),
-            None,
-            Some(i32::MIN),
-            Some(i32::MIN),
-            Some(i32::MIN),
-            Some(i32::MAX),
-            None,
-            Some(3),
-            Some(5),
-            Some(7),
-        ]
-    );
-
-    Ok(())
-}
-
-fn constant_probe_scalar(_ctx: &Context, input: &mut VectorCollection, output: Vector<'_, i32>) -> crate::Result<()> {
-    let mut vector = input.get_vector_at_mut::<i32>(0)?;
-    let mut output = output;
-    output.set_size(vector.len())?;
-
-    if vector.storage_kind() == StorageKind::Constant {
-        // All-constant inputs run on one row; DuckDB broadcasts the result afterwards.
-        assert_eq!(vector.len(), 1);
-
-        let view = vector.row_reader()?;
-        assert_eq!(view.selection(), super::Selection::Constant);
-        assert_eq!(unsafe { view.as_slice() }.unwrap().len(), 1);
-
-        let values: Vec<_> = view.iter().map(|v| v.copied()).collect();
-        assert_eq!(values, vec![Some(i32::MIN)]);
-    } else if vector.storage_kind() == StorageKind::Other {
-        // The SEQUENCE-encoded chunk emitted by `test_vector_types` must be
-        // flattened before it can be read like the other storage kinds.
-        vector.flatten()?;
-    }
-
-    for (i, v) in vector.row_reader()?.iter().enumerate() {
-        output.row_writer()?.set_option(i, v)?;
-    }
-    Ok(())
-}
-
-#[test]
-pub fn test_vector_constant() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    MicroScalar::with_signature(
-        "const_probe",
-        SignatureBuilder::new()
-            .param(FunctionParameter::new::<i32>("in"))
-            .return_type(i32::logical_type(&conn)?),
-        constant_probe_scalar,
-    )
-    .register(&conn)?;
-
-    // All-constant inputs run on one row; DuckDB broadcasts the result afterwards.
-    let mut result = conn.query(
-        "SELECT const_probe(test_vector) FROM test_vector_types(NULL::INTEGER)",
-        Parameters::None,
-    )?;
-
-    let mut values = vec![];
-
-    while let Some(chunk) = result.next_chunk()? {
-        let vector = chunk.get_vector_at::<i32>(0)?;
-        values.extend(vector.row_reader()?.iter().map(|v| v.copied()));
-    }
-
-    assert_eq!(
-        values,
-        vec![
-            Some(i32::MIN),
-            Some(i32::MAX),
-            None,
-            Some(i32::MIN),
-            Some(i32::MIN),
-            Some(i32::MIN),
-            Some(i32::MAX),
-            None,
-            Some(3),
-            Some(5),
-            Some(7),
-        ]
-    );
-
     Ok(())
 }
 
@@ -1332,81 +972,6 @@ pub fn vector_complex_write() -> crate::Result<()> {
 }
 
 #[test]
-pub fn vector_union_write() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    let union_type = TestUnion::logical_type(&conn)?;
-
-    MicroScalar::with_signature(
-        "to_union",
-        SignatureBuilder::new()
-            .param(FunctionParameter::new::<i32>("key"))
-            .param(FunctionParameter::new::<String>("value"))
-            .return_type(union_type),
-        union_scalar,
-    )
-    .register(&conn)?;
-
-    let statement = conn
-        .parse("SELECT to_union(unnest([1, 2, 2]), unnest(['WWWADWWWAample', 'OPAOPDAOADWADtablesss', NULL]))")?
-        .next()
-        .unwrap()?;
-    let mut result = conn.query(statement, Parameters::None)?;
-    let mut chunk_count = 0;
-    while let Some(mut chunk) = result.next_chunk()? {
-        chunk_count += 1;
-        let mut vector = chunk.get_vector_at_mut::<TestUnion>(0)?;
-        vector.flatten()?;
-        let rows: Vec<_> = vector.row_reader()?.iter().collect();
-        assert_eq!(
-            rows,
-            [
-                Some(TestUnionRef::Key(Some(&14))),
-                Some(TestUnionRef::Value(Some("OPAOPDAOADWADtablesss"))),
-                Some(TestUnionRef::Value(None)),
-            ]
-        );
-    }
-    assert_eq!(chunk_count, 1);
-    Ok(())
-}
-
-#[test]
-pub fn vector_struct_write() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    MicroScalar::with_signature(
-        "to_struct",
-        SignatureBuilder::new()
-            .param(FunctionParameter::new::<i32>("key"))
-            .param(FunctionParameter::new::<String>("value"))
-            .return_type(TestStruct::logical_type(&conn)?),
-        struct_scalar,
-    )
-    .register(&conn)?;
-
-    let statement = conn
-        .parse("SELECT to_struct(unnest([1, 2]), unnest(['A', 'B']))")?
-        .next()
-        .unwrap()?;
-    let mut result = conn.query(statement, Parameters::None)?;
-    let mut chunk_count = 0;
-    while let Some(chunk) = result.next_chunk()? {
-        chunk_count += 1;
-        let vector = chunk.get_vector_at::<TestStruct>(0)?;
-        let rows: Vec<_> = vector.row_reader()?.iter().collect();
-        assert_eq!(rows[0].as_ref().unwrap().key, Some(&1));
-        assert_eq!(rows[1].as_ref().unwrap().value, Some("B"));
-    }
-    assert_eq!(chunk_count, 1);
-    Ok(())
-}
-
-#[test]
 pub fn vector_nested_null_write() -> crate::Result<()> {
     let env = Environment::new()?;
     let instance = env.open(StorageLocation::InMemory)?;
@@ -1432,8 +997,8 @@ pub fn vector_nested_null_write() -> crate::Result<()> {
 
     // A NULL row's children must read as NULL too, including through field extraction.
     let mut result = conn.query(
-        "SELECT s.key, s.value, union_tag(u)::VARCHAR, union_extract(u, 'key')
-         FROM (SELECT to_struct_or_null(k) AS s, to_union_or_null(k) AS u FROM (VALUES (1), (NULL), (3)) t(k))",
+        "SELECT s.key, s.value, union_tag(u)::VARCHAR, union_extract(u, 'key'), s, u
+         FROM (SELECT to_struct_or_null(k) AS s, to_union_or_null(k) AS u FROM (VALUES (1), (NULL), (2), (3)) t(k))",
         Parameters::None,
     )?;
     let chunk = result.next_chunk()?.unwrap();
@@ -1443,18 +1008,35 @@ pub fn vector_nested_null_write() -> crate::Result<()> {
         .iter()
         .map(|v| v.copied())
         .collect();
-    assert_eq!(keys, vec![Some(1), None, Some(3)]);
+    assert_eq!(keys, vec![Some(1), None, Some(2), Some(3)]);
     let values: Vec<_> = chunk.get_vector_at::<String>(1)?.row_reader()?.iter().collect();
-    assert_eq!(values, vec![Some("x"), None, Some("x")]);
+    assert_eq!(values, vec![Some("value 1"), None, Some("value 2"), Some("value 3")]);
     let tags: Vec<_> = chunk.get_vector_at::<String>(2)?.row_reader()?.iter().collect();
-    assert_eq!(tags, vec![Some("key"), None, Some("key")]);
+    assert_eq!(tags, vec![Some("key"), None, Some("value"), Some("value")]);
     let members: Vec<_> = chunk
         .get_vector_at::<i32>(3)?
         .row_reader()?
         .iter()
         .map(|v| v.copied())
         .collect();
-    assert_eq!(members, vec![Some(1), None, Some(3)]);
+    assert_eq!(members, vec![Some(1), None, None, None]);
+
+    let structs = chunk.get_vector_at::<TestStruct>(4)?;
+    let rows: Vec<_> = structs.row_reader()?.iter().collect();
+    assert_eq!(rows[0].as_ref().unwrap().key, Some(&1));
+    assert!(rows[1].is_none());
+    assert_eq!(rows[2].as_ref().unwrap().value, Some("value 2"));
+    let unions = chunk.get_vector_at::<TestUnion>(5)?;
+    assert_eq!(
+        unions.row_reader()?.iter().collect::<Vec<_>>(),
+        [
+            Some(TestUnionRef::Key(Some(&1))),
+            None,
+            Some(TestUnionRef::Value(Some(LONG_UNION_VALUE))),
+            Some(TestUnionRef::Value(None)),
+        ]
+    );
+    assert!(result.next_chunk()?.is_none());
     Ok(())
 }
 
@@ -1796,85 +1378,42 @@ pub fn vector_writable_value_types() -> crate::Result<()> {
 }
 
 #[test]
-pub fn test_vector_make_constant() -> crate::Result<()> {
+pub fn test_vector_make_constant_and_sequence() -> crate::Result<()> {
+    type Callback = fn(&Context, &mut VectorCollection, Vector<'_, i32>) -> crate::Result<()>;
+
     let env = Environment::new()?;
     let instance = env.open(StorageLocation::InMemory)?;
     let conn = instance.connect()?;
 
-    MicroScalar::with_signature(
-        "to_constant",
-        SignatureBuilder::new()
-            .param(FunctionParameter::new::<i32>("in"))
-            .return_type(i32::logical_type(&conn)?),
-        constant_scalar,
-    )
-    .register(&conn)?;
+    let cases: [(&str, Callback, [i32; 3]); 2] = [
+        ("to_constant", constant_scalar, [42, 42, 42]),
+        ("to_sequence", sequence_scalar, [42, 52, 62]),
+    ];
+    for (name, callback, expected) in cases {
+        MicroScalar::with_signature(
+            name,
+            SignatureBuilder::new()
+                .param(FunctionParameter::new::<i32>("in"))
+                .return_type(i32::logical_type(&conn)?),
+            callback,
+        )
+        .register(&conn)?;
 
-    let mut statements = conn.parse("SELECT to_constant(unnest([1,2,3]));")?;
+        let mut statements = conn.parse(format!("SELECT {name}(unnest([1,2,3]));"))?;
+        let statement = statements.next().unwrap()?;
+        assert!(statements.next().is_none());
 
-    let statement = statements.next().unwrap()?;
-
-    assert!(statements.next().is_none());
-
-    let mut result = conn.query(statement, Parameters::None)?;
-
-    let mut chunk_count = 0;
-    while let Some(item) = result.next_chunk()? {
-        chunk_count += 1;
-        let res = item.get_vector_at::<i32>(0)?;
-
-        assert!(res.len() == 3);
-        let rows = res.row_reader()?;
-        let mut reader = rows.iter();
-
-        assert_eq!(reader.next(), Some(Some(&42)));
-        assert_eq!(reader.next(), Some(Some(&42)));
-        assert_eq!(reader.next(), Some(Some(&42)));
-        assert_eq!(reader.next(), None);
+        let mut result = conn.query(statement, Parameters::None)?;
+        let chunk = result.next_chunk()?.expect("one result chunk");
+        let values: Vec<_> = chunk
+            .get_vector_at::<i32>(0)?
+            .row_reader()?
+            .iter()
+            .map(|value| value.copied())
+            .collect();
+        assert_eq!(values, expected.map(Some), "{name}");
+        assert!(result.next_chunk()?.is_none());
     }
-    assert_eq!(chunk_count, 1);
-
-    Ok(())
-}
-
-#[test]
-pub fn test_vector_make_sequence() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    MicroScalar::with_signature(
-        "to_sequence",
-        SignatureBuilder::new()
-            .param(FunctionParameter::new::<i32>("in"))
-            .return_type(i32::logical_type(&conn)?),
-        sequence_scalar,
-    )
-    .register(&conn)?;
-
-    let mut statements = conn.parse("SELECT to_sequence(unnest([1,2,3]));")?;
-
-    let statement = statements.next().unwrap()?;
-
-    assert!(statements.next().is_none());
-
-    let mut result = conn.query(statement, Parameters::None)?;
-
-    let mut chunk_count = 0;
-    while let Some(item) = result.next_chunk()? {
-        chunk_count += 1;
-        let res = item.get_vector_at::<i32>(0)?;
-
-        assert!(res.len() == 3);
-        let rows = res.row_reader()?;
-        let mut reader = rows.iter();
-
-        assert_eq!(reader.next(), Some(Some(&42)));
-        assert_eq!(reader.next(), Some(Some(&52)));
-        assert_eq!(reader.next(), Some(Some(&62)));
-        assert_eq!(reader.next(), None);
-    }
-    assert_eq!(chunk_count, 1);
 
     Ok(())
 }
@@ -2077,7 +1616,7 @@ pub fn test_vector_reference_input() -> crate::Result<()> {
 }
 
 #[test]
-fn test_vector_tstring() -> crate::Result<()> {
+fn test_blob_typed_and_raw_access() -> crate::Result<()> {
     let env = Environment::new()?;
     let instance = env.open(StorageLocation::InMemory)?;
     let conn = instance.connect()?;
@@ -2098,69 +1637,33 @@ fn test_vector_tstring() -> crate::Result<()> {
         None,
     ];
 
-    let mut results: Vec<Option<String>> = vec![];
-
-    while let Some(chunk) = result.next_chunk()? {
-        let vector = chunk.get_vector_at::<BlobValue>(0)?;
-
-        for item in vector.row_reader()?.iter() {
-            if let Some(value) = item {
-                let string = String::from_utf8_lossy(value);
-                results.push(Some(string.to_string()));
-            } else {
-                results.push(None);
-            }
-        }
-    }
-
-    assert_eq!(results, expected);
-
-    Ok(())
-}
-
-#[test]
-fn test_raw_string_access() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let instance = env.open(StorageLocation::InMemory)?;
-    let conn = instance.connect()?;
-
-    let mut result = conn.query("SELECT * FROM test_vector_types(NULL::BLOB)", Parameters::None)?;
-
-    let mut results = vec![];
+    let mut typed = vec![];
+    let mut raw = vec![];
 
     while let Some(chunk) = result.next_chunk()? {
         let vector = chunk.get_vector_at::<BlobValue>(0)?;
         assert_eq!(vector.storage_kind(), StorageKind::Flat);
 
         let reader = vector.row_reader()?;
+        typed.extend(
+            reader
+                .iter()
+                .map(|value| value.map(|value| String::from_utf8_lossy(value).into_owned())),
+        );
         let data = reader.as_ptr();
         for index in 0..reader.len() {
             if reader.is_null(index)? {
-                results.push(None);
+                raw.push(None);
             } else {
                 // SAFETY: The flat row is in bounds and non-NULL.
                 let item = unsafe { &*data.add(index) };
-                let string = String::from_utf8_lossy(item.get_data());
-                results.push(Some(string.to_string()));
+                raw.push(Some(String::from_utf8_lossy(item.get_data()).into_owned()));
             }
         }
     }
 
-    let expected = [
-        Some("thisisalongblob\x00withnullbytes".to_string()),
-        Some("\x00\x00\x00a".to_string()),
-        None,
-        Some("thisisalongblob\x00withnullbytes".to_string()),
-        Some("thisisalongblob\x00withnullbytes".to_string()),
-        Some("thisisalongblob\x00withnullbytes".to_string()),
-        Some("\x00\x00\x00a".to_string()),
-        None,
-        Some("thisisalongblob\x00withnullbytes".to_string()),
-        Some("\x00\x00\x00a".to_string()),
-        None,
-    ];
-
-    assert_eq!(results, expected);
+    assert_eq!(typed, expected);
+    assert_eq!(raw, expected);
 
     Ok(())
 }

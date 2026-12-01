@@ -223,15 +223,6 @@ mod tests {
     }
 
     #[test]
-    fn list_entry_accessors() {
-        let entry = ListIndex::new(7, 3);
-        assert_eq!(entry.offset(), 7);
-        assert_eq!(entry.length(), 3);
-        assert_eq!(entry.end(), Some(10));
-        assert_eq!(ListIndex::new(u64::MAX, 1).end(), None);
-    }
-
-    #[test]
     fn list_rows_read_their_entries() -> Result<()> {
         let conn = connection()?;
         let chunk = conn
@@ -245,6 +236,10 @@ mod tests {
         assert_eq!(reader.get(0)?, Some(ListIndex::new(0, 2)));
         assert_eq!(reader.get(1)?, None);
         assert_eq!(reader.get(2)?.map(|entry| entry.length()), Some(0));
+
+        let entry = ListIndex::new(7, 3);
+        assert_eq!((entry.offset(), entry.length(), entry.end()), (7, 3, Some(10)));
+        assert_eq!(ListIndex::new(u64::MAX, 1).end(), None);
         Ok(())
     }
 

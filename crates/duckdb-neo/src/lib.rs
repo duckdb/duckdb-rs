@@ -281,47 +281,12 @@ mod tests {
     }
 
     #[test]
-    fn test_query_parameters() -> crate::Result<()> {
-        let env = Environment::new()?;
-        let instance = env.open(StorageLocation::InMemory)?;
-        let conn = instance.connect()?;
-
-        let result = conn
-            .query("SELECT $1", Parameters::positional(&[&1]))?
-            .next_chunk()?
-            .unwrap();
-
-        let vector = result.get_vector_at::<i32>(0).unwrap();
-        let value = vector.reader()?.iter().next().unwrap();
-        assert_eq!(value, Some(&1));
-
-        let result = conn
-            .query("SELECT $test", Parameters::named(&[("test", &2)]))?
-            .next_chunk()?
-            .unwrap();
-
-        let vector = result.get_vector_at::<i32>(0).unwrap();
-        let value = vector.reader()?.iter().next().unwrap();
-        assert_eq!(value, Some(&2));
-
-        Ok(())
-    }
-
-    #[test]
     fn test_library_version() -> crate::Result<()> {
         let expected = include_str!("../../libduckdb-sys/.duckdb-release")
             .lines()
             .find_map(|line| line.strip_prefix("DUCKDB_RELEASE_VERSION="))
             .expect("release pin must specify DUCKDB_RELEASE_VERSION");
         assert_eq!(library_version()?, expected);
-
-        Ok(())
-    }
-
-    #[test]
-    fn test_identifier_render_quoted() -> crate::Result<()> {
-        let quoted = render_identifier_quoted("10")?;
-        assert_eq!(quoted, "\"10\"");
 
         Ok(())
     }

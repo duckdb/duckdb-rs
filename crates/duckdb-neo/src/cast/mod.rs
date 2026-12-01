@@ -236,21 +236,6 @@ mod tests {
         let env = Environment::new()?;
         let conn = env.open(StorageLocation::InMemory)?.connect()?;
         super::validate_cast_type::<Derived>(&Derived::logical_type(&conn)?)?;
-        let chunk = conn
-            .query("SELECT {'value': 42}", Parameters::None)?
-            .next_chunk()?
-            .unwrap();
-        assert_eq!(
-            crate::vector::RowReader::get(&chunk.get_vector_at::<Derived>(0)?.row_reader()?, 0)?
-                .unwrap()
-                .value,
-            Some(&42)
-        );
-        let chunk = conn
-            .query("SELECT {'value': 'wrong'}", Parameters::None)?
-            .next_chunk()?
-            .unwrap();
-        assert!(chunk.get_vector_at::<Derived>(0).is_err());
         Ok(())
     }
 

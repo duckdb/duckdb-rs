@@ -693,11 +693,12 @@ fn failed_union_writes_leave_the_row_null() -> Result<()> {
     let conn = connect()?;
     let mut chunk = DataChunk::create(&conn, &[Fallible::logical_type(&conn)?], true)?;
     let mut vector = chunk.get_vector_at_mut::<Fallible>(0)?;
-    vector.set_size(2)?;
+    vector.set_size(3)?;
     {
         let mut writer = vector.row_writer()?;
         writer.set(0, &Fallible::X(1))?;
         writer.set(1, &Fallible::Bits(BitValue(vec![0, 1])))?;
+        writer.set(2, &Fallible::Bits(BitValue(vec![0, 1])))?;
         assert!(writer.set(0, &Fallible::Bits(BitValue(vec![]))).is_err());
         assert!(writer.set(1, &Fallible::Bits(BitValue(vec![]))).is_err());
     }
@@ -710,38 +711,8 @@ fn failed_union_writes_leave_the_row_null() -> Result<()> {
         assert!(tags.get(row)?.is_none(), "row {row}");
         assert!(numbers.get(row)?.is_none(), "row {row}");
     }
-    Ok(())
-}
-
-#[test]
-fn failed_union_ref_writes_leave_the_row_null() -> Result<()> {
-    let conn = connect()?;
-    let mut chunk = DataChunk::create(&conn, &[Fallible::logical_type(&conn)?], true)?;
-    {
-        let mut vector = chunk.get_vector_at_mut::<Fallible>(0)?;
-        vector.set_size(2)?;
-        let mut writer = vector.row_writer()?;
-        writer.set(0, &Fallible::X(1))?;
-        writer.set(1, &Fallible::Bits(BitValue(vec![0, 1])))?;
-        assert!(writer.set(0, &Fallible::Bits(BitValue(vec![]))).is_err());
-        // A failed member write leaves the row with a NULL member value.
-        writer.set_null(0)?;
-    }
-    let vector = chunk.get_vector_at::<Fallible>(0)?;
-    assert!(vector.row_reader()?.get(0)?.is_none());
-    assert!(
-        vector
-            .children()
-            .unwrap()
-            .get_vector_at::<i32>(1)?
-            .row_reader()?
-            .get(0)?
-            .is_none()
-    );
-    assert_eq!(
-        vector.row_reader()?.get(1)?,
-        Some(FallibleRef::Bits(Some(&[0_u8, 1][..])))
-    );
+    // The failed writes leave their neighbor untouched.
+    assert_eq!(reader.get(2)?, Some(FallibleRef::Bits(Some(&[0_u8, 1][..]))));
     Ok(())
 }
 

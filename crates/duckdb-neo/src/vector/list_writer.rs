@@ -305,48 +305,33 @@ mod tests {
         let conn = connection()?;
         let mut chunk = DataChunk::create(&conn, &[List::<i32>::logical_type(&conn)?], true)?;
         let mut vector = chunk.get_vector_at_mut::<List<i32>>(0)?;
-        vector.set_size(2)?;
-        vector.set_child_size(3)?;
+        vector.set_size(3)?;
+        vector.set_child_size(4)?;
         {
             let mut writer = vector.list_writer()?;
-            assert_eq!(writer.elements().len(), 3);
+            assert_eq!(writer.elements().len(), 4);
             writer.elements().set(0, &7)?;
             writer.elements().set(1, &8)?;
             writer.set_entry(0, ListIndex::new(0, 2))?;
             // Unwritten elements below the child's size are initialized.
             writer.set_entry(1, ListIndex::new(2, 1))?;
             assert_eq!(writer.child_offset(), 3);
-            for entry in [ListIndex::new(2, 2), ListIndex::new(4, 0), ListIndex::new(u64::MAX, 2)] {
+            for entry in [ListIndex::new(3, 2), ListIndex::new(5, 0), ListIndex::new(u64::MAX, 2)] {
                 assert!(writer.set_entry(1, entry).is_err(), "{entry:?}");
             }
-            assert!(writer.set_entry(2, ListIndex::new(0, 0)).is_err());
-            assert!(writer.set_null(2).is_err());
-            assert!(writer.set_elements(2, []).is_err());
+            // Elements land after the entries set so far.
+            writer.set_elements(2, [Some(&9)])?;
+            assert!(writer.set_entry(3, ListIndex::new(0, 0)).is_err());
+            assert!(writer.set_null(3).is_err());
+            assert!(writer.set_elements(3, []).is_err());
         }
         assert_eq!(
             rows(&vector)?,
-            [Some(List(vec![Some(7), Some(8)])), Some(List(vec![Some(0)]))]
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn set_entry_moves_the_offset_past_its_elements() -> Result<()> {
-        let conn = connection()?;
-        let mut chunk = DataChunk::create(&conn, &[List::<i32>::logical_type(&conn)?], true)?;
-        let mut vector = chunk.get_vector_at_mut::<List<i32>>(0)?;
-        vector.set_size(2)?;
-        vector.set_child_size(3)?;
-        {
-            let mut writer = vector.list_writer()?;
-            writer.elements().set(0, &7)?;
-            writer.elements().set(1, &8)?;
-            writer.set_entry(0, ListIndex::new(0, 2))?;
-            writer.set_elements(1, [Some(&9)])?;
-        }
-        assert_eq!(
-            rows(&vector)?,
-            [Some(List(vec![Some(7), Some(8)])), Some(List(vec![Some(9)]))]
+            [
+                Some(List(vec![Some(7), Some(8)])),
+                Some(List(vec![Some(0)])),
+                Some(List(vec![Some(9)]))
+            ]
         );
         Ok(())
     }

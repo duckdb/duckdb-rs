@@ -137,11 +137,7 @@ impl Environment {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use crate::{
-        FromValue,
-        connection::SettingScope,
-        environment::{Environment, StorageLocation},
-    };
+    use crate::environment::{Environment, StorageLocation};
 
     #[test]
     fn test_storage_location_as_str() {
@@ -164,24 +160,6 @@ mod tests {
         drop(env);
         first.connect()?.execute("SELECT 1", crate::Parameters::None)?;
         second.connect()?.execute("SELECT 2", crate::Parameters::None)?;
-        Ok(())
-    }
-
-    #[test]
-    fn test_open_instance_options() -> crate::Result<()> {
-        let env = Environment::new()?;
-
-        let instance = env.open(StorageLocation::InMemory)?;
-
-        instance
-            .config()?
-            .set_text("memory_limit", "200MB", SettingScope::Global)?;
-
-        let (value, _scope) = instance.config()?.get_value("memory_limit")?;
-
-        let setting = String::from_value(&value)?;
-
-        assert_eq!(setting.unwrap(), "190.7 MiB".to_string());
         Ok(())
     }
 }
