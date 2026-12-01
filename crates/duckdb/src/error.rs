@@ -142,6 +142,26 @@ impl From<::std::ffi::NulError> for Error {
     }
 }
 
+impl Error {
+    /// Returns `true` if this error represents an HTTP 404 (Not Found)
+    /// response returned by DuckDB (for example, when the `httpfs` extension
+    /// tries to read a remote file that does not exist).
+    ///
+    /// DuckDB surfaces such failures as a
+    /// [`DuckDBFailure`](Error::DuckDBFailure) whose message mentions an HTTP
+    /// error with a `404` status. This helper centralizes the (otherwise
+    /// brittle) string matching so callers can robustly detect the case.
+    pub fn is_http_404(&self) -> bool {
+        let msg = match self {
+            Error::DuckDBFailure(_, Some(msg)) => msg.to_lowercase(),
+            _ => return false,
+        };
+        // e.g. "HTTP Error: HTTP GET error on ... (404 Not Found)" or
+        // "Http error: ... 404 (not found)."
+        msg.contains("http") && msg.contains("404")
+    }
+}
+
 const UNKNOWN_COLUMN: usize = usize::MAX;
 
 /// The conversion isn't precise, but it's convenient to have it
@@ -487,5 +507,34 @@ mod tests {
             }
             err => panic!("unexpected error: {err:?}"),
         }
+    }
+
+    #[test]
+    fn is_http_404_detects_not_found_messages() {
+        let err = Error::DuckDBFailure(
+            ffi::duckdb_error_type_DUCKDB_ERROR_INTERNAL as ffi::duckdb_state,
+            Some("HTTP Error: HTTP GET error on 's3://bucket/missing.parquet' (404 Not Found)".to_string()),
+        );
+        assert!(err.is_http_404());
+
+        let err = Error::DuckDBFailure(
+            ffi::duckdb_error_type_DUCKDB_ERROR_INTERNAL as ffi::duckdb_state,
+            Some("Http error: Unable to connect to URL ... 404 (not found).".to_string()),
+        );
+        assert!(err.is_http_404());
+    }
+
+    #[test]
+    fn is_http_404_ignores_other_errors() {
+        let not_found = Error::DuckDBFailure(
+            ffi::duckdb_error_type_DUCKDB_ERROR_INTERNAL as ffi::duckdb_state,
+            Some("HTTP Error: server returned 500 Internal Server Error".to_string()),
+        );
+        assert!(!not_found.is_http_404());
+
+        let no_message = Error::DuckDBFailure(ffi::duckdb_error_type_DUCKDB_ERROR_INTERNAL as ffi::duckdb_state, None);
+        assert!(!no_message.is_http_404());
+
+        assert!(!Error::QueryReturnedNoRows.is_http_404());
     }
 }
