@@ -13,11 +13,8 @@ use std::{any::Any, collections::HashMap, marker::PhantomData, num::NonZeroUsize
 
 use crate::ffi_str::DuckDBStr;
 use crate::{
-    Error, Result,
-    builder_helpers::{
-        OpaqueHandle, callback_trampoline, get_bind_data, get_global_state, get_init_data, get_local_state,
-        get_opaque_data_ref, get_opaque_data_ref_mut, get_user_data, into_opaque, register_callback,
-    },
+    Result,
+    builder_helpers::{OpaqueHandle, callback_trampoline, get_callback_data, into_opaque, register_callback},
     check_api_call,
     column_data_collection::ColumnDataCollection,
     connection::Context,
@@ -46,7 +43,7 @@ fn bind_to_callback<T: CopyToFunctionCallbacks>(
     info: ffi::duckdb_v2_copy_to_bind_info_handle,
 ) -> Result<()> {
     let bind_info = CopyToBindInfo { handle: info };
-    let user_data = get_user_data!(ffi::duckdb_v2_copy_to_bind_get_user_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_bind_get_user_data, info)?;
     let logical_types = bind_info.logical_types()?;
 
     let bind_data = T::bind(user_data, context, &bind_info)?;
@@ -65,10 +62,13 @@ fn init_to_callback<T: CopyToFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_copy_to_init_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_copy_to_init_get_user_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_init_get_user_data, info)?;
 
-    let bind_data = check_api_call!(ffi::duckdb_v2_copy_to_init_get_bind_data, info, RET)?;
-    let bind_data = unsafe { get_opaque_data_ref::<CopyFunctionBindData<T::BindData>>(bind_data) }.unwrap();
+    let bind_data = get_callback_data!(
+        &CopyFunctionBindData<T::BindData>,
+        ffi::duckdb_v2_copy_to_init_get_bind_data,
+        info
+    )?;
 
     let file_path = check_api_call!(ffi::duckdb_v2_copy_to_init_get_file_path, info, RET)
         .map(|x| DuckDBStr::from_raw(x).as_str().unwrap_or_default())?;
@@ -86,8 +86,11 @@ fn batch_to_callback<T: CopyToFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_copy_to_batch_info_handle,
 ) -> Result<()> {
-    let bind_data = check_api_call!(ffi::duckdb_v2_copy_to_batch_get_bind_data, info, RET)?;
-    let bind_data = unsafe { get_opaque_data_ref::<CopyFunctionBindData<T::BindData>>(bind_data) }.unwrap();
+    let bind_data = get_callback_data!(
+        &CopyFunctionBindData<T::BindData>,
+        ffi::duckdb_v2_copy_to_batch_get_bind_data,
+        info
+    )?;
 
     let logical_types = bind_data.logical_types.clone();
 
@@ -99,8 +102,8 @@ fn batch_to_callback<T: CopyToFunctionCallbacks>(
         _marker: PhantomData,
     };
 
-    let user_data = get_user_data!(ffi::duckdb_v2_copy_to_batch_get_user_data, info);
-    let init_data = get_init_data!(ffi::duckdb_v2_copy_to_batch_get_init_data, info).unwrap();
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_batch_get_user_data, info)?;
+    let init_data = get_callback_data!(&T::InitData, ffi::duckdb_v2_copy_to_batch_get_init_data, info)?;
 
     let batch_data = T::batch(user_data, context, &bind_data.data, init_data, &collection)?;
 
@@ -118,9 +121,12 @@ fn batch_size_callback<T: CopyToFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_copy_to_batch_size_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_copy_to_batch_size_get_user_data, info);
-    let bind_data = check_api_call!(ffi::duckdb_v2_copy_to_batch_size_get_bind_data, info, RET)?;
-    let bind_data = unsafe { get_opaque_data_ref::<CopyFunctionBindData<T::BindData>>(bind_data) }.unwrap();
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_batch_size_get_user_data, info)?;
+    let bind_data = get_callback_data!(
+        &CopyFunctionBindData<T::BindData>,
+        ffi::duckdb_v2_copy_to_batch_size_get_bind_data,
+        info
+    )?;
 
     let target = T::batch_size(user_data, context, &bind_data.data)?;
 
@@ -135,11 +141,14 @@ fn statistics_callback<T: CopyToStatisticsCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_copy_to_statistics_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_copy_to_statistics_get_user_data, info);
-    let bind_data = check_api_call!(ffi::duckdb_v2_copy_to_statistics_get_bind_data, info, RET)?;
-    let bind_data = unsafe { get_opaque_data_ref::<CopyFunctionBindData<T::BindData>>(bind_data) }.unwrap();
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_statistics_get_user_data, info)?;
+    let bind_data = get_callback_data!(
+        &CopyFunctionBindData<T::BindData>,
+        ffi::duckdb_v2_copy_to_statistics_get_bind_data,
+        info
+    )?;
 
-    let init_data = get_init_data!(ffi::duckdb_v2_copy_to_statistics_get_init_data, info).unwrap();
+    let init_data = get_callback_data!(&T::InitData, ffi::duckdb_v2_copy_to_statistics_get_init_data, info)?;
 
     let statistics = T::statistics(user_data, context, &bind_data.data, init_data)?;
 
@@ -156,18 +165,22 @@ fn flush_to_callback<T: CopyToFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_copy_to_flush_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_copy_to_flush_get_user_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_flush_get_user_data, info)?;
 
-    let bind_data = check_api_call!(ffi::duckdb_v2_copy_to_flush_get_bind_data, info, RET)?;
-    let bind_data = unsafe { get_opaque_data_ref::<CopyFunctionBindData<T::BindData>>(bind_data) }.unwrap();
+    let bind_data = get_callback_data!(
+        &CopyFunctionBindData<T::BindData>,
+        ffi::duckdb_v2_copy_to_flush_get_bind_data,
+        info
+    )?;
 
-    let init_data = get_init_data!(ffi::duckdb_v2_copy_to_flush_get_init_data, info).unwrap();
-
-    let batch_data = check_api_call!(ffi::duckdb_v2_copy_to_flush_get_batch_data, info, RET)?;
+    let init_data = get_callback_data!(&T::InitData, ffi::duckdb_v2_copy_to_flush_get_init_data, info)?;
 
     // SAFETY: DuckDB flushes each batch once, exclusively borrowing its stored owner.
-    let batch_data = unsafe { get_opaque_data_ref_mut::<CopyFunctionBatchData<T::BatchData>>(batch_data) }
-        .ok_or_else(|| Error::api_error("COPY TO batch data not set"))?;
+    let batch_data = get_callback_data!(
+        &mut CopyFunctionBatchData<T::BatchData>,
+        ffi::duckdb_v2_copy_to_flush_get_batch_data,
+        info
+    )?;
 
     T::flush(
         user_data,
@@ -185,12 +198,15 @@ fn finalize_to_callback<T: CopyToFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_copy_to_finalize_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_copy_to_finalize_get_user_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_finalize_get_user_data, info)?;
 
-    let bind_data = check_api_call!(ffi::duckdb_v2_copy_to_finalize_get_bind_data, info, RET)?;
-    let bind_data = unsafe { get_opaque_data_ref::<CopyFunctionBindData<T::BindData>>(bind_data) }.unwrap();
+    let bind_data = get_callback_data!(
+        &CopyFunctionBindData<T::BindData>,
+        ffi::duckdb_v2_copy_to_finalize_get_bind_data,
+        info
+    )?;
 
-    let init_data = get_init_data!(ffi::duckdb_v2_copy_to_finalize_get_init_data, info).unwrap();
+    let init_data = get_callback_data!(&T::InitData, ffi::duckdb_v2_copy_to_finalize_get_init_data, info)?;
 
     T::finalize(user_data, context, &bind_data.data, init_data)?;
 
@@ -526,7 +542,7 @@ fn bind_from_callback<T: CopyFromFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_copy_from_bind_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_copy_from_bind_get_user_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_from_bind_get_user_data, info)?;
 
     let mut file_path = ffi::duckdb_v2_str::default();
     check_api_call!(ffi::duckdb_v2_copy_from_bind_get_file_path, info, &mut file_path)?;
@@ -563,9 +579,8 @@ fn init_global_from_callback<T: CopyFromFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_copy_from_init_global_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_copy_from_init_global_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_copy_from_init_global_get_bind_data, info)
-        .ok_or_else(|| Error::api_error("COPY FROM bind data not set"))?;
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_from_init_global_get_user_data, info)?;
+    let bind_data = get_callback_data!(&T::BindData, ffi::duckdb_v2_copy_from_init_global_get_bind_data, info)?;
 
     let global_state = T::init_global_state(user_data, context, bind_data)?;
     let max_threads = T::max_threads(user_data, context, bind_data, global_state.as_ref())?;
@@ -593,10 +608,13 @@ fn init_local_from_callback<T: CopyFromFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_copy_from_init_local_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_copy_from_init_local_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_copy_from_init_local_get_bind_data, info)
-        .ok_or_else(|| Error::api_error("COPY FROM bind data not set"))?;
-    let global_state = get_global_state!(ffi::duckdb_v2_copy_from_init_local_get_global_state, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_from_init_local_get_user_data, info)?;
+    let bind_data = get_callback_data!(&T::BindData, ffi::duckdb_v2_copy_from_init_local_get_bind_data, info)?;
+    let global_state = get_callback_data!(
+        Option<&T::GlobalState>,
+        ffi::duckdb_v2_copy_from_init_local_get_global_state,
+        info
+    )?;
 
     let local_state = T::init_local_state(user_data, context, bind_data, global_state)?;
 
@@ -615,11 +633,18 @@ fn exec_from_callback<T: CopyFromFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_copy_from_exec_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_copy_from_exec_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_copy_from_exec_get_bind_data, info)
-        .ok_or_else(|| Error::api_error("COPY FROM bind data not set"))?;
-    let global_state = get_global_state!(ffi::duckdb_v2_copy_from_exec_get_global_state, info);
-    let local_state = get_local_state!(ffi::duckdb_v2_copy_from_exec_get_local_state, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_from_exec_get_user_data, info)?;
+    let bind_data = get_callback_data!(&T::BindData, ffi::duckdb_v2_copy_from_exec_get_bind_data, info)?;
+    let global_state = get_callback_data!(
+        Option<&T::GlobalState>,
+        ffi::duckdb_v2_copy_from_exec_get_global_state,
+        info
+    )?;
+    let local_state = get_callback_data!(
+        Option<&mut T::LocalState>,
+        ffi::duckdb_v2_copy_from_exec_get_local_state,
+        info
+    )?;
 
     let mut output_chunk = DataChunk::borrowed(
         check_api_call!(ffi::duckdb_v2_copy_from_exec_get_output_chunk, info, RET)?,
@@ -642,10 +667,13 @@ fn progress_from_callback<T: CopyFromFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_copy_from_progress_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_copy_from_progress_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_copy_from_progress_get_bind_data, info)
-        .ok_or_else(|| Error::api_error("COPY FROM bind data not set"))?;
-    let global_state = get_global_state!(ffi::duckdb_v2_copy_from_progress_get_global_state, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_from_progress_get_user_data, info)?;
+    let bind_data = get_callback_data!(&T::BindData, ffi::duckdb_v2_copy_from_progress_get_bind_data, info)?;
+    let global_state = get_callback_data!(
+        Option<&T::GlobalState>,
+        ffi::duckdb_v2_copy_from_progress_get_global_state,
+        info
+    )?;
 
     if let Some(progress) = T::progress(user_data, context, bind_data, global_state)? {
         check_api_call!(ffi::duckdb_v2_copy_from_progress_set_progress, info, progress)?;

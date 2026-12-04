@@ -4,7 +4,7 @@ use crate::ffi;
 
 use crate::{
     Error, Result,
-    builder_helpers::{OpaqueHandle, ffi_enum_redeclaration, get_user_data, register_callback},
+    builder_helpers::{OpaqueHandle, ffi_enum_redeclaration, get_callback_data, register_callback},
     check_api_call,
     connection::Context,
     handles::{CastFunctionHandle, CastFunctionLink},
@@ -27,7 +27,7 @@ fn exec_callback<T: CastFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_cast_function_exec_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_cast_function_exec_get_user_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_cast_function_exec_get_user_data, info)?;
     // Vectors of nested casts, e.g. a LIST child, do not carry their row count.
     let row_count = check_api_call!(ffi::duckdb_v2_cast_function_exec_get_row_count, info, RET)? as usize;
 

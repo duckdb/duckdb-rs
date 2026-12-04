@@ -2,7 +2,7 @@
 
 use crate::{
     Result,
-    builder_helpers::{OpaqueHandle, get_user_data, register_callback},
+    builder_helpers::{OpaqueHandle, get_callback_data, register_callback},
     connection::{Context, SettingScope},
     error::check_api_call,
     ffi,
@@ -16,7 +16,7 @@ fn update_callback<T: CustomOptionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_custom_option_update_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_custom_option_update_get_user_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_custom_option_update_get_user_data, info)?;
 
     let scope = check_api_call!(ffi::duckdb_v2_custom_option_update_get_scope, info, RET)?;
 
