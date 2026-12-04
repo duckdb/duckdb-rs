@@ -1,6 +1,6 @@
 //! `VARCHAR`, `BLOB`, and `BIT` byte-oriented logical types.
 //!
-//! [`str`], [`String`], and [`UncheckedString`] represent `VARCHAR`;
+//! [`str`], [`String`], [`UncheckedString`], and [`Varchar`] represent `VARCHAR`;
 //! [`BlobValue`] and [`BitValue`] wrap `BLOB` and `BIT` payloads.
 //! All share DuckDB's [`crate::bytes::DuckDBBytes`] wire representation.
 
@@ -84,6 +84,43 @@ impl DuckDBType for UncheckedString {
 impl ToValue for UncheckedString {
     fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         Value::create(link, ValueInput::Varchar(&self.0))
+    }
+}
+
+/// A `VARCHAR` read as raw bytes, skipping the UTF-8 check that [`String`] performs.
+///
+/// Writes still validate UTF-8, since DuckDB requires every `VARCHAR` to be valid UTF-8.
+#[repr(transparent)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Varchar(pub Vec<u8>);
+
+#[inline]
+fn check_utf8(bytes: &[u8]) -> Result<&str> {
+    std::str::from_utf8(bytes).map_err(invalid_utf8)
+}
+
+#[cold]
+fn invalid_utf8(e: std::str::Utf8Error) -> Error {
+    Error::invalid_input(format!("VARCHAR must be valid UTF-8: {e}"))
+}
+
+impl DuckDBType for Varchar {
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
+        str::logical_type(link)
+    }
+}
+
+impl ToValue for Varchar {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
+        Value::create(link, ValueInput::Varchar(check_utf8(&self.0)?))
+    }
+}
+
+impl FromValue for Varchar {
+    fn _get_inner(value: &Value) -> Result<Self> {
+        check_api_call!(ffi::duckdb_v2_value_get_varchar, value.raw(), RET)
+            .and_then(owned_bytes)
+            .map(Self)
     }
 }
 
@@ -171,6 +208,7 @@ impl FromValue for BitValue {
 
 impl HasDuckDBBytes for String {}
 impl HasDuckDBBytes for UncheckedString {}
+impl HasDuckDBBytes for Varchar {}
 impl HasDuckDBBytes for BlobValue {}
 impl HasDuckDBBytes for BitValue {}
 
@@ -280,6 +318,43 @@ unsafe impl ReadableNativeElement for UncheckedString {
     }
 }
 
+// SAFETY: Same storage as `String`.
+unsafe impl NativeElement for Varchar {
+    const TYPE_ID: LogicalTypeID = LogicalTypeID::Varchar;
+
+    type Native<'a> = DuckDBBytes<'a>;
+}
+
+// SAFETY: `get` reads the validated physical slot.
+unsafe impl ReadableNativeElement for Varchar {
+    type Ref<'a> = &'a [u8];
+
+    #[inline]
+    unsafe fn get<'a, U: NativeElement>(
+        vector: &crate::vector::VectorReader<'a, U>,
+        physical: usize,
+        _logical: usize,
+    ) -> Self::Ref<'a>
+    where
+        Self: 'a,
+    {
+        let data_ptr = vector.as_ptr() as *const DuckDBBytes<'a>;
+        unsafe { &*data_ptr.add(physical) }.get_data()
+    }
+}
+
+// SAFETY: `check_utf8` rejects invalid UTF-8 before `write_bytes` stores the bytes.
+unsafe impl WritableNativeElement for Varchar {
+    type Write = [u8];
+
+    #[inline]
+    unsafe fn write(vector: &mut crate::vector::VectorWriter<'_, Self>, index: usize, value: &[u8]) -> Result<()> {
+        check_utf8(value)?;
+        // SAFETY: The caller guarantees a writable, flat, in-bounds row.
+        unsafe { vector.write_bytes(index, Some(value)) }
+    }
+}
+
 // SAFETY: `&str` is valid UTF-8, and `write_bytes` stores it in the vector's arena.
 unsafe impl WritableNativeElement for UncheckedString {
     type Write = str;
@@ -385,6 +460,12 @@ unsafe impl WritableNativeElement for &str {
     }
 }
 
+impl std::borrow::Borrow<[u8]> for Varchar {
+    fn borrow(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 impl std::borrow::Borrow<[u8]> for BlobValue {
     fn borrow(&self) -> &[u8] {
         &self.0
@@ -443,6 +524,58 @@ mod tests {
         let checked = chunk.get_vector_at::<String>(0)?;
         assert_eq!(checked.reader()?.iter().collect::<Vec<_>>(), values);
         assert!(chunk.get_vector_at::<BlobValue>(0).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn varchar_vector_reads_bytes_without_utf8_check() -> Result<()> {
+        let env = Environment::new()?;
+        let conn = env.open(StorageLocation::InMemory)?.connect()?;
+        let mut chunk = DataChunk::create(&conn, &[Varchar::logical_type(&conn)?], true)?;
+        let mut vector = chunk.get_vector_at_mut::<Varchar>(0)?;
+        let values: [Option<&[u8]>; 4] = [Some(b""), Some("héllo 🦆".as_bytes()), Some(b"1234567890123"), None];
+        vector.set_size(values.len() + 1)?;
+        for (index, value) in values.iter().enumerate() {
+            vector.writer()?.set_option(index, *value)?;
+            assert_eq!(vector.reader()?.get(index)?, *value);
+        }
+        assert!(vector.writer()?.set(values.len(), &[0xff]).is_err());
+        // SAFETY: The row is in bounds; the invalid bytes stand in for corrupt VARCHAR storage.
+        unsafe { vector.writer()?.write_bytes(values.len(), Some(&[b'a', 0xff])) }?;
+        assert_eq!(vector.reader()?.get(values.len())?, Some([b'a', 0xff].as_slice()));
+        assert!(chunk.get_vector_at::<BlobValue>(0).is_err());
+
+        let blob = DataChunk::create(&conn, &[BlobValue::logical_type(&conn)?], true)?;
+        assert!(blob.get_vector_at::<Varchar>(0).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn varchar_reads_query_results() -> Result<()> {
+        let env = Environment::new()?;
+        let conn = env.open(StorageLocation::InMemory)?.connect()?;
+        let chunk = conn
+            .query("SELECT 'goo' || chr(0) || 'se', NULL::VARCHAR", Parameters::None)?
+            .next_chunk()?
+            .unwrap();
+        assert_eq!(
+            chunk.get_vector_at::<Varchar>(0)?.reader()?.get(0)?,
+            Some(b"goo\0se".as_slice())
+        );
+        assert_eq!(chunk.get_vector_at::<Varchar>(1)?.reader()?.get(0)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn varchar_value_round_trips_bytes() -> Result<()> {
+        let env = Environment::new()?;
+        let conn = env.open(StorageLocation::InMemory)?.connect()?;
+        let value = Varchar("héllo".into()).value(&conn)?;
+        assert_eq!(value.logical_type()?.id()?, LogicalTypeID::Varchar);
+        assert_eq!(value.get::<Varchar>()?, Some(Varchar("héllo".into())));
+        assert_eq!("duck".value(&conn)?.get::<Varchar>()?, Some(Varchar(b"duck".to_vec())));
+        assert_eq!(Varchar::null_value(&conn)?.get::<Varchar>()?, None);
+        assert!(Varchar(vec![0xff]).value(&conn).is_err());
         Ok(())
     }
 

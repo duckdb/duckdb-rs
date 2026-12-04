@@ -66,7 +66,7 @@ pub use list::{List, ListIndex};
 pub use map::Map;
 pub use primitive::Any;
 pub use primitive::{HugeInt, UHugeInt};
-pub use string::{BitValue, BlobValue, UncheckedString};
+pub use string::{BitValue, BlobValue, UncheckedString, Varchar};
 pub use structs::Struct;
 pub use temporal::{
     DateValue, IntervalValue, TimeNsValue, TimeTzValue, TimeValue, TimestampMsValue, TimestampNsValue,
