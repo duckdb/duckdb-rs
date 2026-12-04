@@ -143,8 +143,7 @@ impl<'a> Expression<'a> {
 
     /// Return an owned copy of the result type; for a cast, this is the target type.
     pub fn return_type(&self) -> Result<LogicalType> {
-        check_api_call!(ffi::duckdb_v2_expression_get_return_type, self.handle, RET)
-            .map(|handle| LogicalType { handle })
+        check_api_call!(ffi::duckdb_v2_expression_get_return_type, self.handle, RET).map(LogicalType::from_handle)
     }
 
     /// Return the expression's semantic operation.

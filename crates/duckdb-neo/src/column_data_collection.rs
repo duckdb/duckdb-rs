@@ -206,7 +206,7 @@ impl<'conn> ColumnDataCollection<'conn> {
             }
         };
 
-        let types = logical_types.iter().map(|lt| lt.handle).collect::<Vec<_>>();
+        let types = logical_types.iter().map(|lt| lt.raw()).collect::<Vec<_>>();
 
         check_api_call!(
             ffi::duckdb_v2_column_data_collection_create,

@@ -1,6 +1,6 @@
 use std::{marker::PhantomData, ptr::NonNull};
 
-use crate::raw::RawExt;
+use crate::raw::{FromRaw, RawExt};
 use crate::{Error, Result, check_api_call, ffi, logical_type::LogicalTypeID};
 
 use super::{
@@ -660,7 +660,8 @@ impl<T: HasDuckDBBytes> VectorWriter<'_, T> {
         let vector = self.vector_mut();
         if vector.heap.is_none() {
             let handle = check_api_call!(ffi::duckdb_v2_vector_get_arena, vector.handle, RET)?;
-            vector.heap = Some(Arena { handle });
+            // SAFETY: DuckDB returned the live arena of this vector.
+            vector.heap = Some(unsafe { Arena::from_raw(handle) });
         }
         Ok(vector.heap.as_ref().unwrap())
     }
@@ -687,15 +688,12 @@ impl<T: HasDuckDBBytes> VectorWriter<'_, T> {
 #[inline]
 fn writable_buffers<T: NativeElement>(vector: &Vector<'_, T>) -> Result<(*mut std::ffi::c_void, *mut u64)> {
     // A flat view borrows the buffers `get_data_mutable` and `flat_get_validity_mutable` return once the
-    // mask exists, so one call replaces both, and a missing mask stays unallocated. Copying the whole
-    // view into the cache would reload DuckDB's separate field stores as one, stalling store forwarding.
+    // mask exists, so one call replaces both, and a missing mask stays unallocated.
     let view = check_api_call!(ffi::duckdb_v2_vector_get_view, vector.raw(), RET)?;
     Ok((view.data.cast_mut(), view.validity.cast_mut()))
 }
 
 fn writable_validity<T: NativeElement>(vector: &mut Vector<'_, T>) -> Result<*mut u64> {
-    // Allocating the mask replaces the validity pointer of the cached view.
-    vector.view.take();
     check_api_call!(ffi::duckdb_v2_vector_flat_get_validity_mutable, vector.raw(), RET)
 }
 

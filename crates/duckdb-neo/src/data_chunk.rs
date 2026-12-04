@@ -3,6 +3,7 @@
 use std::cell::OnceCell;
 use std::ffi::c_void;
 use std::ops::Deref;
+use std::ptr::NonNull;
 
 use duckdb_loadable_macros::AsRaw;
 
@@ -10,7 +11,7 @@ use crate::connection::{Factory, HasFactory};
 use crate::error::check_api_call_no_err;
 use crate::ffi;
 use crate::links::{InstanceKeepAlive, KeepAlive};
-use crate::logical_type::LogicalType;
+use crate::logical_type::{LogicalType, LogicalTypeID};
 use crate::vector::{Access, ChildVector, NativeElement};
 use crate::{
     Result, check_api_call,
@@ -30,11 +31,13 @@ fn check_distinct(indices: &[usize]) -> Result<()> {
 }
 
 fn collect_array<V, const N: usize>(results: [Result<V>; N]) -> Result<[V; N]> {
-    let vectors = results.into_iter().collect::<Result<Vec<_>>>()?;
-    match vectors.try_into() {
-        Ok(array) => Ok(array),
-        Err(_) => unreachable!("collected exactly N vectors"),
+    if results.iter().any(Result::is_err) {
+        return Err(results
+            .into_iter()
+            .find_map(Result::err)
+            .expect("one result is an error"));
     }
+    Ok(results.map(|result| result.unwrap_or_else(|_| unreachable!("every result is Ok"))))
 }
 
 /// Input vectors and their row count for scalar and aggregate callbacks, and
@@ -67,6 +70,8 @@ enum Handles {
         info: *mut c_void,
         count: usize,
         get: GetArgument,
+        /// The logical type ids of the arguments, when known.
+        type_ids: Option<NonNull<[LogicalTypeID]>>,
     },
 }
 
@@ -84,12 +89,25 @@ impl Handles {
             Self::Arguments { info, get, .. } => get(*info, index),
         }
     }
+
+    fn type_id(&self, index: usize) -> Option<LogicalTypeID> {
+        match self {
+            Self::Arguments {
+                type_ids: Some(type_ids),
+                ..
+            } => {
+                // SAFETY: `arguments` requires the ids to outlive the collection.
+                unsafe { type_ids.as_ref() }.get(index).copied()
+            }
+            _ => None,
+        }
+    }
 }
 
 /// Where a [`VectorCollection`] reads its row count from.
 #[derive(Debug)]
 pub(crate) enum RowCount {
-    /// A callback batch size; inputs are not writable, so it cannot change.
+    /// A callback batch size, which every input holds; inputs are not writable, so it cannot change.
     Fixed(usize),
     /// The current size of a data chunk.
     Chunk(ffi::duckdb_v2_data_chunk_handle),
@@ -109,15 +127,28 @@ impl VectorCollection {
     /// Collect a callback's `count` arguments, fetching each handle with `get(info, index)` on access.
     ///
     /// # Safety
-    /// `info` must stay valid, and keep its arguments alive, for the lifetime of the collection.
+    /// `info` must stay valid, and keep its arguments alive, for the lifetime of the collection, and so
+    /// must `type_ids`, which must hold the `count` arguments' logical type ids.
     pub(crate) unsafe fn arguments(
         info: *mut c_void,
         count: usize,
         get: GetArgument,
+        type_ids: Option<&[LogicalTypeID]>,
         access: Access,
         rows: RowCount,
     ) -> Self {
-        Self::with_handles(Handles::Arguments { info, count, get }, access, rows)
+        debug_assert!(type_ids.is_none_or(|type_ids| type_ids.len() == count));
+        let type_ids = type_ids.map(NonNull::from);
+        Self::with_handles(
+            Handles::Arguments {
+                info,
+                count,
+                get,
+                type_ids,
+            },
+            access,
+            rows,
+        )
     }
 
     fn with_handles(handles: Handles, access: Access, rows: RowCount) -> Self {
@@ -130,7 +161,14 @@ impl VectorCollection {
     }
 
     fn wrap_handle<T: NativeElement>(&self, index: usize, access: Access) -> Result<Vector<'static, T>> {
-        Vector::from_handle(&self.handles.get(index)?, access)
+        let handle = self.handles.get(index)?;
+        match self.rows {
+            // SAFETY: a callback's arguments hold its batch size, which saves asking each vector.
+            RowCount::Fixed(rows) => unsafe {
+                Vector::from_known_handle(&handle, access, Some(rows), self.handles.type_id(index))
+            },
+            RowCount::Chunk(_) | RowCount::FirstVector => Vector::from_handle(&handle, access),
+        }
     }
 
     fn cache(&self) -> &[OnceCell<Vector<'static, Unknown>>] {
@@ -439,7 +477,7 @@ impl DataChunk<'static> {
 
     /// Create a chunk without a keep-alive; the caller must not let it outlive the factory's instance.
     pub(crate) fn allocate(factory: &Factory, types: &[LogicalType], writable: bool) -> Result<Self> {
-        let type_handles = types.iter().map(|lt| lt.handle).collect::<Vec<_>>();
+        let type_handles = types.iter().map(|lt| lt.raw()).collect::<Vec<_>>();
         let handle = check_api_call!(
             ffi::duckdb_v2_data_chunk_create,
             factory.raw(),
@@ -621,6 +659,14 @@ mod tests {
         environment::{Environment, StorageLocation},
         vector::Vector,
     };
+
+    #[test]
+    fn collect_array_returns_the_first_error() {
+        let error = |message: &str| crate::Error::invalid_input(message);
+        assert_eq!(super::collect_array([Ok(1), Ok(2)]).unwrap(), [1, 2]);
+        let result = super::collect_array([Ok(1), Err(error("first")), Err(error("second"))]);
+        assert_eq!(result.unwrap_err().message, "first");
+    }
 
     #[test]
     fn test_data_chunk_create_with_connection() -> crate::Result<()> {
@@ -809,7 +855,8 @@ mod tests {
         let info = (&mut handles as *mut [crate::ffi::duckdb_v2_vector_handle; 2]).cast();
 
         // SAFETY: `handles` and `chunk` outlive the collection.
-        let mut arguments = unsafe { VectorCollection::arguments(info, 2, get, Access::Exclusive, RowCount::Fixed(1)) };
+        let mut arguments =
+            unsafe { VectorCollection::arguments(info, 2, get, None, Access::Exclusive, RowCount::Fixed(1)) };
         assert_eq!((arguments.col_count(), arguments.row_count()?), (2, 1));
         // Mutable access before any shared access, then shared, then mutable again.
         assert_eq!(arguments.get_vector_at_mut::<i64>(1)?.reader()?.get(0)?, Some(&20));
@@ -823,7 +870,8 @@ mod tests {
         assert_eq!(second.cast::<i64>()?.reader()?.get(0)?, Some(&20));
 
         // SAFETY: the getter never reads `info`.
-        let mut failing = unsafe { VectorCollection::arguments(info, 2, fail, Access::Exclusive, RowCount::Fixed(1)) };
+        let mut failing =
+            unsafe { VectorCollection::arguments(info, 2, fail, None, Access::Exclusive, RowCount::Fixed(1)) };
         assert!(failing.get_vector_at::<i64>(0).is_err());
         assert!(failing.get_vector_at_mut::<i64>(1).is_err());
         Ok(())

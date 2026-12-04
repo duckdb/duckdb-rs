@@ -94,8 +94,6 @@ impl<T: NativeElement> Vector<'_, T> {
         let validity = check_api_call!(ffi::duckdb_v2_vector_flat_get_validity_mutable, self.handle, RET)?;
         // SAFETY: the mask covers every reserved row.
         unsafe { clear_bits(validity, start, end) };
-        // Allocating the mask can replace the cached view's validity pointer.
-        self.view.take();
         let size = match self.logical_type().id()? {
             LogicalTypeID::Array => array_size(self.logical_type())?,
             LogicalTypeID::List | LogicalTypeID::Map => return Ok(()),

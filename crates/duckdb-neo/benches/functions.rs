@@ -65,6 +65,14 @@ mod aggregate {
         row_hash::verify(&fixture.conn).unwrap();
         bench_query(bencher, &fixture.conn, row_hash::GROUPED_QUERY, rows);
     }
+
+    #[divan::bench(args = bench_rows())]
+    fn row_hash_grouped_sliding_window(bencher: Bencher<'_, '_>, rows: usize) {
+        let fixture = Fixture::new().unwrap();
+        row_hash::create_input(&fixture.conn, rows).unwrap();
+        row_hash::verify_window(&fixture.conn).unwrap();
+        bench_query(bencher, &fixture.conn, row_hash::GROUPED_WINDOW_QUERY, rows);
+    }
 }
 
 mod copy {

@@ -250,8 +250,9 @@ fn reader_values_borrow_the_vector_not_the_reader() -> Result<()> {
 }
 
 fn same_view(reader: &VectorReader<'_, impl crate::vector::NativeElement>, vector: &Vector<'_, Unknown>) -> bool {
-    let (copied, cached) = (reader.view(), vector.view.get().unwrap().view);
-    (copied.data, copied.validity, copied.sel, copied.count) == (cached.data, cached.validity, cached.sel, cached.count)
+    let copied = reader.view();
+    let fresh = crate::check_api_call!(crate::ffi::duckdb_v2_vector_get_view, vector.handle, RET).unwrap();
+    (copied.data, copied.validity, copied.sel, copied.count) == (fresh.data, fresh.validity, fresh.sel, fresh.count)
 }
 
 #[test]
@@ -287,6 +288,48 @@ const _: () = {
     assert!(size_of::<Reader<'_>>() == size_of::<&()>() + size_of::<super::CachedReader>());
     assert!(!std::mem::needs_drop::<Reader<'_>>());
 };
+
+#[test]
+fn reader_lengths_follow_the_wrapper_row_count() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    let mut chunk = DataChunk::create(&conn, &[i32::logical_type(&conn)?], true)?;
+    let mut vector = chunk.get_vector_at_mut::<i32>(0)?;
+    vector.set_size(3)?;
+    // SAFETY: the storage holds three initialized rows.
+    let vector = unsafe { vector.with_len_unchecked(2) };
+    let reader = vector.reader()?;
+    assert_eq!(reader.len(), 2);
+    // SAFETY: set_size zeroed every slot.
+    assert_eq!(unsafe { reader.as_slice() }.map(<[i32]>::len), Some(2));
+
+    static PROBED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    MicroScalar::create(
+        "reader_len_probe",
+        |_ctx, vector: Vector<'_, i32>, mut output: Vector<'_, i32>| {
+            let len = vector.len();
+            if vector.storage_kind() == StorageKind::Dictionary && len > 1 {
+                // SAFETY: the storage holds more rows than the shortened wrapper.
+                let vector = unsafe { vector.with_len_unchecked(len - 1) };
+                let reader = vector.reader()?;
+                let Selection::Dictionary(selection) = reader.selection() else {
+                    panic!("dictionary reader must expose its selection");
+                };
+                assert_eq!((reader.len(), selection.len()), (len - 1, len - 1));
+                PROBED.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            output.writer()?.fill_null()
+        },
+    )
+    .register(&conn)?;
+    conn.query(
+        "SELECT reader_len_probe(test_vector) FROM test_vector_types(NULL::INTEGER)",
+        Parameters::None,
+    )?
+    .drain()?;
+    assert!(PROBED.load(std::sync::atomic::Ordering::Relaxed));
+    Ok(())
+}
 
 #[test]
 fn reader_rejects_other_storage_until_explicitly_flattened() -> Result<()> {

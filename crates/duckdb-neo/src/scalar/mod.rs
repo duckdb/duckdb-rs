@@ -45,7 +45,7 @@ fn resolve_types_callback<T: ScalarResolveTypesCallbacks>(
     check_api_call!(
         ffi::duckdb_v2_scalar_function_resolve_types_set_return_type,
         result,
-        return_type.handle
+        return_type.raw()
     )
 }
 
@@ -123,6 +123,7 @@ fn exec_callback<T: ScalarCallbacks>(
             info.cast(),
             arg_count.total(),
             exec_arg,
+            None,
             Access::Exclusive,
             RowCount::Fixed(row_count),
         )

@@ -448,6 +448,105 @@ fn aggregate_test_window_with_padded_state() -> crate::Result<()> {
     Ok(())
 }
 
+/// Sums `INTEGER`s into a `UBIGINT`, failing when a cast to another type is accepted.
+struct CastProbe;
+
+impl AggregateCallbacks for CastProbe {
+    type BindData = ();
+    type StateItem = u64;
+
+    fn bind(&self, _: &Context, _: BindArguments<'_>, _: ReturnTypeHandle<'_>) -> crate::Result<()> {
+        Ok(())
+    }
+
+    fn init(&self, _bind_data: Option<&()>) -> u64 {
+        0
+    }
+
+    fn update(
+        &self,
+        _bind_data: Option<&()>,
+        collection: &mut VectorCollection,
+        mut states: States<'_, u64>,
+    ) -> crate::Result<()> {
+        let accepted = collection.get_vector_at::<i64>(0).is_ok()
+            || collection.get_vector_at_mut::<f64>(0).is_ok()
+            || collection.get_untyped_vector_at(0)?.cast_ref::<String>().is_ok();
+        if accepted {
+            return Err(crate::Error::invalid_input(
+                "an INTEGER argument was cast to another type",
+            ));
+        }
+        let [vector] = collection.get_vector_array_mut([0])?;
+        for (row, value) in vector.cast::<i32>()?.reader()?.iter().enumerate() {
+            states[row] += value.map_or(0, |value| *value as u64);
+        }
+        Ok(())
+    }
+
+    fn combine(
+        &self,
+        _bind_data: Option<&()>,
+        source: &States<'_, u64>,
+        mut dest: States<'_, u64>,
+    ) -> crate::Result<()> {
+        for index in 0..dest.len() {
+            dest[index] += source[index];
+        }
+        Ok(())
+    }
+
+    fn finalize(
+        &self,
+        _bind_data: Option<&()>,
+        states: &[&u64],
+        result: Vector<'_, Unknown>,
+        result_offset: usize,
+    ) -> crate::Result<()> {
+        if result.cast_ref::<i64>().is_ok() {
+            return Err(crate::Error::invalid_input("a UBIGINT result was cast to BIGINT"));
+        }
+        let mut result = result.cast::<u64>()?;
+        let mut writer = result.writer()?;
+        for (index, state) in states.iter().enumerate() {
+            writer.set(result_offset + index, state)?;
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn aggregate_test_cached_types_reject_other_casts() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    AggregateFunctionBuilder::new(
+        "cast_probe",
+        SignatureBuilder::new()
+            .param(FunctionParameter::new::<i32>("v"))
+            .return_type(u64::logical_type(&conn)?),
+        CastProbe,
+    )
+    .register(&conn)?;
+
+    // Several update and finalize calls per call site, so later calls use the cached type ids.
+    let first = |sql: &str| -> crate::Result<u64> {
+        let mut result = conn.query(sql, Parameters::None)?;
+        let chunk = result.next_chunk()?.expect("one row");
+        Ok(*chunk.get_vector_at::<u64>(0)?.reader()?.get(0)?.unwrap())
+    };
+    let total = first("SELECT cast_probe(i::INTEGER) FROM range(5000) t(i)")?;
+    let framed = first(
+        "SELECT sum(framed)::UBIGINT FROM (SELECT cast_probe(i::INTEGER)
+            OVER (PARTITION BY i % 7 ORDER BY i ROWS BETWEEN 3 PRECEDING AND CURRENT ROW) AS framed
+            FROM range(5000) t(i))",
+    )?;
+    let expected_framed = (0..5000u64)
+        .map(|i| (0..4).map(|back| i.saturating_sub(7 * back)).sum::<u64>())
+        .sum::<u64>();
+    assert_eq!((total, framed), ((0..5000u64).sum(), expected_framed));
+    Ok(())
+}
+
 struct StatsSum {
     calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }

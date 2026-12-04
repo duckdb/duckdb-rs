@@ -73,6 +73,7 @@ Benchmark names are `group/function/rows`, e.g. `scalar/merge_struct/1000000`. U
 | `table/dash_split/<rows>` | `dash_split` input, `verify` | `SELECT idx, part FROM dash_split(getvariable('split_input'), <rows>)` |
 | `aggregate/row_hash_ungrouped/<rows>` | `row_hash` input, `verify` | `SELECT row_hash(s, d, b) FROM agg_input` |
 | `aggregate/row_hash_grouped/<rows>` | `row_hash` input, `verify` | `SELECT g, row_hash(s, d, b) FROM agg_input GROUP BY g` |
+| `aggregate/row_hash_grouped_sliding_window/<rows>` | `row_hash` input, window `verify` | `SELECT row_hash(s, d, b) OVER (PARTITION BY g ORDER BY rowid ROWS BETWEEN 63 PRECEDING AND CURRENT ROW) FROM agg_input` |
 | `copy/base56_to/<rows>` | base56 input, `verify` | `COPY copy_input TO '<path>' (FORMAT base56)` |
 | `copy/base56_from/<rows>` | base56 input, `verify`, write the file once, create `copy_target` | `COPY copy_target FROM '<path>' (FORMAT base56)` |
 
@@ -240,6 +241,13 @@ FROM range(<rows>) t(i)
    Reject missing, duplicate or unexpected groups, and NULL hashes for nonempty groups.
 4. `SELECT row_hash(s, d, b) FROM agg_input WHERE false` returns NULL.
 
+The sliding-window benchmark has its own `verify`: read `SELECT g, s, d, b FROM agg_input ORDER BY rowid`,
+and check that `SELECT rowid, row_hash(s, d, b) OVER (PARTITION BY g ORDER BY rowid ROWS BETWEEN 63
+PRECEDING AND CURRENT ROW) FROM agg_input ORDER BY rowid` returns one row per input row, in order, each
+holding the wrapping sum of `hash_row` over that row and the up to 63 rows before it, in `rowid` order, that
+share its group `g`. DuckDB evaluates such frames with a segment tree, so this also exercises update,
+combine and finalize on many small slices.
+
 ### 4.4 `base56` (COPY format, both directions)
 
 One format named `base56`, registered for both `COPY ... TO` and `COPY ... FROM`, with fallback file
@@ -336,7 +344,7 @@ Target tables are created empty with `CREATE OR REPLACE TABLE <name> AS FROM cop
 
 In the language's normal test suite, one test per function, each on a fresh fixture with 5,000 rows:
 create the input and run `verify` (for `base56`, in a temporary directory), plus the `typeof` check for
-`merge_struct`. These must run in a debug build within seconds. Also test explicit 0%, 10% and 100%
+`merge_struct` and a second `row_hash` test for the window `verify`. These must run in a debug build within seconds. Also test explicit 0%, 10% and 100%
 fixtures without mutating the process environment: check the observed density of every field and nested
 member, distinguish NULL parents from NULL active UNION members, and keep MAP keys non-NULL. At 0% and
 100%, assert exact counts; at 10%, use enough rows for a narrow density tolerance. Verify that NULL
@@ -481,7 +489,7 @@ bytes long.
 
 ## 9. Done when
 
-- The harness runs all 24 benchmarks (6 benchmarks at 4 row counts) with the names from section 3, and a
+- The harness runs all 28 benchmarks (7 benchmarks at 4 row counts) with the names from section 3, and a
   smoke mode runs each once at 1,000 rows.
 - Every `verify` passes at every row count, and each fails when its function is broken.
 - The golden values in section 8 are reproduced.

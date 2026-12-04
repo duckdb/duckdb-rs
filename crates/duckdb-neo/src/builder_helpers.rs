@@ -143,7 +143,15 @@ pub(crate) fn into_opaque_eq<T: PartialEq>(value: T) -> ffi::duckdb_v2_opaque {
 ///
 /// Implemented for `&T`, `&mut T`, `Option<&T>` and `Option<&mut T>`. The `Option` forms accept NULL;
 /// the bare references treat NULL as an INTERNAL error naming `getter`.
+///
+/// Bare references to a zero-sized `T` skip the getter, as there is nothing to read.
 pub(crate) trait CallbackData: Sized {
+    /// The value to use without calling the getter, if any.
+    #[inline(always)]
+    fn without_getter() -> Option<Self> {
+        None
+    }
+
     /// # Safety
     /// `ptr` must be NULL or point to a live `T` that outlives the returned reference, and a
     /// `&mut T` must not alias any other live reference to it.
@@ -163,12 +171,25 @@ impl<T> CallbackData for Option<&mut T> {
 }
 
 impl<T> CallbackData for &T {
+    #[inline(always)]
+    fn without_getter() -> Option<Self> {
+        // SAFETY: a zero-sized value can be read through any aligned non-null pointer.
+        (size_of::<T>() == 0).then(|| unsafe { std::ptr::NonNull::<T>::dangling().as_ref() })
+    }
+
     unsafe fn from_ptr(ptr: *mut c_void, getter: &'static str) -> Result<Self> {
         unsafe { Option::<&T>::from_ptr(ptr, getter) }?.ok_or_else(|| null_callback_data(getter))
     }
 }
 
 impl<T> CallbackData for &mut T {
+    #[inline(always)]
+    fn without_getter() -> Option<Self> {
+        // SAFETY: a zero-sized value can be accessed through any aligned non-null pointer, and
+        // references to it cannot overlap.
+        (size_of::<T>() == 0).then(|| unsafe { std::ptr::NonNull::<T>::dangling().as_mut() })
+    }
+
     unsafe fn from_ptr(ptr: *mut c_void, getter: &'static str) -> Result<Self> {
         unsafe { Option::<&mut T>::from_ptr(ptr, getter) }?.ok_or_else(|| null_callback_data(getter))
     }
@@ -281,10 +302,13 @@ macro_rules! register_callback {
 /// ```
 macro_rules! get_callback_data {
     ($ty:ty, $getter:expr, $handle:expr $(,)?) => {
-        $crate::check_api_call!($getter, $handle, RET).and_then(|data| {
-            // SAFETY: the caller names the type that the matching setter stored.
-            unsafe { <$ty as $crate::builder_helpers::CallbackData>::from_ptr(data, stringify!($getter)) }
-        })
+        match <$ty as $crate::builder_helpers::CallbackData>::without_getter() {
+            Some(data) => Ok(data),
+            None => $crate::check_api_call!($getter, $handle, RET).and_then(|data| {
+                // SAFETY: the caller names the type that the matching setter stored.
+                unsafe { <$ty as $crate::builder_helpers::CallbackData>::from_ptr(data, stringify!($getter)) }
+            }),
+        }
     };
 }
 
@@ -422,6 +446,24 @@ mod tests {
         let error = get_callback_data!(&i32, mock_getter, null).unwrap_err();
         assert_eq!(error.code, crate::error::DuckDBError::RuntimeInternal);
         assert!(error.message.contains("mock_getter"), "{}", error.message);
+        Ok(())
+    }
+
+    unsafe extern "C" fn failing_getter(
+        _data: *mut c_void,
+        _out: *mut *mut c_void,
+        _err: *mut crate::ffi::duckdb_v2_error_info_handle,
+    ) -> crate::ffi::DUCKDB_V2_ERROR {
+        crate::ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_API
+    }
+
+    #[test]
+    fn get_callback_data_skips_the_getter_for_zero_sized_data() -> crate::Result<()> {
+        let null = std::ptr::null_mut::<c_void>();
+        assert_eq!(get_callback_data!(&(), failing_getter, null)?, &());
+        assert_eq!(get_callback_data!(&mut (), failing_getter, null)?, &mut ());
+        assert!(get_callback_data!(Option<&()>, failing_getter, null).is_err());
+        assert!(get_callback_data!(&i32, failing_getter, null).is_err());
         Ok(())
     }
 

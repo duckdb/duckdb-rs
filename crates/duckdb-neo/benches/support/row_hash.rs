@@ -161,6 +161,66 @@ pub fn create_input_with_nulls(conn: &Connection, rows: usize, nulls: Nulls) -> 
 pub const UNGROUPED_QUERY: &str = "SELECT row_hash(s, d, b) FROM agg_input";
 pub const GROUPED_QUERY: &str = "SELECT g, row_hash(s, d, b) FROM agg_input GROUP BY g";
 
+/// Rows before the current one in each frame of [`GROUPED_WINDOW_QUERY`].
+pub const WINDOW_PRECEDING: usize = 63;
+
+macro_rules! grouped_window {
+    () => {
+        "row_hash(s, d, b) OVER (PARTITION BY g ORDER BY rowid ROWS BETWEEN 63 PRECEDING AND CURRENT ROW)"
+    };
+}
+
+/// A sliding window within each group. DuckDB evaluates it with a segment tree, updating many small
+/// slices of every chunk.
+pub const GROUPED_WINDOW_QUERY: &str = concat!("SELECT ", grouped_window!(), " FROM agg_input");
+
+/// Check every frame of [`GROUPED_WINDOW_QUERY`] against running sums of [`hash_row`] over `agg_input`.
+pub fn verify_window(conn: &Connection) -> Result<()> {
+    let mut rows = Vec::new();
+    let mut result = conn.query("SELECT g, s, d, b FROM agg_input ORDER BY rowid", Parameters::None)?;
+    while let Some(chunk) = result.next_chunk()? {
+        let g = chunk.get_vector_at::<i32>(0)?.reader()?;
+        let s = chunk.get_vector_at::<UncheckedString>(1)?.reader()?;
+        let d = chunk.get_vector_at::<f64>(2)?.reader()?;
+        let b = chunk.get_vector_at::<bool>(3)?.reader()?;
+        rows.extend(
+            CombinedVectorIterator::new((g, s, d, b))?
+                .map(|(g, s, d, b)| (g.copied(), hash_row(s, d.copied(), b.copied()))),
+        );
+    }
+    drop(result);
+
+    let sql = concat!("SELECT rowid, ", grouped_window!(), " FROM agg_input ORDER BY rowid");
+    // Each group's hashes so far and the sum of its current frame.
+    let mut groups: HashMap<Option<i32>, (Vec<u64>, u64)> = HashMap::new();
+    let mut row = 0;
+    let mut result = conn.query(sql, Parameters::None)?;
+    while let Some(chunk) = result.next_chunk()? {
+        let rowids = chunk.get_vector_at::<i64>(0)?.reader()?;
+        let actual = chunk.get_vector_at::<u64>(1)?.reader()?;
+        for (rowid, actual) in CombinedVectorIterator::new((rowids, actual))? {
+            super::ensure(rowid.copied() == Some(row as i64) && row < rows.len(), || {
+                format!("row_hash window returned row {rowid:?}, expected row {row}")
+            })?;
+            let (group, hash) = rows[row];
+            let (hashes, frame) = groups.entry(group).or_default();
+            hashes.push(hash);
+            *frame = frame.wrapping_add(hash);
+            if hashes.len() > WINDOW_PRECEDING + 1 {
+                *frame = frame.wrapping_sub(hashes[hashes.len() - WINDOW_PRECEDING - 2]);
+            }
+            let frame = *frame;
+            super::ensure(actual.copied() == Some(frame), || {
+                format!("row_hash window returned {actual:?} for row {row}, expected {frame}")
+            })?;
+            row += 1;
+        }
+    }
+    super::ensure(row == rows.len(), || {
+        format!("row_hash window returned {row} rows, expected {}", rows.len())
+    })
+}
+
 /// Check `row_hash` over `agg_input` against [`hash_row`], both overall and per group.
 pub fn verify(conn: &Connection) -> Result<()> {
     let mut expected = 0u64;

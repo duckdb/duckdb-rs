@@ -23,6 +23,13 @@ use crate::{
 };
 
 #[test]
+fn vector_wrappers_stay_small() {
+    // Callbacks build and move one wrapper per argument.
+    assert_eq!(size_of::<Option<LogicalType>>(), size_of::<*mut u8>());
+    assert!(size_of::<super::Vector<'_, crate::vector::Unknown>>() <= 7 * size_of::<*mut u8>());
+}
+
+#[test]
 fn vector_from_handle_rejects_type_mismatches() -> crate::Result<()> {
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;

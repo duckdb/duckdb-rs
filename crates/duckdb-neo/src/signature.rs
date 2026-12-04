@@ -37,7 +37,7 @@ use crate::builder_helpers::ffi_enum_redeclaration;
 use crate::connection::HasFactory;
 use crate::{DuckDBType, ToValue, ffi};
 
-use crate::{Result, check_api_call, logical_type::LogicalType, value::Value};
+use crate::{Result, check_api_call, logical_type::LogicalType, raw::RawExt, value::Value};
 
 ffi_enum_redeclaration! {
     /// How callers may supply arguments for a parameter.
@@ -276,7 +276,7 @@ impl SignatureBuilder {
             check_api_call!(
                 ffi::duckdb_v2_function_signature_set_return_type,
                 *handle,
-                return_type.handle
+                return_type.raw()
             )?;
         }
 
@@ -287,7 +287,7 @@ impl SignatureBuilder {
                 ffi::duckdb_v2_function_signature_add_parameter,
                 *handle,
                 &(&param.name).into(),
-                logical_type.handle,
+                logical_type.raw(),
                 default_value.as_ref().map_or(std::ptr::null_mut(), |d| d.handle),
                 param.kind.into(),
             )?;

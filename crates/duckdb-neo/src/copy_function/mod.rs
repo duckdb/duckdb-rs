@@ -485,7 +485,7 @@ impl CopyToBindInfo {
             RET
         )?;
 
-        let logical_type = LogicalType { handle: owned_type };
+        let logical_type = LogicalType::from_handle(owned_type);
 
         Ok((DuckDBStr::from_raw(name).as_str().unwrap_or_default(), logical_type))
     }
@@ -734,7 +734,7 @@ impl CopyFromBindInfo {
         .map(|owned_type| {
             (
                 DuckDBStr::from_raw(name).as_str().unwrap_or_default(),
-                LogicalType { handle: owned_type },
+                LogicalType::from_handle(owned_type),
             )
         })
     }

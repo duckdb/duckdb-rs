@@ -135,7 +135,7 @@ impl BindArgument<'_> {
             self.index as u64,
             RET
         )
-        .map(|handle| LogicalType { handle })
+        .map(LogicalType::from_handle)
     }
 
     /// Fold the argument to a constant, or return `None` when it is not constant.

@@ -1,8 +1,8 @@
 use std::ops::Range;
 
 use super::{NativeElement, ReadableNativeElement, StorageKind, Vector, other_not_readable, out_of_bounds};
-use crate::Result;
 use crate::ffi;
+use crate::{Result, check_api_call};
 
 /// Maps logical row indices to physical data and validity positions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,15 +57,16 @@ impl<T: NativeElement> Clone for VectorReader<'_, T> {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(super) struct CachedReader {
+struct CachedReader {
     view: ffi::duckdb_v2_vector_view,
     storage: ReaderStorage,
-    len: usize,
 }
 
 impl CachedReader {
     #[inline]
-    pub(super) unsafe fn new(view: ffi::duckdb_v2_vector_view, kind: StorageKind, len: usize) -> Self {
+    unsafe fn new(mut view: ffi::duckdb_v2_vector_view, kind: StorageKind, len: usize) -> Self {
+        // Nested cast inputs do not report their row count to DuckDB, so trust the wrapper's.
+        view.count = len as u64;
         let storage = match kind {
             StorageKind::Flat => ReaderStorage::Flat,
             StorageKind::Dictionary => ReaderStorage::Dictionary(DictionaryReader),
@@ -74,7 +75,7 @@ impl CachedReader {
             }),
             StorageKind::Other => unreachable!("prepared vector has a readable storage kind"),
         };
-        Self { view, storage, len }
+        Self { view, storage }
     }
 }
 
@@ -147,7 +148,12 @@ impl ReaderStorage {
 impl<'vec, T: NativeElement> VectorReader<'vec, T> {
     #[inline]
     pub(super) fn new(vector: &'vec Vector<'vec, T>) -> Result<Self> {
-        let cached = vector.view()?.ok_or_else(other_not_readable)?;
+        if vector.kind == StorageKind::Other {
+            return Err(other_not_readable());
+        }
+        let view = check_api_call!(ffi::duckdb_v2_vector_get_view, vector.handle, RET)?;
+        // SAFETY: DuckDB returned a current view of this vector, including its constant validity slot.
+        let cached = unsafe { CachedReader::new(view, vector.kind, vector.len) };
         Ok(Self { vector, cached })
     }
 
@@ -170,7 +176,7 @@ impl<'vec, T: NativeElement> VectorReader<'vec, T> {
     /// Return the number of logical rows.
     #[inline]
     pub fn len(&self) -> usize {
-        self.cached.len
+        self.cached.view.count as usize
     }
 
     /// Return whether the reader contains no rows.

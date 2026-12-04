@@ -151,7 +151,7 @@ impl Value {
         let factory = link.factory()?;
         match input {
             ValueInput::Null(logical_type) => {
-                create_value!(ffi::duckdb_v2_value_create_null, factory.raw(), logical_type.handle)
+                create_value!(ffi::duckdb_v2_value_create_null, factory.raw(), logical_type.raw())
             }
             ValueInput::Bool(value) => create_value!(ffi::duckdb_v2_value_create_bool, factory.raw(), value),
             ValueInput::UTinyInt(value) => create_value!(ffi::duckdb_v2_value_create_utinyint, factory.raw(), value),
@@ -179,7 +179,7 @@ impl Value {
                 &crate::ffi_str::bytes_arg(value)
             ),
             ValueInput::Type(logical_type) => {
-                create_value!(ffi::duckdb_v2_value_create_type, factory.raw(), logical_type.handle)
+                create_value!(ffi::duckdb_v2_value_create_type, factory.raw(), logical_type.raw())
             }
             ValueInput::Date(value) => create_value!(ffi::duckdb_v2_value_create_date, factory.raw(), value),
             ValueInput::Time(value) => create_value!(ffi::duckdb_v2_value_create_time, factory.raw(), value),
@@ -233,7 +233,7 @@ impl Value {
                 create_value!(
                     ffi::duckdb_v2_value_create_list,
                     factory.raw(),
-                    child_type.handle,
+                    child_type.raw(),
                     children.as_ptr(),
                     children.len() as u64
                 )
@@ -243,7 +243,7 @@ impl Value {
                 create_value!(
                     ffi::duckdb_v2_value_create_array,
                     factory.raw(),
-                    child_type.handle,
+                    child_type.raw(),
                     children.as_ptr(),
                     children.len() as u64
                 )
@@ -281,8 +281,8 @@ impl Value {
                 create_value!(
                     ffi::duckdb_v2_value_create_map,
                     factory.raw(),
-                    key_type.handle,
-                    value_type.handle,
+                    key_type.raw(),
+                    value_type.raw(),
                     keys.as_ptr(),
                     values.as_ptr(),
                     keys.len() as u64
@@ -321,12 +321,12 @@ impl Value {
 
     /// Return this value's logical type.
     pub fn logical_type(&self) -> Result<LogicalType> {
-        check_api_call!(ffi::duckdb_v2_value_get_logical_type, self.handle, RET).map(|handle| LogicalType { handle })
+        check_api_call!(ffi::duckdb_v2_value_get_logical_type, self.handle, RET).map(LogicalType::from_handle)
     }
 
     /// Return the logical type carried by a `TYPE` value.
     pub(crate) fn type_value_get_inner(&self) -> Result<LogicalType> {
-        check_api_call!(ffi::duckdb_v2_value_get_type, self.handle, RET).map(|handle| LogicalType { handle })
+        check_api_call!(ffi::duckdb_v2_value_get_type, self.handle, RET).map(LogicalType::from_handle)
     }
 
     /// Count elements/fields: MAP has two per entry, UNION has tag/member, and NULL or non-composites have zero.
