@@ -2,10 +2,10 @@
 
 use std::{cell::OnceCell, collections::HashMap};
 
+use crate::api;
 use crate::{
     Result,
     builder_helpers::{OpaqueHandle, get_callback_data, register_callback},
-    check_api_call,
     column_data_collection::ColumnDataCollection,
     connection::Context,
     error::Error,
@@ -65,24 +65,24 @@ impl ReplacementScanInput<'_> {
             return Ok(name);
         }
         let name = QualifiedName {
-            handle: check_api_call!(ffi::duckdb_v2_replacement_scan_get_name, self.info, RET)?,
+            handle: api::call!(ffi::duckdb_v2_replacement_scan_get_name, self.info, RET)?,
         };
         Ok(self.name.get_or_init(|| name))
     }
 
     /// Append a positional table-function parameter.
     pub fn add_parameter(&self, value: Value) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_replacement_scan_add_argument, self.info, value.handle,)
+        api::call!(ffi::duckdb_v2_replacement_scan_add_argument, self.info, value.raw(),)
     }
 
     /// Add a named table-function parameter.
     pub fn add_parameter_with_name(&self, name: &str, value: Value) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_replacement_scan_add_named_argument,
             self.info,
             name.as_ptr().cast(),
             name.len() as u64,
-            value.handle,
+            value.raw(),
         )
     }
 
@@ -99,10 +99,10 @@ impl ReplacementScanInput<'_> {
     pub fn set_reference(&self, replacement_type: ReplacementType<'_>) -> Result<()> {
         match replacement_type {
             ReplacementType::Table(name) => {
-                check_api_call!(ffi::duckdb_v2_replacement_scan_set_function_name, self.info, name.raw())
+                api::call!(ffi::duckdb_v2_replacement_scan_set_function_name, self.info, name.raw())
             }
             ReplacementType::Subquery(query) => {
-                check_api_call!(
+                api::call!(
                     ffi::duckdb_v2_replacement_scan_set_subquery,
                     self.info,
                     query.as_ptr().cast(),
@@ -115,7 +115,7 @@ impl ReplacementScanInput<'_> {
                 let (names, name_lengths) =
                     crate::ffi_str::str_arrays(cdc.column_names.iter().flatten().map(String::as_str));
 
-                check_api_call!(
+                api::call!(
                     ffi::duckdb_v2_replacement_scan_set_collection,
                     self.info,
                     cdc.raw(),
@@ -129,7 +129,7 @@ impl ReplacementScanInput<'_> {
 
     /// Set the replacement's alias unless the query supplies one.
     pub fn set_alias(&self, name: &str) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_replacement_scan_set_alias,
             self.info,
             name.as_ptr().cast(),
@@ -247,7 +247,7 @@ where
             exec = replacement_callback,
         }?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_replacement_scan_set_user_data,
             handle.raw(),
             &mut data.to_handle()

@@ -1,4 +1,5 @@
-use crate::{Result, crypto::HashFunction, error::check_api_call, ffi, instance::Instance, raw::RawExt};
+use crate::api;
+use crate::{Result, crypto::HashFunction, ffi, instance::Instance, raw::RawExt};
 
 /// The cryptographic primitives of an instance's crypto provider; see [`Instance::crypto`].
 #[derive(Debug)]
@@ -15,7 +16,7 @@ impl<'inst> CryptoClient<'inst> {
     /// Fails when the instance has no provider DuckDB considers secure.
     pub fn random_bytes(&self, len: usize) -> Result<Vec<u8>> {
         let mut bytes = vec![0; len];
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_crypto_random_bytes,
             self.instance.raw(),
             bytes.as_mut_ptr(),
@@ -26,7 +27,7 @@ impl<'inst> CryptoClient<'inst> {
 
     /// Return whether the provider can hash with `function`.
     pub fn supports_hash(&self, function: HashFunction) -> Result<bool> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_crypto_supports_hash,
             self.instance.raw(),
             function.into(),
@@ -36,7 +37,7 @@ impl<'inst> CryptoClient<'inst> {
 
     /// Return whether the provider can compute HMACs with `function`.
     pub fn supports_hmac(&self, function: HashFunction) -> Result<bool> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_crypto_supports_hmac,
             self.instance.raw(),
             function.into(),
@@ -47,7 +48,7 @@ impl<'inst> CryptoClient<'inst> {
     /// Return the digest of `data`.
     pub fn hash(&self, function: HashFunction, data: &[u8]) -> Result<Vec<u8>> {
         let mut digest = vec![0; function.digest_size()?];
-        let length: ffi::idx_t = check_api_call!(
+        let length: ffi::idx_t = api::call!(
             ffi::duckdb_v2_crypto_hash,
             self.instance.raw(),
             function.into(),
@@ -64,7 +65,7 @@ impl<'inst> CryptoClient<'inst> {
     /// Return the HMAC of `data` under `key`.
     pub fn hmac(&self, function: HashFunction, key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
         let mut mac = vec![0; function.digest_size()?];
-        let length: ffi::idx_t = check_api_call!(
+        let length: ffi::idx_t = api::call!(
             ffi::duckdb_v2_crypto_hmac,
             self.instance.raw(),
             function.into(),

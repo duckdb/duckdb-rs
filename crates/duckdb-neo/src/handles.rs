@@ -4,7 +4,7 @@
 //! Callback-borrowed views and wrappers that retain parent objects stay in
 //! their respective modules.
 
-use crate::error::check_api_call;
+use crate::api;
 use crate::macro_function::MacroFunctionType;
 use crate::raw::RawExt;
 use crate::{column_data_collection::ColumnDataCollection, connection::Connection, ffi, instance::Instance};
@@ -38,11 +38,11 @@ macro_rules! define_handle {
         $(
             impl $link for $type {
                 fn $create(&self) -> $crate::Result<$name> {
-                    $crate::check_api_call!($factory, $crate::raw::RawExt::raw(self.factory()?), RET).map($name)
+                    $crate::api::handle!($name, $factory, $crate::raw::RawExt::raw(self.factory()?), RET)
                 }
 
                 fn $register(&self, handle: $name) -> $crate::Result<()> {
-                    $crate::check_api_call!($func, $crate::raw::RawExt::raw(self), $crate::raw::RawExt::raw(&handle))
+                    $crate::api::call!($func, $crate::raw::RawExt::raw(self), $crate::raw::RawExt::raw(&handle))
                 }
             }
         )*
@@ -52,7 +52,7 @@ macro_rules! define_handle {
         handle: $handle:ty,
         destroy: $destroy:expr $(,)?
     ) => {
-        #[derive(Debug, $crate::AsRaw, $crate::DropHandle)]
+        #[derive(Debug, $crate::AsRaw, $crate::FromRaw, $crate::DropHandle)]
         #[drop_handle($destroy)]
         pub(crate) struct $name($handle);
     };
@@ -81,7 +81,7 @@ macro_rules! define_handle_column_data_collection {
 
         impl $link for ColumnDataCollection<'_> {
             fn $create(&self) -> $crate::Result<$name> {
-                $crate::check_api_call!($factory, $crate::raw::RawExt::raw(self), RET).map($name)
+                $crate::api::handle!($name, $factory, $crate::raw::RawExt::raw(self), RET)
             }
         }
     };
@@ -151,7 +151,7 @@ define_handle! {
 
 impl DataSourceHandle {
     pub(crate) fn create<F: HasFactory + ?Sized>(link: &F) -> crate::Result<Self> {
-        check_api_call!(ffi::duckdb_v2_data_source_create, link.factory()?.raw(), RET).map(Self)
+        api::call!(ffi::duckdb_v2_data_source_create, link.factory()?.raw(), RET).map(Self)
     }
 }
 
@@ -196,17 +196,17 @@ pub(crate) trait MacroFunctionBuilderLink {
 
 impl MacroFunctionBuilderLink for Extension {
     fn create_macro_function_handle(&self, macro_type: MacroFunctionType) -> crate::Result<MacroFunctionBuilderHandle> {
-        check_api_call!(
+        api::handle!(
+            MacroFunctionBuilderHandle,
             ffi::duckdb_v2_macro_function_create,
             self.factory()?.raw(),
             macro_type.into(),
             RET
         )
-        .map(MacroFunctionBuilderHandle)
     }
 
     fn register_macro_function_handle(&self, handle: MacroFunctionBuilderHandle) -> crate::Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_extension_register_macro_function,
             self.handle,
             handle.raw()

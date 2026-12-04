@@ -11,12 +11,12 @@
 //! [`BindArgument::value`](crate::bind_arguments::BindArgument::value) always folds them.
 //! Its signature cannot declare a return type.
 
+use crate::api;
 use crate::ffi;
 
 use crate::{
     Result,
     builder_helpers::OpaqueHandle,
-    check_api_call,
     connection::{FunctionRegistrar, HasFactory},
     handles::PragmaFunctionBuilderHandle,
     raw::RawExt,
@@ -58,20 +58,20 @@ impl<T: Send + Sync + 'static> PragmaFunctionBuilder<T> {
     }
 
     fn build(&mut self, handle: &PragmaFunctionBuilderHandle, link: &dyn HasFactory) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_pragma_function_set_name,
             handle.raw(),
             self.name.as_ptr().cast(),
             self.name.len() as u64
         )?;
 
-        let signature = check_api_call!(ffi::duckdb_v2_pragma_function_get_signature, handle.raw(), RET)?;
+        let signature = api::call!(ffi::duckdb_v2_pragma_function_get_signature, handle.raw(), RET)?;
 
-        let docs = check_api_call!(ffi::duckdb_v2_pragma_function_get_docs, handle.raw(), RET)?;
+        let docs = api::call!(ffi::duckdb_v2_pragma_function_get_docs, handle.raw(), RET)?;
 
         std::mem::take(&mut self.signature).build(link, &signature, &docs)?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_pragma_function_set_user_data,
             handle.raw(),
             &mut self.user_data.to_handle()
@@ -79,14 +79,14 @@ impl<T: Send + Sync + 'static> PragmaFunctionBuilder<T> {
 
         match self.callback {
             PragmaCallback::Query(callback) => {
-                check_api_call!(
+                api::call!(
                     ffi::duckdb_v2_pragma_function_set_query_callback,
                     handle.raw(),
                     callback
                 )
             }
             PragmaCallback::Exec(callback) => {
-                check_api_call!(ffi::duckdb_v2_pragma_function_set_exec_callback, handle.raw(), callback)
+                api::call!(ffi::duckdb_v2_pragma_function_set_exec_callback, handle.raw(), callback)
             }
         }
     }

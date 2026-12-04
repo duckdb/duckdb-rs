@@ -1,10 +1,10 @@
 use std::marker::PhantomData;
 
 use super::{TableFunctionBuilder, TableFunctionCallbacks};
+use crate::api;
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
-    check_api_call,
     connection::Context,
     ffi,
 };
@@ -75,7 +75,7 @@ impl<T: ?Sized> TableMetricsInput<'_, T> {
     /// so pass the amount since the last report, except for [`ScanMetric::TotalRowGroupsToScan`].
     pub fn set_metric(&self, metric: ScanMetric, value: u64) -> Result<()> {
         let name = metric.name();
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_data_source_metrics_set,
             self.info,
             name.as_ptr().cast(),

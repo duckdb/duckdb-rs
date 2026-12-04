@@ -1,11 +1,11 @@
 //! Catalog metadata for a resolved base table.
 
+use crate::api;
 use crate::ffi;
 
 use crate::ffi_str::DuckDBStr;
 use crate::{
-    DropHandle, Result, check_api_call, connection::Connection, logical_type::LogicalType,
-    qualified_name::QualifiedName, raw::RawExt,
+    DropHandle, Result, connection::Connection, logical_type::LogicalType, qualified_name::QualifiedName, raw::RawExt,
 };
 
 /// An owned snapshot of a table column's name, type, and default or generated status.
@@ -25,25 +25,25 @@ unsafe impl Sync for ColumnDescription {}
 impl ColumnDescription {
     /// Return the column's name with its declared casing.
     pub fn name(&self) -> Result<&str> {
-        check_api_call!(ffi::duckdb_v2_column_description_get_name, self.handle, RET, RET_2)
+        api::call!(ffi::duckdb_v2_column_description_get_name, self.handle, RET, RET_2)
             .map(|name| DuckDBStr::from_raw(name).as_str().unwrap_or_default())
     }
 
     /// Return an owned copy of the column's logical type.
     pub fn logical_type(&self) -> Result<LogicalType> {
-        let mut handle = check_api_call!(ffi::duckdb_v2_column_description_get_type, self.handle, RET)?;
+        let mut handle = api::call!(ffi::duckdb_v2_column_description_get_type, self.handle, RET)?;
 
         LogicalType::copy_handle(&mut handle)
     }
 
     /// Return whether the column declares a default expression; false for generated columns.
     pub fn has_default(&self) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_column_description_has_default, self.handle, RET)
+        api::call!(ffi::duckdb_v2_column_description_has_default, self.handle, RET)
     }
 
     /// Return whether the column is generated from an expression.
     pub fn has_generated(&self) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_column_description_has_generated, self.handle, RET)
+        api::call!(ffi::duckdb_v2_column_description_has_generated, self.handle, RET)
     }
 }
 
@@ -90,7 +90,7 @@ impl TableDescription {
     /// Resolve a base table through the connection's catalog and search path.
     /// Returns an error for missing tables, views, or ambiguous schema/catalog qualifiers.
     pub fn new(connection: &Connection, name: &QualifiedName) -> Result<Self> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_connection_describe_table,
             connection.raw(),
             name.handle,
@@ -101,19 +101,23 @@ impl TableDescription {
 
     /// Return the table's fully resolved qualified name.
     pub fn qname(&self) -> Result<QualifiedName> {
-        check_api_call!(ffi::duckdb_v2_table_description_get_qname, self.handle, RET)
-            .map(|handle| QualifiedName { handle })
+        api::handle!(
+            QualifiedName,
+            ffi::duckdb_v2_table_description_get_qname,
+            self.handle,
+            RET
+        )
     }
 
     /// Return the number of columns, including generated columns.
     pub fn column_count(&self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_table_description_get_column_count, self.handle, RET).map(|count| count as usize)
+        api::call!(ffi::duckdb_v2_table_description_get_column_count, self.handle, RET).map(|count| count as usize)
     }
 
     /// Return an owned description at the zero-based index; out-of-range indices return an error.
     /// Columns follow declaration order, including generated columns.
     pub fn column(&self, index: usize) -> Result<ColumnDescription> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_table_description_get_column,
             self.handle,
             index as u64,
@@ -137,7 +141,7 @@ impl TableDescription {
     /// Return whether the table belongs to a read-only catalog.
     /// A `false` result does not guarantee that writes will succeed.
     pub fn readonly(&self) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_table_description_is_readonly, self.handle, RET)
+        api::call!(ffi::duckdb_v2_table_description_is_readonly, self.handle, RET)
     }
 }
 

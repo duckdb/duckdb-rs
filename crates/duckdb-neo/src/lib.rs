@@ -39,6 +39,7 @@ extern crate self as duckdb_neo;
 
 mod bound;
 mod builder_helpers;
+mod ffi_api;
 mod handles;
 mod links;
 
@@ -94,8 +95,8 @@ pub mod types;
 pub mod value;
 pub mod vector;
 
-use crate::error::{check_api_call, check_api_call_string};
 use connection::Factory;
+use ffi_api as api;
 pub use libduckdb_sys::v2 as ffi;
 
 pub(crate) use duckdb_loadable_macros::DropHandle;
@@ -249,7 +250,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 /// Render a name as SQL, quoting and escaping it only when required.
 pub fn render_identifier_quoted(text: &str) -> Result<String> {
-    check_api_call_string!(
+    api::string!(
         ffi::duckdb_v2_identifier_render_quoted,
         text.as_ptr().cast(),
         text.len() as ffi::idx_t
@@ -259,13 +260,13 @@ pub fn render_identifier_quoted(text: &str) -> Result<String> {
 /// Return the linked DuckDB library version as a static string owned by the library.
 pub fn library_version() -> Result<&'static str> {
     // The version string is static in the library.
-    check_api_call!(ffi::duckdb_v2_library_version, RET, RET_2)
+    api::call!(ffi::duckdb_v2_library_version, RET, RET_2)
         .map(|v| ffi_str::DuckDBStr::from_raw(v).as_str().unwrap_or_default())
 }
 
 /// Validate that `bytes` are well-formed UTF-8, including bytes after any embedded NULs.
 pub fn validate_utf8(bytes: &[u8]) -> Result<()> {
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_validate_utf8,
         bytes.as_ptr().cast(),
         bytes.len() as ffi::idx_t

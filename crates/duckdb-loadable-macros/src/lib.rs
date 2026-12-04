@@ -162,6 +162,7 @@ mod neo;
 /// Derive `duckdb_neo::AsRaw`, exposing the struct's raw DuckDB handle.
 ///
 /// The handle field is the one marked `#[raw]`, the only field, or the field named `handle`.
+/// A `NonNull<T>` field is exposed as `*mut T`.
 #[cfg(feature = "neo")]
 #[proc_macro_derive(AsRaw, attributes(raw))]
 pub fn derive_as_raw(input: TokenStream) -> TokenStream {

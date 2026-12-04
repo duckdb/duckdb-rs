@@ -2,10 +2,12 @@
 //! Enable profiling with [`Connection::set_profiling`](crate::connection::Connection::set_profiling) first.
 
 use std::marker::PhantomData;
+use std::ptr::NonNull;
 
 use duckdb_loadable_macros::{AsRaw, DropHandle, FromRaw};
 
-use crate::{Result, error::check_api_call, ffi, ffi_str::DuckDBStr, raw::RawExt, value::Value};
+use crate::api;
+use crate::{Result, ffi, ffi_str::DuckDBStr, raw::RawExt, value::Value};
 
 /// A query or operator node borrowed from a [`QueryMetrics`] snapshot.
 ///
@@ -19,7 +21,7 @@ pub struct QueryMetricsNode<'a> {
 impl<'a> QueryMetricsNode<'a> {
     /// Borrow the child operator at `index`, returning an error if the index is out of range.
     pub fn child(&self, index: usize) -> Result<QueryMetricsNode<'a>> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_query_metrics_node_get_child,
             self.raw(),
             index as u64,
@@ -33,24 +35,24 @@ impl<'a> QueryMetricsNode<'a> {
 
     /// Return `QUERY` for the root node or an operator name such as `TABLE_SCAN` for other nodes.
     pub fn name(&self) -> Result<String> {
-        check_api_call!(ffi::duckdb_v2_query_metrics_node_get_name, self.raw(), RET, RET_2)
+        api::call!(ffi::duckdb_v2_query_metrics_node_get_name, self.raw(), RET, RET_2)
             .map(|x| DuckDBStr::from_raw(x).as_str().unwrap_or_default().to_string())
     }
 
     /// Return the number of child operators.
     pub fn child_count(&self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_query_metrics_node_get_child_count, self.raw(), RET).map(|x| x as usize)
+        api::call!(ffi::duckdb_v2_query_metrics_node_get_child_count, self.raw(), RET).map(|x| x as usize)
     }
 
     /// Return the number of metrics on this node.
     pub fn metric_count(&self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_query_metrics_node_get_metric_count, self.raw(), RET).map(|x| x as usize)
+        api::call!(ffi::duckdb_v2_query_metrics_node_get_metric_count, self.raw(), RET).map(|x| x as usize)
     }
 
     /// Return the metric name and value at `index`, or an error if the index is out of range.
     /// Metric order is unspecified.
     pub fn get_by_index(&self, index: usize) -> Result<(String, Value)> {
-        let name = check_api_call!(
+        let name = api::call!(
             ffi::duckdb_v2_query_metrics_node_get_metric_name,
             self.raw(),
             index as u64,
@@ -60,13 +62,13 @@ impl<'a> QueryMetricsNode<'a> {
         .map(|x| DuckDBStr::from_raw(x).as_str())?
         .unwrap_or_default();
 
-        let value = check_api_call!(
+        let value = api::handle!(
+            Value,
             ffi::duckdb_v2_query_metrics_node_get_metric_value,
             self.raw(),
             index as u64,
             RET
-        )
-        .map(|handle| Value { handle })?;
+        )?;
 
         Ok((name.to_string(), value))
     }
@@ -76,7 +78,7 @@ impl<'a> QueryMetricsNode<'a> {
     pub fn get_by_name(&self, name: &str) -> Result<Option<Value>> {
         let mut value_ptr = std::ptr::null_mut();
 
-        let present = check_api_call!(
+        let present = api::call!(
             ffi::duckdb_v2_query_metrics_node_get_metric,
             self.raw(),
             name.as_ptr().cast(),
@@ -85,15 +87,11 @@ impl<'a> QueryMetricsNode<'a> {
             RET
         )?;
 
-        if !present {
-            Ok(None)
+        Ok(if present {
+            NonNull::new(value_ptr).map(|handle| Value { handle })
         } else {
-            Ok(if !value_ptr.is_null() {
-                Some(Value { handle: value_ptr })
-            } else {
-                None
-            })
-        }
+            None
+        })
     }
 }
 
@@ -111,7 +109,7 @@ pub struct QueryMetrics {
 impl QueryMetrics {
     /// Borrow the root node, which describes the query as a whole.
     pub fn root<'a>(&'a self) -> Result<QueryMetricsNode<'a>> {
-        check_api_call!(ffi::duckdb_v2_query_metrics_get_root, self.raw(), RET).map(|handle| QueryMetricsNode {
+        api::call!(ffi::duckdb_v2_query_metrics_get_root, self.raw(), RET).map(|handle| QueryMetricsNode {
             handle,
             _marker: PhantomData,
         })

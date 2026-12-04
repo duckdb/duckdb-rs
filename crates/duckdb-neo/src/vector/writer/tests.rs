@@ -1,5 +1,6 @@
 use duckdb_loadable_macros::AsDuckDB;
 
+use crate::api;
 use crate::{
     Parameters, Result, ToValue,
     data_chunk::DataChunk,
@@ -1007,7 +1008,7 @@ fn scalar_output_without_nulls_keeps_the_next_input_maskless() -> Result<()> {
 
 #[test]
 fn writer_buffers_match_duckdb_mutable_buffers() -> Result<()> {
-    use crate::{check_api_call, ffi, logical_type::LogicalType, raw::RawExt};
+    use crate::{ffi, logical_type::LogicalType, raw::RawExt};
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
     let types = ["INTEGER", "VARCHAR", "INTEGER[]", "STRUCT(a INTEGER)", "INTEGER[2]"]
@@ -1019,8 +1020,8 @@ fn writer_buffers_match_duckdb_mutable_buffers() -> Result<()> {
         let mut vector = chunk.get_vector_at_mut::<Unknown>(column)?;
         vector.set_size(3)?;
         let mutable = |vector: &Vector<'_, Unknown>| -> Result<_> {
-            let data = check_api_call!(ffi::duckdb_v2_vector_get_data_mutable, vector.raw(), RET)?;
-            let validity = check_api_call!(ffi::duckdb_v2_vector_flat_get_validity_mutable, vector.raw(), RET)?;
+            let data = api::call!(ffi::duckdb_v2_vector_get_data_mutable, vector.raw(), RET)?;
+            let validity = api::call!(ffi::duckdb_v2_vector_flat_get_validity_mutable, vector.raw(), RET)?;
             Ok((data, validity))
         };
         {

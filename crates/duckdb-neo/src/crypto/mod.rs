@@ -9,7 +9,8 @@
 //! [`AesGcm`], [`AesCtr`] and [`CryptoCipher`] encrypt and decrypt with an instance's provider, and
 //! [`Instance::crypto`](crate::instance::Instance::crypto) hashes, computes HMACs and draws random bytes with it.
 
-use crate::{Result, builder_helpers::ffi_enum_redeclaration, error::check_api_call, ffi};
+use crate::api;
+use crate::{Result, builder_helpers::ffi_enum_redeclaration, ffi};
 
 mod client;
 mod crypto_builder;
@@ -55,7 +56,7 @@ ffi_enum_redeclaration! {
 impl HashFunction {
     /// Return the size in bytes of the function's digest, which is also the size of its HMAC.
     pub fn digest_size(self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_crypto_hash_digest_size, self.into(), RET).map(|x| x as usize)
+        api::call!(ffi::duckdb_v2_crypto_hash_digest_size, self.into(), RET).map(|x| x as usize)
     }
 }
 

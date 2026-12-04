@@ -1,8 +1,8 @@
+use crate::api;
 use crate::{
     Result,
     builder_helpers::{CallbackData, OpaqueHandle, register_callback},
     connection::{Context, FunctionRegistrar},
-    error::check_api_call,
     ffi,
     handles::SecretFunctionBuilderHandle,
     logical_type::LogicalType,
@@ -95,34 +95,34 @@ impl<T: SecretFunctionCallbacks> SecretFunctionBuilder<T> {
     }
 
     fn build(&self, handle: &SecretFunctionBuilderHandle) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_secret_function_set_user_data,
             handle.raw(),
             &mut self.user_data.to_handle()
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_secret_function_set_type,
             handle.raw(),
             self.secret_type.as_ptr().cast(),
             self.secret_type.len() as u64
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_secret_function_set_provider,
             handle.raw(),
             self.provider.as_ptr().cast(),
             self.provider.len() as u64
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_secret_function_set_default,
             handle.raw(),
             self.is_default
         )?;
 
         for (name, logical_type) in &self.named_parameters {
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_secret_function_add_named_parameter,
                 handle.raw(),
                 name.as_ptr().cast(),

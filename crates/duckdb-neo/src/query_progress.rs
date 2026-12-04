@@ -2,8 +2,9 @@
 
 use std::sync::{Arc, Weak};
 
+use crate::api;
 use crate::{
-    Result, check_api_call,
+    Result,
     connection::{Connection, InnerConnection, SettingScope},
     ffi,
 };
@@ -71,7 +72,7 @@ impl QueryProgress {
         let mut percentage = 0.0;
         let mut rows_processed = 0;
         let mut total_rows = 0;
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_connection_progress_get,
             handle,
             &raw mut percentage,

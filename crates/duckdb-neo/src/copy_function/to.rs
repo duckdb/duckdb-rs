@@ -1,10 +1,10 @@
 use std::{any::Any, collections::HashMap, marker::PhantomData, num::NonZeroUsize, sync::Arc};
 
+use crate::api;
 use crate::ffi_str::DuckDBStr;
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data, into_opaque},
-    check_api_call,
     column_data_collection::ColumnDataCollection,
     connection::Context,
     ffi,
@@ -97,7 +97,7 @@ impl<'a, T: ?Sized> CopyToInitInput<'a, T> {
     /// The path of the file to write, which may differ from [`CopyToBindInput::file_path`]
     /// for temporary files or partitioned output.
     pub fn file_path(&self) -> Result<&'a str> {
-        check_api_call!(ffi::duckdb_v2_copy_to_init_get_file_path, self.info, RET, RET_2)
+        api::call!(ffi::duckdb_v2_copy_to_init_get_file_path, self.info, RET, RET_2)
             .map(|x| DuckDBStr::from_raw(x).as_str().unwrap_or_default())
     }
 }
@@ -146,7 +146,7 @@ fn bind_to_callback<T: CopyToFunctionCallbacks>(
 
     let bind_data = T::bind(user_data, context, input)?;
 
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_copy_to_bind_set_bind_data,
         info,
         &mut into_opaque(CopyFunctionBindData {
@@ -163,7 +163,7 @@ fn init_to_callback<T: CopyToFunctionCallbacks>(
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_init_get_user_data, info)?;
     let init_data = T::init(user_data, context, CopyToInitInput::new(info))?;
 
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_copy_to_init_set_init_data,
         info,
         &mut into_opaque(init_data)
@@ -181,7 +181,7 @@ fn batch_to_callback<T: CopyToFunctionCallbacks>(
     )?;
 
     let collection = ColumnDataCollection {
-        handle: check_api_call!(ffi::duckdb_v2_copy_to_batch_take_input, info, RET)?,
+        handle: api::call!(ffi::duckdb_v2_copy_to_batch_take_input, info, RET)?,
         logical_types: Arc::clone(&bind_data.logical_types),
         column_names: None,
         origin: None,
@@ -191,7 +191,7 @@ fn batch_to_callback<T: CopyToFunctionCallbacks>(
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_batch_get_user_data, info)?;
     let batch_data = T::batch(user_data, context, CopyToBatchInput::new(info), &collection)?;
 
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_copy_to_batch_set_batch_data,
         info,
         &mut into_opaque(CopyFunctionBatchData {
@@ -209,7 +209,7 @@ fn batch_size_callback<T: CopyToFunctionCallbacks>(
     let target = T::batch_size(user_data, context, CopyToBatchSizeInput::new(info))?;
 
     if let Some(target) = target {
-        check_api_call!(ffi::duckdb_v2_copy_to_batch_size_set_target, info, target.get() as u64)
+        api::call!(ffi::duckdb_v2_copy_to_batch_size_set_target, info, target.get() as u64)
     } else {
         Ok(())
     }
@@ -318,7 +318,7 @@ impl<T: CopyToFunctionCallbacks> Default for CopyToBuilder<T> {
 impl<T> CopyToBuilder<T> {
     pub(super) fn build(&self, handle: &CopyFunctionBuilderHandle) -> Result<()> {
         if let Some(extension) = &self.fallback_file_extension {
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_copy_function_set_file_extension,
                 handle.raw(),
                 extension.as_ptr().cast(),
@@ -326,44 +326,44 @@ impl<T> CopyToBuilder<T> {
             )?;
         }
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_copy_to_set_bind_callback,
             handle.raw(),
             self.bind_callback
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_copy_to_set_init_callback,
             handle.raw(),
             self.init_callback
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_copy_to_set_batch_callback,
             handle.raw(),
             self.batch_callback
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_copy_to_set_flush_callback,
             handle.raw(),
             self.flush_callback
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_copy_to_set_batch_size_callback,
             handle.raw(),
             self.batch_size_callback
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_copy_to_set_finalize_callback,
             handle.raw(),
             self.finalize_callback
         )?;
 
         if self.statistics_callback.is_some() {
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_copy_to_set_statistics_callback,
                 handle.raw(),
                 self.statistics_callback
@@ -371,7 +371,7 @@ impl<T> CopyToBuilder<T> {
         }
 
         if self.file_size_callback.is_some() {
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_copy_to_set_file_size_callback,
                 handle.raw(),
                 self.file_size_callback
@@ -407,7 +407,7 @@ impl CopyToBindInput<'_> {
 
     /// Return the number of input columns.
     pub fn column_count(&self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_copy_to_bind_get_column_count, self.handle, RET).map(|res| res as usize)
+        api::call!(ffi::duckdb_v2_copy_to_bind_get_column_count, self.handle, RET).map(|res| res as usize)
     }
 
     /// Return whether there are no input columns.
@@ -419,7 +419,7 @@ impl CopyToBindInput<'_> {
     ///
     /// An out-of-range index returns an error.
     pub fn get_column(&self, index: usize) -> Result<(&str, LogicalType)> {
-        let name = check_api_call!(
+        let name = api::call!(
             ffi::duckdb_v2_copy_to_bind_get_column_name,
             self.handle,
             index as u64,
@@ -427,7 +427,7 @@ impl CopyToBindInput<'_> {
             RET_2
         )?;
 
-        let owned_type = check_api_call!(
+        let owned_type = api::call!(
             ffi::duckdb_v2_copy_to_bind_get_column_type,
             self.handle,
             index as u64,
@@ -444,31 +444,32 @@ impl CopyToBindInput<'_> {
     /// The initialization callback receives the actual file path, which may
     /// differ for temporary files or partitioned output.
     pub fn file_path(&self) -> Result<String> {
-        check_api_call!(ffi::duckdb_v2_copy_to_bind_get_file_path, self.handle, RET, RET_2)
+        api::call!(ffi::duckdb_v2_copy_to_bind_get_file_path, self.handle, RET, RET_2)
             .map(|x| DuckDBStr::from_raw(x).as_str().unwrap_or_default().to_owned())
     }
 
     /// Return the number of format-specific options, ordered case-insensitively by name.
     pub fn option_count(&self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_copy_to_bind_get_option_count, self.handle, RET).map(|x| x as usize)
+        api::call!(ffi::duckdb_v2_copy_to_bind_get_option_count, self.handle, RET).map(|x| x as usize)
     }
 
     /// Return an option's case-preserving name and owned value; out-of-range indices return an error.
     pub fn get_option(&self, index: usize) -> Result<(&str, Value)> {
-        let name = check_api_call!(
+        let name = api::call!(
             ffi::duckdb_v2_copy_to_bind_get_option_name,
             self.handle,
             index as u64,
             RET,
             RET_2
         )?;
-        let handle = check_api_call!(
+        let value = api::handle!(
+            Value,
             ffi::duckdb_v2_copy_to_bind_get_option_value,
             self.handle,
             index as u64,
             RET
         )?;
-        Ok((DuckDBStr::from_raw(name).as_str().unwrap_or_default(), Value { handle }))
+        Ok((DuckDBStr::from_raw(name).as_str().unwrap_or_default(), value))
     }
 
     /// Return format-specific options in an unordered map with case-preserving keys.

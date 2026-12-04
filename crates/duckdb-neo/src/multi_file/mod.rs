@@ -1,9 +1,8 @@
 //! Multi-file table functions built on registered single-file readers.
 //! The wrapper adds globbing, file lists, Hive partitioning, and `union_by_name`.
 
-use crate::{
-    Result, connection::FunctionRegistrar, error::check_api_call, ffi, handles::MultiFileFunctionHandle, raw::RawExt,
-};
+use crate::api;
+use crate::{Result, connection::FunctionRegistrar, ffi, handles::MultiFileFunctionHandle, raw::RawExt};
 
 /// Builds and registers a multi-file table function.
 ///
@@ -47,7 +46,7 @@ impl MultiFileFunctionBuilder {
     }
 
     fn build(&self, handle: &MultiFileFunctionHandle) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_multi_file_function_set_name,
             handle.raw(),
             self.name.as_ptr().cast(),
@@ -55,7 +54,7 @@ impl MultiFileFunctionBuilder {
         )?;
 
         if let Some(extension) = self.file_extension.as_ref() {
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_multi_file_function_set_file_extension,
                 handle.raw(),
                 extension.as_ptr().cast(),
@@ -64,7 +63,7 @@ impl MultiFileFunctionBuilder {
         }
 
         if let Some(reader_type) = self.reader_type.as_ref() {
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_multi_file_function_set_reader_type,
                 handle.raw(),
                 reader_type.as_ptr().cast(),
@@ -72,7 +71,7 @@ impl MultiFileFunctionBuilder {
             )?;
         }
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_multi_file_function_set_single_file_function,
             handle.raw(),
             self.function_name.as_ptr().cast(),

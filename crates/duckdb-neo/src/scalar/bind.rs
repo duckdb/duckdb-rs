@@ -1,10 +1,10 @@
 use super::{ScalarCallbacks, ScalarFunctionBuilder};
+use crate::api;
 use crate::{
     Result,
     bind_arguments::BindArguments,
     bound::Bound,
     builder_helpers::{callback_trampoline, get_callback_data, into_opaque_eq},
-    check_api_call,
     connection::Context,
     enums::{FunctionMonotonicity, FunctionPropertyStability},
     ffi,
@@ -34,7 +34,7 @@ impl<'a> ScalarBindInput<'a> {
     pub fn replace_call(&self, name: &str, indices: &[usize]) -> Result<()> {
         let indices: Vec<u64> = indices.iter().map(|&index| index as u64).collect();
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_scalar_function_bind_replace_call,
             self.result,
             name.as_ptr().cast(),
@@ -46,7 +46,7 @@ impl<'a> ScalarBindInput<'a> {
 
     /// Override the registered stability for this call only.
     pub fn set_stability(&self, stability: FunctionPropertyStability) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_scalar_function_bind_set_property,
             self.result,
             ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY::DUCKDB_V2_FUNCTION_PROPERTY_STABILITY,
@@ -56,7 +56,7 @@ impl<'a> ScalarBindInput<'a> {
 
     /// Override the registered monotonicity in the argument at `index` for this call only.
     pub fn set_argument_monotonicity(&self, index: usize, monotonicity: FunctionMonotonicity) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_scalar_function_bind_set_argument_monotonicity,
             self.result,
             index as u64,
@@ -75,7 +75,7 @@ fn bind_callback<T: ScalarBindCallbacks>(
     let arg_count = arguments.len()?;
     let data = T::bind(user_data, context, ScalarBindInput { arguments, result })?;
 
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_scalar_function_bind_set_bind_data,
         result,
         &mut into_opaque_eq(Bound::new(data, arg_count))

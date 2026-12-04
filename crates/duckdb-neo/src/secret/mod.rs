@@ -13,13 +13,13 @@ mod secret_function;
 
 pub use secret_function::*;
 
-use std::marker::PhantomData;
+use std::{marker::PhantomData, ptr::NonNull};
 
+use crate::api;
 use crate::{
     Result,
     builder_helpers::ffi_enum_redeclaration,
     connection::HasFactory,
-    error::check_api_call,
     ffi,
     ffi_str::DuckDBStr,
     links::{SecretByNameLink, SecretCreateLink, SecretLookupLink},
@@ -120,7 +120,7 @@ impl Secret<'static> {
 impl Secret<'_> {
     /// Create an empty secret, to fill in and store with [`Secret::create`].
     pub fn new<C: HasFactory>(link: &C) -> Result<Self> {
-        check_api_call!(ffi::duckdb_v2_secret_create, link.factory()?.raw(), RET).map(|handle| Secret {
+        api::call!(ffi::duckdb_v2_secret_create, link.factory()?.raw(), RET).map(|handle| Secret {
             handle,
             _marker: PhantomData,
             owned: true,
@@ -129,7 +129,7 @@ impl Secret<'_> {
 
     /// Set a property; fails on the secret a create callback fills, whose properties the statement fixes.
     pub fn set_property(&mut self, property: Property, value: &str) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_secret_set_property,
             self.handle,
             property.into(),
@@ -140,7 +140,7 @@ impl Secret<'_> {
 
     /// Read a property; empty when unset, except [`Property::PersistType`], which reads `default`.
     pub fn property(&self, property: Property) -> Result<&str> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_secret_get_property,
             self.handle,
             property.into(),
@@ -152,19 +152,19 @@ impl Secret<'_> {
 
     /// The value of `key`, unredacted; `None` when the secret has no such key.
     pub fn value(&self, key: &str) -> Result<Option<Value>> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_secret_get_value,
             self.handle,
             key.as_ptr().cast(),
             key.len() as u64,
             RET
         )
-        .map(|handle| (!handle.is_null()).then(|| Value { handle }))
+        .map(|handle| NonNull::new(handle).map(|handle| Value { handle }))
     }
 
     /// Add a path prefix the secret applies to; a secret without scope applies to every path.
     pub fn add_scope(&mut self, scope: &str) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_secret_add_scope,
             self.handle,
             scope.as_ptr().cast(),
@@ -174,28 +174,28 @@ impl Secret<'_> {
 
     /// Remove every scope, including those a `CREATE SECRET` statement gave.
     pub fn clear_scopes(&mut self) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_secret_clear_scope, self.handle)
+        api::call!(ffi::duckdb_v2_secret_clear_scope, self.handle)
     }
 
     /// The number of scopes.
     pub fn scope_count(&self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_secret_get_scope_count, self.handle, RET).map(|count| count as usize)
+        api::call!(ffi::duckdb_v2_secret_get_scope_count, self.handle, RET).map(|count| count as usize)
     }
 
     /// The scope at `index`, in the order added.
     pub fn scope(&self, index: usize) -> Result<&str> {
-        check_api_call!(ffi::duckdb_v2_secret_get_scope, self.handle, index as u64, RET, RET_2)
+        api::call!(ffi::duckdb_v2_secret_get_scope, self.handle, index as u64, RET, RET_2)
             .map(|raw| DuckDBStr::from_raw(raw).as_str().unwrap_or_default())
     }
 
     /// The number of keys.
     pub fn key_count(&self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_secret_get_key_count, self.handle, RET).map(|count| count as usize)
+        api::call!(ffi::duckdb_v2_secret_get_key_count, self.handle, RET).map(|count| count as usize)
     }
 
     /// The key at `index`, in an unspecified but stable order.
     pub fn key(&self, index: usize) -> Result<&str> {
-        check_api_call!(ffi::duckdb_v2_secret_get_key, self.handle, index as u64, RET, RET_2)
+        api::call!(ffi::duckdb_v2_secret_get_key, self.handle, index as u64, RET, RET_2)
             .map(|raw| DuckDBStr::from_raw(raw).as_str().unwrap_or_default())
     }
 
@@ -213,7 +213,7 @@ impl Secret<'_> {
 
     /// Whether `key` holds a value that is redacted when the secret is displayed.
     pub fn is_redacted(&self, key: &str) -> Result<bool> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_secret_is_key_redacted,
             self.handle,
             key.as_ptr().cast(),
@@ -224,7 +224,7 @@ impl Secret<'_> {
 
     /// Set the value of `key`; keys match case-insensitively and keep the casing given first.
     pub fn set_value(&mut self, key: &str, value: &Value) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_secret_set_value,
             self.handle,
             key.as_ptr().cast(),
@@ -235,7 +235,7 @@ impl Secret<'_> {
 
     /// Hide the value of `key` when the secret is displayed; the key need not hold a value yet.
     pub fn add_redacted_key(&mut self, key: &str) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_secret_add_redacted_key,
             self.handle,
             key.as_ptr().cast(),

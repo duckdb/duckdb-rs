@@ -6,14 +6,13 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 
+use crate::api;
 use crate::{
     AsRaw, DropHandle, Error, Factory, Result,
     builder_helpers::handle_unwind,
-    check_api_call,
     connection::{Config, Connection, HasFactory},
     crypto::CryptoClient,
     environment::{Environment, EnvironmentHandle, StorageLocation},
-    error::check_api_call_no_err,
     ffi, ffi_str,
     object_cache::ObjectCache,
     raw::RawExt,
@@ -69,7 +68,7 @@ impl Drop for InstanceHandle {
         if !self.owned {
             return;
         }
-        let _ = check_api_call_no_err!(ffi::duckdb_v2_instance_destroy, &mut self.handle);
+        let _ = api::call_no_err!(ffi::duckdb_v2_instance_destroy, &mut self.handle);
     }
 }
 
@@ -127,7 +126,7 @@ impl InstanceBuilder {
         let environment = environment.borrow();
         let (names, name_lengths) = ffi_str::str_arrays(self.options.iter().map(|(key, _)| key.as_str()));
         let (values, value_lengths) = ffi_str::str_arrays(self.options.iter().map(|(_, value)| value.as_str()));
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_instance_create_with_options,
             environment.handle.handle,
             names.as_ptr(),
@@ -171,7 +170,7 @@ impl InstanceBuilder {
             None => None,
         };
         let mut state = OpenSharedInit { init, environment };
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_instance_open_shared,
             environment.handle.handle,
             path.as_ptr().cast(),
@@ -325,7 +324,7 @@ impl HasFactory for Instance {
             return Ok(&factory.0);
         }
 
-        let factory = Factory::new(check_api_call!(ffi::duckdb_v2_instance_get_factory, self.raw(), RET)?);
+        let factory = Factory::new(api::call!(ffi::duckdb_v2_instance_get_factory, self.raw(), RET)?);
         Ok(&self.factory.get_or_init(|| InstanceFactory(factory)).0)
     }
 }
@@ -359,10 +358,10 @@ impl Instance {
             None
         } else {
             let options = AttachOptions {
-                handle: check_api_call!(ffi::duckdb_v2_attach_options_create, self.raw(), RET)?,
+                handle: api::call!(ffi::duckdb_v2_attach_options_create, self.raw(), RET)?,
             };
             for (key, value) in &attachment.options {
-                check_api_call!(
+                api::call!(
                     ffi::duckdb_v2_attach_options_set,
                     options.handle,
                     key.as_ptr().cast(),
@@ -375,7 +374,7 @@ impl Instance {
         };
         let alias = attachment.alias.as_deref().unwrap_or_default();
         let location = attachment.location.as_str();
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_instance_attach,
             self.raw(),
             alias.as_ptr().cast(),
@@ -391,7 +390,7 @@ impl Instance {
     /// Make the database attached under `name` the default for future connections.
     /// Existing connections keep their current default.
     pub fn set_default(&self, name: &str) -> Result<&Self> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_instance_set_default,
             self.raw(),
             name.as_ptr().cast(),
@@ -402,7 +401,7 @@ impl Instance {
 
     /// Detach the database attached as `name`, checkpointing a file database first.
     pub fn detach(&self, name: &str) -> Result<&Self> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_instance_detach,
             self.raw(),
             name.as_ptr().cast(),
@@ -418,12 +417,12 @@ impl Instance {
 
     /// Access global instance configuration; writes to the session scope return an error.
     pub fn config(&self) -> Result<Config<'_>> {
-        check_api_call!(ffi::duckdb_v2_instance_get_config, self.raw(), RET).map(Config::new)
+        api::handle!(Config<'_>, ffi::duckdb_v2_instance_get_config, self.raw(), RET)
     }
 
     /// Borrow the instance's object cache, shared by every connection and query on it.
     pub fn object_cache<'conn>(&'conn self) -> Result<ObjectCache<'conn>> {
-        check_api_call!(ffi::duckdb_v2_instance_get_object_cache, self.raw(), RET).map(|handle| ObjectCache {
+        api::call!(ffi::duckdb_v2_instance_get_object_cache, self.raw(), RET).map(|handle| ObjectCache {
             handle,
             conn: std::marker::PhantomData,
         })

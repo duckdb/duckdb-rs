@@ -111,7 +111,7 @@ macro_rules! define_link {
             fn $method(&self, $($arg: $arg_ty),*) -> $crate::Result<$ret> {
                 use crate::raw::RawExt;
 
-                $crate::check_api_call!($func, self.raw(), $($args)*)
+                $crate::api::call!($func, self.raw(), $($args)*)
             }
         }
     };

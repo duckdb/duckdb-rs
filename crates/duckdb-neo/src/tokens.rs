@@ -1,6 +1,7 @@
 //! SQL tokenization into typed lexemes with source offsets.
 
-use crate::{DropHandle, Result, connection::Connection, enums::TokenType, error::check_api_call, ffi, raw::RawExt};
+use crate::api;
+use crate::{DropHandle, Result, connection::Connection, enums::TokenType, ffi, raw::RawExt};
 
 /// One lexical token from a tokenized SQL statement.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,7 +40,7 @@ impl SqlTokenIterator {
     /// Tokenize `sql` immediately, returning an iterator over the stored tokens.
     pub fn new(conn: &Connection, sql: impl AsRef<str>) -> Result<SqlTokenIterator> {
         let sql = sql.as_ref();
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_tokenize_sql,
             conn.raw(),
             sql.as_ptr().cast(),
@@ -52,7 +53,7 @@ impl SqlTokenIterator {
     /// Whether the input ends inside an open string, quoted identifier, block comment or
     /// dollar-quoted string, or in a line comment with no trailing newline.
     pub fn ends_unterminated(&self) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_token_iterator_ends_unterminated, self.handle, RET)
+        api::call!(ffi::duckdb_v2_token_iterator_ends_unterminated, self.handle, RET)
     }
 }
 
@@ -64,7 +65,7 @@ impl Iterator for SqlTokenIterator {
         let mut start: u64 = 0;
         let mut length: u64 = 0;
 
-        if let Err(e) = check_api_call!(
+        if let Err(e) = api::call!(
             ffi::duckdb_v2_token_iterator_next,
             self.handle,
             &raw mut token_type,

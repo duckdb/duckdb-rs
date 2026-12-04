@@ -1,9 +1,9 @@
 use super::{ScalarCallbacks, ScalarFunctionBuilder};
+use crate::api;
 use crate::{
     Result,
     bind_arguments::BindArguments,
     builder_helpers::{callback_trampoline, get_callback_data},
-    check_api_call,
     connection::Context,
     ffi,
     logical_type::LogicalType,
@@ -52,7 +52,7 @@ fn resolve_types_callback<T: ScalarResolveTypesCallbacks>(
     };
     let return_type = T::resolve_types(user_data, context, input)?;
 
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_scalar_function_resolve_types_set_return_type,
         result,
         return_type.raw()

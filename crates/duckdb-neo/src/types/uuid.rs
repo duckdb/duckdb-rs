@@ -9,11 +9,12 @@
 //! can, converting to and from the internal representation on the fly.
 
 use super::{DuckDBType, FromValue, ToValue};
+use crate::api;
 use crate::ffi;
 use crate::types::HugeInt;
 use crate::vector::{NativeElement, ReadableNativeElement};
 use crate::{
-    Parameters, Result, check_api_call,
+    Parameters, Result,
     connection::HasFactory,
     logical_type::{LogicalType, LogicalTypeID},
     raw::RawExt,
@@ -57,8 +58,7 @@ impl ToValue for UuidValueRaw {
 
 impl FromValue for UuidValueRaw {
     fn _get_inner(value: &Value) -> Result<Self> {
-        check_api_call!(ffi::duckdb_v2_value_get_uuid, value.raw(), RET)
-            .map(|raw| Self(crate::value::from_hugeint(raw)))
+        api::call!(ffi::duckdb_v2_value_get_uuid, value.raw(), RET).map(|raw| Self(crate::value::from_hugeint(raw)))
     }
 }
 

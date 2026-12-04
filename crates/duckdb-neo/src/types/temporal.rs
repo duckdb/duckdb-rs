@@ -9,9 +9,10 @@
 
 use super::primitive::declare_vector_element;
 use super::{DuckDBType, FromValue, ToValue};
+use crate::api;
 use crate::ffi;
 use crate::{
-    Parameters, Result, check_api_call,
+    Parameters, Result,
     connection::HasFactory,
     logical_type::{LogicalType, LogicalTypeID},
     raw::RawExt,
@@ -40,7 +41,7 @@ macro_rules! declare_storage_value {
 
         impl FromValue for $name {
             fn _get_inner(value: &Value) -> Result<Self> {
-                check_api_call!($getter, value.raw(), RET).map(Self)
+                api::call!($getter, value.raw(), RET).map(Self)
             }
         }
 
@@ -224,7 +225,7 @@ impl ToValue for IntervalValue {
 
 impl FromValue for IntervalValue {
     fn _get_inner(value: &Value) -> Result<Self> {
-        check_api_call!(ffi::duckdb_v2_value_get_interval, value.raw(), RET).map(|raw| Self {
+        api::call!(ffi::duckdb_v2_value_get_interval, value.raw(), RET).map(|raw| Self {
             months: raw.months,
             days: raw.days,
             micros: raw.micros,

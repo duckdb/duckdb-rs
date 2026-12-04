@@ -5,9 +5,10 @@
 //! bind-time `ANY` logical type used in function signatures.
 
 use super::{DuckDBType, FromValue, ToValue};
+use crate::api;
 use crate::ffi;
 use crate::{
-    Parameters, Result, check_api_call,
+    Parameters, Result,
     connection::HasFactory,
     logical_type::{LogicalType, LogicalTypeID},
     raw::RawExt,
@@ -32,7 +33,7 @@ macro_rules! declare_primitive_from_value {
     ($type:ty, $getter:path) => {
         impl FromValue for $type {
             fn _get_inner(value: &Value) -> Result<Self> {
-                check_api_call!($getter, value.raw(), RET)
+                api::call!($getter, value.raw(), RET)
             }
         }
     };
@@ -54,13 +55,13 @@ declare_primitive_from_value!(UHugeInt, ffi::duckdb_v2_value_get_uhugeint);
 
 impl FromValue for i128 {
     fn _get_inner(value: &Value) -> Result<Self> {
-        check_api_call!(ffi::duckdb_v2_value_get_hugeint, value.raw(), RET).map(crate::value::from_hugeint)
+        api::call!(ffi::duckdb_v2_value_get_hugeint, value.raw(), RET).map(crate::value::from_hugeint)
     }
 }
 
 impl FromValue for u128 {
     fn _get_inner(value: &Value) -> Result<Self> {
-        check_api_call!(ffi::duckdb_v2_value_get_uhugeint, value.raw(), RET)
+        api::call!(ffi::duckdb_v2_value_get_uhugeint, value.raw(), RET)
             .map(|raw| (u128::from(raw.upper) << 64) | u128::from(raw.lower))
     }
 }

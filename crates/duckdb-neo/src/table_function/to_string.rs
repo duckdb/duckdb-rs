@@ -1,10 +1,11 @@
 use std::marker::PhantomData;
 
 use super::{TableFunctionBuilder, TableFunctionCallbacks};
+use crate::api;
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
-    check_api_call, ffi,
+    ffi,
 };
 
 /// Describes a table function's scan in query plans, e.g. for `EXPLAIN` and the profiler.
@@ -35,7 +36,7 @@ impl<T: ?Sized> TableToStringInput<'_, T> {
     /// Report a pair the plan shows for the scan; setting a key again replaces its value in place.
     /// Fails for an empty key.
     pub fn set(&self, key: &str, value: &str) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_table_function_to_string_set,
             self.info,
             key.as_ptr().cast(),

@@ -1,9 +1,9 @@
 use super::{PragmaCallback, PragmaFunctionBuilder};
+use crate::api;
 use crate::{
     Result,
     bind_arguments::BindArguments,
     builder_helpers::{callback_trampoline, get_callback_data},
-    check_api_call,
     connection::Context,
     ffi,
     signature::SignatureBuilder,
@@ -43,7 +43,7 @@ fn query_callback<T: PragmaQueryCallbacks>(
     };
     let query = T::query(user_data, context, input)?;
 
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_pragma_function_query_set_query,
         result,
         query.as_ptr().cast(),

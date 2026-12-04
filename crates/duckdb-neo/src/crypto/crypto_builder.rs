@@ -1,10 +1,11 @@
 use std::{ffi::c_void, fmt, ptr};
 
+use crate::api;
 use crate::{
     Result,
     builder_helpers::{OpaqueHandle, drop_opaque, from_raw_parts, handle_unwind, register_callback},
     crypto::{CryptoCipherType, CryptoMode, HashFunction},
-    error::{Error, check_api_call},
+    error::Error,
     ffi,
     handles::{CryptoProviderBuilderHandle, CryptoProviderBuilderLink},
     raw::RawExt,
@@ -230,7 +231,7 @@ impl<T: CryptoProviderCallbacks> CryptoProviderBuilder<T> {
     }
 
     fn build(&self, handle: &CryptoProviderBuilderHandle) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_crypto_provider_set_user_data,
             handle.raw(),
             &mut self.user_data.to_handle()
@@ -299,7 +300,7 @@ impl<T: CryptoProviderCallbacks> CryptoProviderBuilder<T> {
             exec = finalize_callback,
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_crypto_provider_set_cipher_destroy_callback,
             handle.raw(),
             Some(destroy_callback::<T>)
@@ -321,7 +322,7 @@ impl<T: CryptoProviderCallbacks> CryptoProviderBuilder<T> {
         if self.hash_callback.is_some() {
             let functions: Vec<ffi::DUCKDB_V2_CRYPTO_HASH_FUNCTION> =
                 self.hash_supports.iter().map(|&function| function.into()).collect();
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_crypto_provider_set_hash_callback,
                 handle.raw(),
                 self.hash_callback,
@@ -333,7 +334,7 @@ impl<T: CryptoProviderCallbacks> CryptoProviderBuilder<T> {
         if self.hmac_callback.is_some() {
             let functions: Vec<ffi::DUCKDB_V2_CRYPTO_HASH_FUNCTION> =
                 self.hmac_supports.iter().map(|&function| function.into()).collect();
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_crypto_provider_set_hmac_callback,
                 handle.raw(),
                 self.hmac_callback,

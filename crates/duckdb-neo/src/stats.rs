@@ -1,9 +1,10 @@
 use std::marker::PhantomData;
 
+use crate::api;
 use crate::raw::RawExt;
 use duckdb_loadable_macros::{AsRaw, FromRaw};
 
-use crate::{Result, connection::HasFactory, error::check_api_call, ffi, logical_type::LogicalType, value::Value};
+use crate::{Result, connection::HasFactory, ffi, logical_type::LogicalType, value::Value};
 
 /// Statistics of a function argument, function result, or table column: nullability, bounds, and more,
 /// see [`Stats::value`].
@@ -20,7 +21,7 @@ pub struct Stats<'a> {
 impl Stats<'_> {
     /// Create unknown statistics for a column of `logical_type`, owned by the caller.
     pub fn new<C: HasFactory + ?Sized>(link: &C, logical_type: &LogicalType) -> Result<Self> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_stats_create,
             link.factory()?.raw(),
             logical_type.raw(),
@@ -35,44 +36,44 @@ impl Stats<'_> {
 
     /// Whether a value can be NULL; `false` guarantees none is.
     pub fn can_have_null(&self) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_stats_can_have_null, self.raw(), RET)
+        api::call!(ffi::duckdb_v2_stats_can_have_null, self.raw(), RET)
     }
 
     /// Whether a value can be non-NULL; `false` guarantees every value is NULL.
     pub fn can_have_valid(&self) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_stats_can_have_valid, self.raw(), RET)
+        api::call!(ffi::duckdb_v2_stats_can_have_valid, self.raw(), RET)
     }
 
     /// Set whether a value can be non-NULL; `false` is a guarantee, while `true` is always safe.
     pub fn set_can_have_valid(&mut self, value: bool) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_stats_set_can_have_valid, self.raw(), value)
+        api::call!(ffi::duckdb_v2_stats_set_can_have_valid, self.raw(), value)
     }
 
     /// Set whether a value can be NULL; `false` is a guarantee, while `true` is always safe.
     pub fn set_can_have_null(&mut self, value: bool) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_stats_set_can_have_null, self.raw(), value)
+        api::call!(ffi::duckdb_v2_stats_set_can_have_null, self.raw(), value)
     }
 
     /// Replace these statistics with a copy of `other`, e.g. to report statistics built with [`new`](Self::new).
     /// Both must describe the same type.
     pub fn assign(&mut self, other: &Stats<'_>) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_stats_assign, self.raw(), other.raw())
+        api::call!(ffi::duckdb_v2_stats_assign, self.raw(), other.raw())
     }
 
     /// Widen these statistics to also cover the values `other` describes. Both must describe the same type.
     pub fn merge(&mut self, other: &Stats<'_>) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_stats_merge, self.raw(), other.raw())
+        api::call!(ffi::duckdb_v2_stats_merge, self.raw(), other.raw())
     }
 
     /// Return the statistics as a STRUCT value, shaped like the output of the SQL function `stats()`.
     pub fn value(&self) -> Result<Value> {
-        check_api_call!(ffi::duckdb_v2_stats_get_value, self.raw(), RET).map(|handle| Value { handle })
+        api::handle!(Value, ffi::duckdb_v2_stats_get_value, self.raw(), RET)
     }
 
     /// Narrow the statistics from a STRUCT value shaped like [`value`](Self::value), e.g. `{'min': 1, 'max': 5}`.
     /// NULL and absent fields leave their statistic unchanged.
     pub fn set_value(&mut self, value: &Value) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_stats_set_value, self.raw(), value.raw())
+        api::call!(ffi::duckdb_v2_stats_set_value, self.raw(), value.raw())
     }
 }
 

@@ -1,8 +1,9 @@
 use std::ops::Range;
 
 use super::{NativeElement, ReadableNativeElement, StorageKind, Vector, other_not_readable, out_of_bounds};
+use crate::Result;
+use crate::api;
 use crate::ffi;
-use crate::{Result, check_api_call};
 
 /// Maps logical row indices to physical data and validity positions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,7 +152,7 @@ impl<'vec, T: NativeElement> VectorReader<'vec, T> {
         if vector.kind == StorageKind::Other {
             return Err(other_not_readable());
         }
-        let view = check_api_call!(ffi::duckdb_v2_vector_get_view, vector.handle, RET)?;
+        let view = api::call!(ffi::duckdb_v2_vector_get_view, vector.handle, RET)?;
         // SAFETY: DuckDB returned a current view of this vector, including its constant validity slot.
         let cached = unsafe { CachedReader::new(view, vector.kind, vector.len) };
         Ok(Self { vector, cached })

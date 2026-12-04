@@ -7,12 +7,12 @@
 use std::marker::PhantomData;
 use std::sync::Arc;
 
+use crate::api;
 use crate::ffi;
 
 use crate::{
     Error, Result,
     builder_helpers::ffi_enum_redeclaration,
-    check_api_call,
     connection::{Context, FunctionRegistrar},
     data_chunk::VectorCollection,
     handles::ScalarFunctionBuilderHandle,
@@ -180,29 +180,29 @@ impl<T: CastFunctionCallbacks> CastFunctionBuilder<T> {
 
         let handle = link.create_cast_function_handle()?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_cast_function_set_source_type,
             handle.raw(),
             self.source_type.raw()
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_cast_function_set_target_type,
             handle.raw(),
             self.target_type.raw()
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_cast_function_set_implicit_cast_cost,
             handle.raw(),
             self.implicit_cast_cost
         )?;
 
         let cast = self.scalar_function(link, CastMode::Normal)?;
-        check_api_call!(ffi::duckdb_v2_cast_function_set_function, handle.raw(), cast.raw())?;
+        api::call!(ffi::duckdb_v2_cast_function_set_function, handle.raw(), cast.raw())?;
 
         let try_cast = self.scalar_function(link, CastMode::Try)?;
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_cast_function_set_try_function,
             handle.raw(),
             try_cast.raw()

@@ -69,19 +69,38 @@ fn raw_handle_field(input: &syn::DeriveInput) -> syn::Result<(syn::Member, &syn:
     Ok((member.clone(), &field.ty, &data.fields))
 }
 
+/// The pointee of a `NonNull<T>` handle field, whose raw handle is `*mut T`.
+fn non_null_pointee(ty: &syn::Type) -> Option<&syn::Type> {
+    let syn::Type::Path(path) = ty else {
+        return None;
+    };
+    let segment = path.path.segments.last()?;
+    let syn::PathArguments::AngleBracketed(args) = &segment.arguments else {
+        return None;
+    };
+    match args.args.iter().collect::<Vec<_>>().as_slice() {
+        [syn::GenericArgument::Type(pointee)] if segment.ident == "NonNull" => Some(pointee),
+        _ => None,
+    }
+}
+
 pub(crate) fn derive_as_raw(input: syn::DeriveInput) -> TokenStream {
     let (member, ty, _) = match raw_handle_field(&input) {
         Ok(v) => v,
         Err(e) => return e.to_compile_error().into(),
     };
+    let (raw_ty, get) = match non_null_pointee(ty) {
+        Some(pointee) => (quote::quote!(*mut #pointee), quote::quote!(self.#member.as_ptr())),
+        None => (quote::quote!(#ty), quote::quote!(self.#member)),
+    };
     let name = &input.ident;
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
     quote::quote! {
         impl #impl_generics ::duckdb_neo::AsRaw for #name #ty_generics #where_clause {
-            type Raw = #ty;
+            type Raw = #raw_ty;
 
             unsafe fn get_raw(&self) -> Self::Raw {
-                self.#member
+                #get
             }
         }
     }
@@ -89,9 +108,14 @@ pub(crate) fn derive_as_raw(input: syn::DeriveInput) -> TokenStream {
 }
 
 pub(crate) fn derive_from_raw(input: syn::DeriveInput) -> TokenStream {
-    let (member, _, fields) = match raw_handle_field(&input) {
+    let (member, ty, fields) = match raw_handle_field(&input) {
         Ok(v) => v,
         Err(e) => return e.to_compile_error().into(),
+    };
+    let handle = match non_null_pointee(ty) {
+        // SAFETY: `from_raw`'s contract requires a valid, hence non-null, handle.
+        Some(_) => quote::quote!(unsafe { ::core::ptr::NonNull::new_unchecked(raw) }),
+        None => quote::quote!(raw),
     };
     let others = fields
         .iter()
@@ -107,7 +131,7 @@ pub(crate) fn derive_from_raw(input: syn::DeriveInput) -> TokenStream {
         impl #impl_generics ::duckdb_neo::FromRaw for #name #ty_generics #where_clause {
             unsafe fn from_raw(raw: Self::Raw) -> Self {
                 Self {
-                    #member: raw,
+                    #member: #handle,
                     #(#others: ::core::default::Default::default(),)*
                 }
             }
@@ -117,9 +141,14 @@ pub(crate) fn derive_from_raw(input: syn::DeriveInput) -> TokenStream {
 }
 
 pub(crate) fn derive_drop_handle(input: syn::DeriveInput) -> TokenStream {
-    let (member, _, _) = match raw_handle_field(&input) {
+    let (member, ty, _) = match raw_handle_field(&input) {
         Ok(v) => v,
         Err(e) => return e.to_compile_error().into(),
+    };
+    // The destroy call nulls its argument, which a `NonNull` field cannot hold.
+    let handle = match non_null_pointee(ty) {
+        Some(_) => quote::quote!(&mut self.#member.as_ptr()),
+        None => quote::quote!(&mut self.#member),
     };
     let destroy = match input.attrs.iter().find(|attr| attr.path().is_ident("drop_handle")) {
         Some(attr) => match attr.parse_args::<syn::Expr>() {
@@ -137,7 +166,7 @@ pub(crate) fn derive_drop_handle(input: syn::DeriveInput) -> TokenStream {
     quote::quote! {
         impl #impl_generics ::core::ops::Drop for #name #ty_generics #where_clause {
             fn drop(&mut self) {
-                let _ = ::duckdb_neo::error::check_api_call_no_err!(#destroy, &mut self.#member);
+                let _ = ::duckdb_neo::api::call_no_err!(#destroy, #handle);
             }
         }
     }
