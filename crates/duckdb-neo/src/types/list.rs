@@ -7,7 +7,7 @@
 use super::{DuckDBType, FromValue, ToValue};
 use crate::{
     Parameters, Result,
-    connection::FFILink,
+    connection::HasFactory,
     data_chunk::VectorCollection,
     error::Error,
     logical_type::{LogicalType, LogicalTypeID},
@@ -84,24 +84,27 @@ impl<T> FromIterator<Option<T>> for List<T> {
 }
 
 impl<T: DuckDBType> DuckDBType for List<T> {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
         let child_type = Value::from_logical_type(link, &T::logical_type(link)?)?;
-        link.logical_type_create("LIST", Parameters::positional(&[&child_type]))
+        LogicalType::create(link, "LIST", Parameters::positional(&[&child_type]))
     }
 }
 
 impl<T: ToValue + DuckDBType> ToValue for List<T> {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         let children = self
             .0
             .iter()
             .map(|value| value.value(link))
             .collect::<Result<Vec<_>>>()?;
         let child_type = T::logical_type(link)?;
-        link.create_value(ValueInput::List {
-            child_type: &child_type,
-            children: &children,
-        })
+        Value::create(
+            link,
+            ValueInput::List {
+                child_type: &child_type,
+                children: &children,
+            },
+        )
     }
 }
 

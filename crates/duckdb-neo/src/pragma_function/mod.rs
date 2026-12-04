@@ -18,7 +18,7 @@ use crate::{
     bind_arguments::BindArguments,
     builder_helpers::{OpaqueHandle, callback_trampoline, get_callback_data},
     check_api_call,
-    connection::{Context, FFILink, FunctionRegistrar},
+    connection::{Context, FunctionRegistrar, HasFactory},
     handles::PragmaFunctionBuilderHandle,
     raw::RawExt,
     signature::SignatureBuilder,
@@ -108,7 +108,7 @@ impl<T: Send + Sync + 'static> PragmaFunctionBuilder<T> {
         }
     }
 
-    fn build(&mut self, handle: &PragmaFunctionBuilderHandle, link: &dyn FFILink) -> Result<()> {
+    fn build(&mut self, handle: &PragmaFunctionBuilderHandle, link: &dyn HasFactory) -> Result<()> {
         check_api_call!(
             ffi::duckdb_v2_pragma_function_set_name,
             handle.raw(),

@@ -3,7 +3,7 @@
 use super::{DuckDBType, ToValue};
 use crate::{
     Parameters, Result,
-    connection::FFILink,
+    connection::HasFactory,
     logical_type::{LogicalType, LogicalTypeID},
     value::Value,
     vector::{NativeElement, ReadableNativeElement, WritableNativeElement},
@@ -63,20 +63,20 @@ unsafe impl WritableNativeElement for Variant {
 pub struct VariantValue<T>(pub T);
 
 impl DuckDBType for Variant {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
-        link.logical_type_create("VARIANT", Parameters::None)
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
+        LogicalType::create(link, "VARIANT", Parameters::None)
     }
 }
 
 impl<T> DuckDBType for VariantValue<T> {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
         Variant::logical_type(link)
     }
 }
 
 impl<T: ToValue> ToValue for VariantValue<T> {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         let value = self.0.value(link)?;
-        link.value_cast(&value, &Self::logical_type(link)?)
+        value.cast(link, &Self::logical_type(link)?)
     }
 }

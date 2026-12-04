@@ -1,7 +1,7 @@
 use super::{DecimalSignature, DecimalValue, HugeDecimal};
 use crate::{
     Result,
-    connection::FFILink,
+    connection::HasFactory,
     data_chunk::VectorCollection,
     error::Error,
     logical_type::{LogicalType, LogicalTypeID},
@@ -38,7 +38,7 @@ impl TryFrom<DecimalValue> for rust_decimal::Decimal {
 }
 
 impl ToValue for rust_decimal::Decimal {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         DecimalValue::from(*self).value(link)
     }
 }

@@ -10,7 +10,7 @@
 
 use crate::{
     AsRaw, Result,
-    connection::{Context, FFILink, Factory, HasFactory},
+    connection::{Context, Factory, HasFactory},
     ffi,
 };
 
@@ -29,8 +29,6 @@ impl HasFactory for Extension {
         self.context.factory()
     }
 }
-
-impl FFILink for Extension {}
 
 /// Runs the body of an extension's entrypoint; called by `#[duckdb_entrypoint_c_api_v2]`.
 ///

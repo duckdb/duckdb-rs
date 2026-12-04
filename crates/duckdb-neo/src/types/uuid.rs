@@ -14,7 +14,7 @@ use crate::types::HugeInt;
 use crate::vector::{NativeElement, ReadableNativeElement};
 use crate::{
     Parameters, Result, check_api_call,
-    connection::FFILink,
+    connection::HasFactory,
     logical_type::{LogicalType, LogicalTypeID},
     raw::RawExt,
     value::{Value, ValueInput},
@@ -44,14 +44,14 @@ impl UuidValueRaw {
 }
 
 impl DuckDBType for UuidValueRaw {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
-        link.logical_type_create_from_id(LogicalTypeID::Uuid, Parameters::None)
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
+        LogicalType::create_from_id(link, LogicalTypeID::Uuid, Parameters::None)
     }
 }
 
 impl ToValue for UuidValueRaw {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
-        link.create_value(ValueInput::Uuid(self.0))
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
+        Value::create(link, ValueInput::Uuid(self.0))
     }
 }
 
@@ -139,7 +139,7 @@ mod external {
     use super::UuidValueRaw;
     use crate::{
         Result,
-        connection::FFILink,
+        connection::HasFactory,
         logical_type::{LogicalType, LogicalTypeID},
         types::{DuckDBType, FromValue, ToValue},
         value::Value,
@@ -160,13 +160,13 @@ mod external {
     }
 
     impl DuckDBType for Uuid {
-        fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
+        fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
             UuidValueRaw::logical_type(link)
         }
     }
 
     impl ToValue for Uuid {
-        fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+        fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
             UuidValueRaw::from(*self).value(link)
         }
     }

@@ -2,7 +2,6 @@ use duckdb_loadable_macros::AsDuckDB;
 
 use crate::{
     Parameters, Result, ToValue,
-    connection::FFILink,
     data_chunk::DataChunk,
     environment::{Environment, StorageLocation},
     scalar::MicroScalar,
@@ -140,10 +139,7 @@ fn writer_borrows_non_clone_fields_and_values() -> Result<()> {
         assert_eq!(row.text.0, "a borrowed field longer than inline storage");
         assert_eq!(row.bytes.0, vec![42; 32]);
         let value = chunk.get_vector_at::<Variant>(1)?.get_value_slow(index)?;
-        assert_eq!(
-            conn.value_cast(&value, &i32::logical_type(&conn)?)?.get::<i32>()?,
-            Some(42)
-        );
+        assert_eq!(value.cast(&conn, &i32::logical_type(&conn)?)?.get::<i32>()?, Some(42));
     }
     assert!(chunk.get_vector_at::<Row>(0)?.reader()?.is_null(2)?);
     assert!(chunk.get_vector_at::<Variant>(1)?.reader()?.is_null(2)?);

@@ -28,7 +28,7 @@ use crate::{
     bind_arguments::BindArguments,
     builder_helpers::{OpaqueHandle, get_callback_data, into_opaque_eq, register_callback},
     check_api_call,
-    connection::{Context, FFILink, FunctionRegistrar},
+    connection::{Context, FunctionRegistrar, HasFactory},
     data_chunk::{RowCount, VectorCollection},
     enums::AggregateFunctionProperty,
     raw::{FromRaw, RawExt},
@@ -518,7 +518,7 @@ impl<T: AggregateCallbacks> AggregateFunctionBuilder<T> {
         self
     }
 
-    fn build(&mut self, handle: &AggregateFunctionBuilderHandle, link: &dyn FFILink) -> Result<()> {
+    fn build(&mut self, handle: &AggregateFunctionBuilderHandle, link: &dyn HasFactory) -> Result<()> {
         check_api_call!(
             ffi::duckdb_v2_aggregate_function_set_name,
             handle.raw(),

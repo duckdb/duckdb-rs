@@ -8,7 +8,7 @@ use super::{DuckDBType, FromValue, ToValue};
 use crate::ffi;
 use crate::{
     Parameters, Result, check_api_call,
-    connection::FFILink,
+    connection::HasFactory,
     logical_type::{LogicalType, LogicalTypeID},
     raw::RawExt,
     value::{Value, ValueInput},
@@ -23,8 +23,8 @@ pub type HugeInt = ffi::duckdb_v2_hugeint_t;
 pub type UHugeInt = ffi::duckdb_v2_uhugeint_t;
 
 impl DuckDBType for Any {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
-        link.logical_type_create_from_id(LogicalTypeID::Any, Parameters::None)
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
+        LogicalType::create_from_id(link, LogicalTypeID::Any, Parameters::None)
     }
 }
 
@@ -71,14 +71,14 @@ macro_rules! declare_primitive_type {
     };
     ($type:ty, $type_id:ident, $input:ident, $convert:path) => {
         impl DuckDBType for $type {
-            fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
-                link.logical_type_create_from_id(LogicalTypeID::$type_id, Parameters::None)
+            fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
+                LogicalType::create_from_id(link, LogicalTypeID::$type_id, Parameters::None)
             }
         }
 
         impl ToValue for $type {
-            fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
-                link.create_value(ValueInput::$input($convert(*self)))
+            fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
+                Value::create(link, ValueInput::$input($convert(*self)))
             }
         }
     };

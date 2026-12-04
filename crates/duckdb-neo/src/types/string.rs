@@ -10,7 +10,7 @@ use crate::{
     Parameters, Result,
     bytes::DuckDBBytes,
     check_api_call,
-    connection::FFILink,
+    connection::HasFactory,
     error::Error,
     ffi,
     logical_type::{LogicalType, LogicalTypeID},
@@ -37,25 +37,25 @@ impl FromValue for String {
 }
 
 impl DuckDBType for str {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
-        link.logical_type_create_from_id(LogicalTypeID::Varchar, Parameters::None)
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
+        LogicalType::create_from_id(link, LogicalTypeID::Varchar, Parameters::None)
     }
 }
 
 impl ToValue for str {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
-        link.create_value(ValueInput::Varchar(self))
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
+        Value::create(link, ValueInput::Varchar(self))
     }
 }
 
 impl DuckDBType for String {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
         str::logical_type(link)
     }
 }
 
 impl ToValue for String {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         self.as_str().value(link)
     }
 }
@@ -76,14 +76,14 @@ impl FromValue for UncheckedString {
 }
 
 impl DuckDBType for UncheckedString {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
-        link.logical_type_create_from_id(LogicalTypeID::Varchar, Parameters::None)
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
+        LogicalType::create_from_id(link, LogicalTypeID::Varchar, Parameters::None)
     }
 }
 
 impl ToValue for UncheckedString {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
-        link.create_value(ValueInput::Varchar(&self.0))
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
+        Value::create(link, ValueInput::Varchar(&self.0))
     }
 }
 
@@ -93,14 +93,14 @@ impl ToValue for UncheckedString {
 pub struct BlobValue(pub Vec<u8>);
 
 impl DuckDBType for BlobValue {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
-        link.logical_type_create_from_id(LogicalTypeID::Blob, Parameters::None)
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
+        LogicalType::create_from_id(link, LogicalTypeID::Blob, Parameters::None)
     }
 }
 
 impl ToValue for BlobValue {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
-        link.create_value(ValueInput::Blob(self.0.as_ref()))
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
+        Value::create(link, ValueInput::Blob(self.0.as_ref()))
     }
 }
 
@@ -143,15 +143,15 @@ fn check_bit(bytes: &[u8]) -> Result<()> {
 }
 
 impl DuckDBType for BitValue {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
-        link.logical_type_create_from_id(LogicalTypeID::Bit, Parameters::None)
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
+        LogicalType::create_from_id(link, LogicalTypeID::Bit, Parameters::None)
     }
 }
 
 impl ToValue for BitValue {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         check_bit(&self.0)?;
-        link.create_value(ValueInput::Bit(self.0.as_ref()))
+        Value::create(link, ValueInput::Bit(self.0.as_ref()))
     }
 }
 

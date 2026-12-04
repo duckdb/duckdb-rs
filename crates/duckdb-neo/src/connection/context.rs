@@ -4,7 +4,7 @@ use crate::connection::Config;
 use crate::raw::RawExt;
 use crate::{
     Result,
-    connection::{FFILink, Factory, HasFactory},
+    connection::{Factory, HasFactory},
     error::check_api_call,
     ffi,
 };
@@ -38,5 +38,3 @@ impl HasFactory for Context {
         Ok(self.factory.get_or_init(|| factory))
     }
 }
-
-impl FFILink for Context {}

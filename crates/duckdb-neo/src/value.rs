@@ -1,10 +1,10 @@
 //! Owned DuckDB values and their typed payloads.
 
 use crate::types::{HugeInt, UHugeInt};
-use crate::{DropHandle, Factory, ffi};
+use crate::{DropHandle, ffi};
 
 use crate::{
-    AsRaw, FromRaw, Result, check_api_call, check_api_call_string, connection::FFILink, error::Error,
+    AsRaw, FromRaw, Result, check_api_call, check_api_call_string, connection::HasFactory, error::Error,
     logical_type::LogicalType, raw::RawExt, types::FromValue,
 };
 
@@ -145,142 +145,152 @@ macro_rules! create_value {
     }};
 }
 
-pub(crate) fn create(factory: &Factory, input: ValueInput<'_>) -> Result<Value> {
-    match input {
-        ValueInput::Null(logical_type) => {
-            create_value!(ffi::duckdb_v2_value_create_null, factory.raw(), logical_type.handle)
-        }
-        ValueInput::Bool(value) => create_value!(ffi::duckdb_v2_value_create_bool, factory.raw(), value),
-        ValueInput::UTinyInt(value) => create_value!(ffi::duckdb_v2_value_create_utinyint, factory.raw(), value),
-        ValueInput::TinyInt(value) => create_value!(ffi::duckdb_v2_value_create_tinyint, factory.raw(), value),
-        ValueInput::SmallInt(value) => create_value!(ffi::duckdb_v2_value_create_smallint, factory.raw(), value),
-        ValueInput::Int(value) => create_value!(ffi::duckdb_v2_value_create_int, factory.raw(), value),
-        ValueInput::BigInt(value) => create_value!(ffi::duckdb_v2_value_create_bigint, factory.raw(), value),
-        ValueInput::USmallInt(value) => create_value!(ffi::duckdb_v2_value_create_usmallint, factory.raw(), value),
-        ValueInput::UInt(value) => create_value!(ffi::duckdb_v2_value_create_uint, factory.raw(), value),
-        ValueInput::UBigInt(value) => create_value!(ffi::duckdb_v2_value_create_ubigint, factory.raw(), value),
-        ValueInput::Float(value) => create_value!(ffi::duckdb_v2_value_create_float, factory.raw(), value),
-        ValueInput::Double(value) => create_value!(ffi::duckdb_v2_value_create_double, factory.raw(), value),
-        ValueInput::HugeInt(value) => {
-            create_value!(ffi::duckdb_v2_value_create_hugeint, factory.raw(), &value)
-        }
-        ValueInput::UHugeInt(value) => {
-            create_value!(ffi::duckdb_v2_value_create_uhugeint, factory.raw(), &value)
-        }
-        ValueInput::Varchar(value) => create_value!(ffi::duckdb_v2_value_create_varchar, factory.raw(), &value.into()),
-        ValueInput::Blob(value) => create_value!(
-            ffi::duckdb_v2_value_create_blob,
-            factory.raw(),
-            &crate::ffi_str::bytes_arg(value)
-        ),
-        ValueInput::Type(logical_type) => {
-            create_value!(ffi::duckdb_v2_value_create_type, factory.raw(), logical_type.handle)
-        }
-        ValueInput::Date(value) => create_value!(ffi::duckdb_v2_value_create_date, factory.raw(), value),
-        ValueInput::Time(value) => create_value!(ffi::duckdb_v2_value_create_time, factory.raw(), value),
-        ValueInput::TimeNs(value) => create_value!(ffi::duckdb_v2_value_create_time_ns, factory.raw(), value),
-        ValueInput::TimeTz(value) => create_value!(ffi::duckdb_v2_value_create_time_tz, factory.raw(), value),
-        ValueInput::Timestamp(value) => create_value!(ffi::duckdb_v2_value_create_timestamp, factory.raw(), value),
-        ValueInput::TimestampSec(value) => {
-            create_value!(ffi::duckdb_v2_value_create_timestamp_sec, factory.raw(), value)
-        }
-        ValueInput::TimestampMs(value) => create_value!(ffi::duckdb_v2_value_create_timestamp_ms, factory.raw(), value),
-        ValueInput::TimestampNs(value) => create_value!(ffi::duckdb_v2_value_create_timestamp_ns, factory.raw(), value),
-        ValueInput::TimestampTz(value) => create_value!(ffi::duckdb_v2_value_create_timestamp_tz, factory.raw(), value),
-        ValueInput::TimestampTzNs(value) => {
-            create_value!(ffi::duckdb_v2_value_create_timestamp_tz_ns, factory.raw(), value)
-        }
-        ValueInput::Interval { months, days, micros } => {
-            create_value!(
-                ffi::duckdb_v2_value_create_interval,
+impl Value {
+    #[doc(hidden)]
+    pub fn create<C: HasFactory + ?Sized>(link: &C, input: ValueInput<'_>) -> Result<Value> {
+        let factory = link.factory()?;
+        match input {
+            ValueInput::Null(logical_type) => {
+                create_value!(ffi::duckdb_v2_value_create_null, factory.raw(), logical_type.handle)
+            }
+            ValueInput::Bool(value) => create_value!(ffi::duckdb_v2_value_create_bool, factory.raw(), value),
+            ValueInput::UTinyInt(value) => create_value!(ffi::duckdb_v2_value_create_utinyint, factory.raw(), value),
+            ValueInput::TinyInt(value) => create_value!(ffi::duckdb_v2_value_create_tinyint, factory.raw(), value),
+            ValueInput::SmallInt(value) => create_value!(ffi::duckdb_v2_value_create_smallint, factory.raw(), value),
+            ValueInput::Int(value) => create_value!(ffi::duckdb_v2_value_create_int, factory.raw(), value),
+            ValueInput::BigInt(value) => create_value!(ffi::duckdb_v2_value_create_bigint, factory.raw(), value),
+            ValueInput::USmallInt(value) => create_value!(ffi::duckdb_v2_value_create_usmallint, factory.raw(), value),
+            ValueInput::UInt(value) => create_value!(ffi::duckdb_v2_value_create_uint, factory.raw(), value),
+            ValueInput::UBigInt(value) => create_value!(ffi::duckdb_v2_value_create_ubigint, factory.raw(), value),
+            ValueInput::Float(value) => create_value!(ffi::duckdb_v2_value_create_float, factory.raw(), value),
+            ValueInput::Double(value) => create_value!(ffi::duckdb_v2_value_create_double, factory.raw(), value),
+            ValueInput::HugeInt(value) => {
+                create_value!(ffi::duckdb_v2_value_create_hugeint, factory.raw(), &value)
+            }
+            ValueInput::UHugeInt(value) => {
+                create_value!(ffi::duckdb_v2_value_create_uhugeint, factory.raw(), &value)
+            }
+            ValueInput::Varchar(value) => {
+                create_value!(ffi::duckdb_v2_value_create_varchar, factory.raw(), &value.into())
+            }
+            ValueInput::Blob(value) => create_value!(
+                ffi::duckdb_v2_value_create_blob,
                 factory.raw(),
-                &ffi::duckdb_v2_interval_t { months, days, micros }
-            )
-        }
-        ValueInput::Decimal { value, width, scale } => {
-            create_value!(
-                ffi::duckdb_v2_value_create_decimal,
+                &crate::ffi_str::bytes_arg(value)
+            ),
+            ValueInput::Type(logical_type) => {
+                create_value!(ffi::duckdb_v2_value_create_type, factory.raw(), logical_type.handle)
+            }
+            ValueInput::Date(value) => create_value!(ffi::duckdb_v2_value_create_date, factory.raw(), value),
+            ValueInput::Time(value) => create_value!(ffi::duckdb_v2_value_create_time, factory.raw(), value),
+            ValueInput::TimeNs(value) => create_value!(ffi::duckdb_v2_value_create_time_ns, factory.raw(), value),
+            ValueInput::TimeTz(value) => create_value!(ffi::duckdb_v2_value_create_time_tz, factory.raw(), value),
+            ValueInput::Timestamp(value) => create_value!(ffi::duckdb_v2_value_create_timestamp, factory.raw(), value),
+            ValueInput::TimestampSec(value) => {
+                create_value!(ffi::duckdb_v2_value_create_timestamp_sec, factory.raw(), value)
+            }
+            ValueInput::TimestampMs(value) => {
+                create_value!(ffi::duckdb_v2_value_create_timestamp_ms, factory.raw(), value)
+            }
+            ValueInput::TimestampNs(value) => {
+                create_value!(ffi::duckdb_v2_value_create_timestamp_ns, factory.raw(), value)
+            }
+            ValueInput::TimestampTz(value) => {
+                create_value!(ffi::duckdb_v2_value_create_timestamp_tz, factory.raw(), value)
+            }
+            ValueInput::TimestampTzNs(value) => {
+                create_value!(ffi::duckdb_v2_value_create_timestamp_tz_ns, factory.raw(), value)
+            }
+            ValueInput::Interval { months, days, micros } => {
+                create_value!(
+                    ffi::duckdb_v2_value_create_interval,
+                    factory.raw(),
+                    &ffi::duckdb_v2_interval_t { months, days, micros }
+                )
+            }
+            ValueInput::Decimal { value, width, scale } => {
+                create_value!(
+                    ffi::duckdb_v2_value_create_decimal,
+                    factory.raw(),
+                    &hugeint(value),
+                    width,
+                    scale
+                )
+            }
+            ValueInput::Uuid(value) => create_value!(ffi::duckdb_v2_value_create_uuid, factory.raw(), &hugeint(value)),
+            ValueInput::Bit(value) => create_value!(
+                ffi::duckdb_v2_value_create_bit,
                 factory.raw(),
-                &hugeint(value),
-                width,
-                scale
-            )
-        }
-        ValueInput::Uuid(value) => create_value!(ffi::duckdb_v2_value_create_uuid, factory.raw(), &hugeint(value)),
-        ValueInput::Bit(value) => create_value!(
-            ffi::duckdb_v2_value_create_bit,
-            factory.raw(),
-            &crate::ffi_str::bytes_arg(value)
-        ),
-        ValueInput::BigNum(value) => create_value!(
-            ffi::duckdb_v2_value_create_bignum,
-            factory.raw(),
-            &crate::ffi_str::bytes_arg(value)
-        ),
-        ValueInput::List { child_type, children } => {
-            let children = value_handles(children);
-            create_value!(
-                ffi::duckdb_v2_value_create_list,
+                &crate::ffi_str::bytes_arg(value)
+            ),
+            ValueInput::BigNum(value) => create_value!(
+                ffi::duckdb_v2_value_create_bignum,
                 factory.raw(),
-                child_type.handle,
-                children.as_ptr(),
-                children.len() as u64
-            )
-        }
-        ValueInput::Array { child_type, children } => {
-            let children = value_handles(children);
-            create_value!(
-                ffi::duckdb_v2_value_create_array,
-                factory.raw(),
-                child_type.handle,
-                children.as_ptr(),
-                children.len() as u64
-            )
-        }
-        ValueInput::Struct { names, children } => {
-            check_same_len("STRUCT names and children", names.len(), children.len())?;
-            let names = names.iter().map(|name| (*name).into()).collect::<Vec<_>>();
-            let children = value_handles(children);
-            create_value!(
-                ffi::duckdb_v2_value_create_struct,
-                factory.raw(),
-                names.as_ptr(),
-                children.as_ptr(),
-                children.len() as u64
-            )
-        }
-        ValueInput::Tuple(children) => {
-            let children = value_handles(children);
-            create_value!(
-                ffi::duckdb_v2_value_create_tuple,
-                factory.raw(),
-                children.as_ptr(),
-                children.len() as u64
-            )
-        }
-        ValueInput::Map {
-            key_type,
-            value_type,
-            keys,
-            values,
-        } => {
-            check_same_len("MAP keys and values", keys.len(), values.len())?;
-            let keys = value_handles(keys);
-            let values = value_handles(values);
-            create_value!(
-                ffi::duckdb_v2_value_create_map,
-                factory.raw(),
-                key_type.handle,
-                value_type.handle,
-                keys.as_ptr(),
-                values.as_ptr(),
-                keys.len() as u64
-            )
+                &crate::ffi_str::bytes_arg(value)
+            ),
+            ValueInput::List { child_type, children } => {
+                let children = value_handles(children);
+                create_value!(
+                    ffi::duckdb_v2_value_create_list,
+                    factory.raw(),
+                    child_type.handle,
+                    children.as_ptr(),
+                    children.len() as u64
+                )
+            }
+            ValueInput::Array { child_type, children } => {
+                let children = value_handles(children);
+                create_value!(
+                    ffi::duckdb_v2_value_create_array,
+                    factory.raw(),
+                    child_type.handle,
+                    children.as_ptr(),
+                    children.len() as u64
+                )
+            }
+            ValueInput::Struct { names, children } => {
+                check_same_len("STRUCT names and children", names.len(), children.len())?;
+                let names = names.iter().map(|name| (*name).into()).collect::<Vec<_>>();
+                let children = value_handles(children);
+                create_value!(
+                    ffi::duckdb_v2_value_create_struct,
+                    factory.raw(),
+                    names.as_ptr(),
+                    children.as_ptr(),
+                    children.len() as u64
+                )
+            }
+            ValueInput::Tuple(children) => {
+                let children = value_handles(children);
+                create_value!(
+                    ffi::duckdb_v2_value_create_tuple,
+                    factory.raw(),
+                    children.as_ptr(),
+                    children.len() as u64
+                )
+            }
+            ValueInput::Map {
+                key_type,
+                value_type,
+                keys,
+                values,
+            } => {
+                check_same_len("MAP keys and values", keys.len(), values.len())?;
+                let keys = value_handles(keys);
+                let values = value_handles(values);
+                create_value!(
+                    ffi::duckdb_v2_value_create_map,
+                    factory.raw(),
+                    key_type.handle,
+                    value_type.handle,
+                    keys.as_ptr(),
+                    values.as_ptr(),
+                    keys.len() as u64
+                )
+            }
         }
     }
-}
 
-impl Value {
     /// Read this value as a Rust type, returning `None` for SQL `NULL`.
     #[inline]
     pub fn get<T: FromValue>(&self) -> Result<Option<T>> {
@@ -288,12 +298,12 @@ impl Value {
     }
 
     /// Create a typed `NULL` of `logical_type`.
-    pub fn null<C: FFILink + ?Sized>(link: &C, logical_type: &LogicalType) -> Result<Value> {
-        link.create_value(ValueInput::Null(logical_type))
+    pub fn null<C: HasFactory + ?Sized>(link: &C, logical_type: &LogicalType) -> Result<Value> {
+        Self::create(link, ValueInput::Null(logical_type))
     }
 
     /// Cast a value using a connection or callback context's registered casts.
-    pub fn cast<C: FFILink + ?Sized>(&self, link: &C, target_type: &LogicalType) -> Result<Value> {
+    pub fn cast<C: HasFactory + ?Sized>(&self, link: &C, target_type: &LogicalType) -> Result<Value> {
         check_api_call!(
             ffi::duckdb_v2_value_cast,
             link.factory()?.raw(),
@@ -305,8 +315,8 @@ impl Value {
     }
 
     /// Create a `TYPE` value carrying a logical type.
-    pub fn from_logical_type<C: FFILink + ?Sized>(link: &C, logical_type: &LogicalType) -> Result<Value> {
-        link.create_value(ValueInput::Type(logical_type))
+    pub fn from_logical_type<C: HasFactory + ?Sized>(link: &C, logical_type: &LogicalType) -> Result<Value> {
+        Self::create(link, ValueInput::Type(logical_type))
     }
 
     /// Return this value's logical type.
@@ -429,7 +439,7 @@ mod tests {
 
     use crate::{
         Parameters, ToValue,
-        connection::FFILink,
+        connection::HasFactory,
         environment::{Environment, StorageLocation},
         error::DuckDBError,
         scalar::MicroScalar,
@@ -439,25 +449,31 @@ mod tests {
         vector::Vector,
     };
 
-    fn assert_length_mismatches_rejected<C: FFILink + ?Sized>(link: &C) -> crate::Result<()> {
+    fn assert_length_mismatches_rejected<C: HasFactory + ?Sized>(link: &C) -> crate::Result<()> {
         let int = i32::logical_type(link)?;
         let two = [1_i32.value(link)?, 2_i32.value(link)?];
         let one = [3_i32.value(link)?];
 
-        let result = link.create_value(ValueInput::Struct {
-            names: &["a"],
-            children: &two,
-        });
+        let result = super::Value::create(
+            link,
+            ValueInput::Struct {
+                names: &["a"],
+                children: &two,
+            },
+        );
         let err = result.expect_err("STRUCT length mismatch must be rejected");
         assert_eq!(err.code, crate::error::DuckDBError::InputInvalid);
         assert_eq!(err.message, "STRUCT names and children: lengths differ (1 vs 2)");
 
-        let result = link.create_value(ValueInput::Map {
-            key_type: &int,
-            value_type: &int,
-            keys: &two,
-            values: &one,
-        });
+        let result = super::Value::create(
+            link,
+            ValueInput::Map {
+                key_type: &int,
+                value_type: &int,
+                keys: &two,
+                values: &one,
+            },
+        );
         let err = result.expect_err("MAP length mismatch must be rejected");
         assert_eq!(err.code, crate::error::DuckDBError::InputInvalid);
         assert_eq!(err.message, "MAP keys and values: lengths differ (2 vs 1)");
@@ -559,7 +575,6 @@ mod tests {
         let value = 42_i32.value(&conn)?;
 
         assert_eq!(value.cast(&conn, &target)?.get::<i64>()?, Some(42));
-        assert_eq!(conn.value_cast(&value, &target)?.get::<i64>()?, Some(42));
         assert_eq!(target.to_text()?, "BIGINT");
         let null = super::Value::null(&conn, &target)?;
         assert!(null.is_null()?);

@@ -23,7 +23,7 @@ use crate::{
         OpaqueHandle, callback_trampoline, ffi_enum_redeclaration, get_callback_data, into_opaque, register_callback,
     },
     check_api_call,
-    connection::{Context, FFILink, FunctionRegistrar},
+    connection::{Context, FunctionRegistrar, HasFactory},
     data_chunk::DataChunk,
     expression::Expression,
     handles::TableFunctionBuilderHandle,
@@ -734,7 +734,7 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
         self
     }
 
-    fn build(&mut self, handle: &TableFunctionBuilderHandle, link: &dyn FFILink) -> Result<()> {
+    fn build(&mut self, handle: &TableFunctionBuilderHandle, link: &dyn HasFactory) -> Result<()> {
         check_api_call!(
             ffi::duckdb_v2_table_function_set_name,
             handle.raw(),

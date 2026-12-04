@@ -5,11 +5,10 @@
 use super::{DuckDBType, FromValue, ToValue};
 use crate::{
     Parameters, Result,
-    connection::FFILink,
+    connection::HasFactory,
     error::Error,
     logical_type::{LogicalType, LogicalTypeID},
-    value::Value,
-    value::ValueInput,
+    value::{Value, ValueInput},
 };
 
 fn validate_tuple(value: &Value, expected_len: usize) -> Result<()> {
@@ -30,14 +29,14 @@ fn validate_tuple(value: &Value, expected_len: usize) -> Result<()> {
 }
 
 impl DuckDBType for () {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
-        link.logical_type_create("TUPLE", Parameters::None)
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
+        LogicalType::create(link, "TUPLE", Parameters::None)
     }
 }
 
 impl ToValue for () {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
-        link.create_value(ValueInput::Tuple(&[]))
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
+        Value::create(link, ValueInput::Tuple(&[]))
     }
 }
 
@@ -50,7 +49,7 @@ impl FromValue for () {
 macro_rules! impl_tuple_value {
     ($(($type:ident, $index:tt)),+ $(,)?) => {
         impl<$($type: DuckDBType),+> DuckDBType for ($($type,)+) {
-            fn logical_type<L: FFILink + ?Sized>(link: &L) -> Result<LogicalType> {
+            fn logical_type<L: HasFactory + ?Sized>(link: &L) -> Result<LogicalType> {
                 let types = vec![
                     $(Value::from_logical_type(link, &$type::logical_type(link)?)?),+
                 ];
@@ -58,14 +57,14 @@ macro_rules! impl_tuple_value {
                     .iter()
                     .map(|value| value as &dyn crate::parameter::QueryParameter)
                     .collect::<Vec<_>>();
-                link.logical_type_create("TUPLE", Parameters::positional(&parameters))
+                LogicalType::create(link, "TUPLE", Parameters::positional(&parameters))
             }
         }
 
         impl<$($type: ToValue),+> ToValue for ($($type,)+) {
-            fn value<L: FFILink + ?Sized>(&self, link: &L) -> Result<Value> {
+            fn value<L: HasFactory + ?Sized>(&self, link: &L) -> Result<Value> {
                 let children = vec![$(self.$index.value(link)?),+];
-                link.create_value(ValueInput::Tuple(&children))
+                Value::create(link, ValueInput::Tuple(&children))
             }
         }
 

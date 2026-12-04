@@ -9,7 +9,7 @@ use super::{DuckDBType, FromValue, ToValue};
 use crate::ffi;
 use crate::{
     Error, Parameters, Result, check_api_call,
-    connection::FFILink,
+    connection::HasFactory,
     logical_type::{LogicalType, LogicalTypeID},
     raw::RawExt,
     value::{Value, ValueInput},
@@ -57,18 +57,18 @@ impl BigNum {
 macro_rules! declare_bignum_type {
     ($type:ty) => {
         impl DuckDBType for $type {
-            fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
-                link.logical_type_create_from_id(LogicalTypeID::BigNum, Parameters::None)
+            fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
+                LogicalType::create_from_id(link, LogicalTypeID::BigNum, Parameters::None)
             }
         }
     };
 }
 
 impl ToValue for BigNum {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         let decoded = self.decode()?;
         let encoded = Value::encode_bignum(&decoded.magnitude, decoded.is_negative)?;
-        link.create_value(ValueInput::BigNum(&encoded))
+        Value::create(link, ValueInput::BigNum(&encoded))
     }
 }
 
@@ -129,9 +129,9 @@ declare_bignum_type!(BigNumValue);
 declare_bignum_type!(BigNum);
 
 impl ToValue for BigNumValue {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         let encoded = Value::encode_bignum(&self.magnitude, self.is_negative)?;
-        link.create_value(ValueInput::BigNum(&encoded))
+        Value::create(link, ValueInput::BigNum(&encoded))
     }
 }
 

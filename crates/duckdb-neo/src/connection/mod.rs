@@ -14,14 +14,11 @@
 use std::{cell::Cell, marker::PhantomData, sync::Weak};
 
 use crate::{
-    AsRaw, DropHandle, FromRaw, Parameters, Result,
+    AsRaw, DropHandle, FromRaw, Result,
     builder_helpers::ffi_enum_redeclaration,
     error::{Error, check_api_call},
     ffi,
-    logical_type::{LogicalType, LogicalTypeID},
-    raw::RawExt,
     statement::{Statement, Statements},
-    value::{self, Value, ValueInput},
 };
 
 #[allow(clippy::module_inception)]
@@ -171,45 +168,6 @@ impl<T: HasFactory + ?Sized> HasFactory for &T {
     }
 }
 
-/// Type and value operations available through a connection or callback context.
-pub trait FFILink: HasFactory {
-    /// Create a logical type using this connection or context.
-    fn logical_type_create(&self, name: &str, parameters: Parameters<'_>) -> Result<LogicalType> {
-        LogicalType::create(self, name, parameters)
-    }
-
-    /// Create a logical type from its primitive ID using this connection or context.
-    fn logical_type_create_from_id(&self, type_id: LogicalTypeID, parameters: Parameters<'_>) -> Result<LogicalType> {
-        LogicalType::create_from_id(self, type_id, parameters)
-    }
-
-    /// Cast a value using this connection or context.
-    fn value_cast(&self, value: &Value, target_type: &LogicalType) -> Result<Value> {
-        value.cast(self, target_type)
-    }
-
-    #[doc(hidden)]
-    fn create_value(&self, input: ValueInput<'_>) -> Result<Value> {
-        value::create(self.factory()?, input)
-    }
-
-    /// Find a type that all `logical_types` can implicitly cast to, as in a SQL list literal.
-    /// Returns an error for an empty slice, `ANY`, or types with no common type.
-    fn common_type(&self, logical_types: &[LogicalType]) -> Result<LogicalType> {
-        let types = logical_types.iter().map(|x| x.handle).collect::<Vec<_>>();
-        check_api_call!(
-            ffi::duckdb_v2_factory_create_common_type,
-            self.factory()?.raw(),
-            types.as_ptr(),
-            types.len() as u64,
-            RET
-        )
-        .map(|handle| LogicalType { handle })
-    }
-}
-
-impl FFILink for Connection {}
-
 mod sealed {
     use crate::{connection::Connection, extension::Extension, handles::*, links::ConnectionOrigin};
 
@@ -272,7 +230,7 @@ mod sealed {
 /// It is sealed:
 ///
 /// ```compile_fail,E0277
-/// use duckdb_neo::connection::{FFILink, Factory, FunctionRegistrar, HasFactory};
+/// use duckdb_neo::connection::{Factory, FunctionRegistrar, HasFactory};
 ///
 /// struct Mine;
 /// impl HasFactory for Mine {
@@ -280,31 +238,12 @@ mod sealed {
 ///         unimplemented!()
 ///     }
 /// }
-/// impl FFILink for Mine {}
 /// impl FunctionRegistrar for Mine {}
 /// ```
-pub trait FunctionRegistrar: sealed::Sealed + FFILink {}
+pub trait FunctionRegistrar: sealed::Sealed + HasFactory {}
 
 impl FunctionRegistrar for Connection {}
 impl FunctionRegistrar for crate::extension::Extension {}
-
-impl<T: FFILink + ?Sized> FFILink for &T {
-    fn logical_type_create(&self, name: &str, parameters: Parameters<'_>) -> Result<LogicalType> {
-        (*self).logical_type_create(name, parameters)
-    }
-
-    fn logical_type_create_from_id(&self, type_id: LogicalTypeID, parameters: Parameters<'_>) -> Result<LogicalType> {
-        (*self).logical_type_create_from_id(type_id, parameters)
-    }
-
-    fn value_cast(&self, value: &Value, target_type: &LogicalType) -> Result<Value> {
-        (*self).value_cast(value, target_type)
-    }
-
-    fn create_value(&self, input: ValueInput<'_>) -> Result<Value> {
-        (*self).create_value(input)
-    }
-}
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -312,11 +251,7 @@ mod tests {
 
     use crate::{
         Parameters,
-        connection::FFILink,
         environment::{Environment, StorageLocation},
-        error::DuckDBError,
-        logical_type::{LogicalType, LogicalTypeID},
-        types::{DuckDBType, List},
     };
 
     #[test]
@@ -557,48 +492,6 @@ mod tests {
         assert!(!interrupt.is_alive());
 
         interrupt.interrupt()?;
-
-        Ok(())
-    }
-
-    #[test]
-    fn test_common_type() -> crate::Result<()> {
-        let env = Environment::new()?;
-        let instance = env.open(StorageLocation::InMemory)?;
-        let conn = instance.connect()?;
-
-        assert_eq!(
-            conn.common_type(&[i16::logical_type(&conn)?, i32::logical_type(&conn)?])?
-                .id()?,
-            LogicalTypeID::Integer
-        );
-
-        assert!(
-            conn.common_type(&[List::<i16>::logical_type(&conn)?, i32::logical_type(&conn)?])
-                .is_err(),
-        );
-
-        assert_eq!(
-            conn.common_type(&[bool::logical_type(&conn)?, u64::logical_type(&conn)?])?
-                .id()?,
-            LogicalTypeID::UBigInt
-        );
-
-        let common_text = |types: &[&str]| -> crate::Result<String> {
-            let types = types
-                .iter()
-                .map(|text| LogicalType::from_text(&conn, text))
-                .collect::<crate::Result<Vec<_>>>()?;
-            conn.common_type(&types)?.to_text()
-        };
-        assert_eq!(common_text(&["DECIMAL(4,1)", "DECIMAL(5,4)"])?, "DECIMAL(7,4)");
-        assert_eq!(common_text(&["INTEGER[]", "BIGINT[]"])?, "BIGINT[]");
-        assert_eq!(common_text(&["VARCHAR"])?, "VARCHAR");
-
-        let error = conn.common_type(&[]).unwrap_err();
-        assert_eq!(error.code, DuckDBError::InputInvalid);
-        let error = common_text(&["INTEGER[]", "INTEGER"]).unwrap_err();
-        assert_eq!(error.code, DuckDBError::QueryNotImplemented);
 
         Ok(())
     }
