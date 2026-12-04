@@ -7,6 +7,7 @@ use crate::core::LogicalTypeId;
 #[cfg(feature = "polars")]
 use crate::polars_dataframe::Polars;
 use crate::{
+    StatementType,
     arrow_batch::{Arrow, ArrowStream},
     error::result_from_duckdb_prepare,
     types::{
@@ -32,6 +33,15 @@ pub struct Statement<'conn> {
 }
 
 impl Statement<'_> {
+    /// Returns DuckDB's classification of this statement, available before execution.
+    ///
+    /// DuckDB may rewrite SQL during preparation. For example, `SHOW TABLES` and
+    /// `PRAGMA version` are classified as [`StatementType::Select`]. Statements
+    /// with a `RETURNING` clause keep their DML type even though they return rows.
+    pub fn statement_type(&self) -> StatementType {
+        self.stmt.statement_type()
+    }
+
     /// Execute the prepared statement.
     ///
     /// On success, returns the number of rows that were changed or inserted or
