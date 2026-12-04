@@ -35,7 +35,7 @@
 //! # let _ = (first_row, std::marker::PhantomData::<List<i32>>);
 //! ```
 
-use crate::{Result, connection::FFILink, logical_type::LogicalType, value::Value};
+use crate::{Result, connection::HasFactory, logical_type::LogicalType, value::Value};
 
 mod bignum;
 mod decimal;
@@ -66,7 +66,7 @@ pub use list::{List, ListIndex};
 pub use map::Map;
 pub use primitive::Any;
 pub use primitive::{HugeInt, UHugeInt};
-pub use string::{BitValue, BlobValue, UncheckedString};
+pub use string::{BitValue, BlobValue, UncheckedString, Varchar};
 pub use structs::Struct;
 pub use temporal::{
     DateValue, IntervalValue, TimeNsValue, TimeTzValue, TimeValue, TimestampMsValue, TimestampNsValue,
@@ -81,16 +81,16 @@ mod rust_decimal;
 /// Constructs the DuckDB logical type represented by a Rust type.
 pub trait DuckDBType {
     /// Return the DuckDB logical type represented by this Rust type.
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType>;
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType>;
 }
 
 /// Converts a Rust value into its DuckDB representation.
 pub trait ToValue {
     /// Create a DuckDB value from this value.
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value>;
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value>;
 
     /// Create a typed DuckDB value representing SQL `NULL`.
-    fn null_value<C: FFILink + ?Sized>(link: &C) -> Result<Value>
+    fn null_value<C: HasFactory + ?Sized>(link: &C) -> Result<Value>
     where
         Self: DuckDBType,
     {
@@ -120,25 +120,25 @@ impl FromValue for LogicalType {
 }
 
 impl<T: DuckDBType + ?Sized> DuckDBType for &T {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
         T::logical_type(link)
     }
 }
 
 impl<T: ToValue + ?Sized> ToValue for &T {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         (*self).value(link)
     }
 }
 
 impl<T: DuckDBType> DuckDBType for Option<T> {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
         T::logical_type(link)
     }
 }
 
 impl<T: ToValue + DuckDBType> ToValue for Option<T> {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         match self {
             Some(value) => value.value(link),
             None => T::null_value(link),

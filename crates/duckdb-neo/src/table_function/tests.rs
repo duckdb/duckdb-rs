@@ -1088,7 +1088,7 @@ fn test_table_function_stats_callback() -> Result<()> {
             &self,
             _: &Context,
             bind_data: &i32,
-            stats: &crate::stats::Stats<'_>,
+            stats: &mut crate::stats::Stats<'_>,
             column_index: usize,
         ) -> Result<()> {
             assert_eq!(*bind_data, 7);

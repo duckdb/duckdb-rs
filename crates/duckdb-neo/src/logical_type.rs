@@ -5,7 +5,7 @@ pub use crate::enums::LogicalTypeID;
 use crate::connection::HasFactory;
 use crate::ffi_str::DuckDBStr;
 use crate::{
-    AsRaw, DropHandle, FromRaw, Parameters, Result, check_api_call, check_api_call_string, connection::FFILink, ffi,
+    AsRaw, DropHandle, FromRaw, Parameters, Result, check_api_call, check_api_call_string, ffi,
     qualified_name::QualifiedName, raw::RawExt, value::Value,
 };
 
@@ -48,7 +48,7 @@ pub struct LogicalType {
 unsafe impl Send for LogicalType {}
 unsafe impl Sync for LogicalType {}
 
-fn with_type_parameters<C: FFILink + ?Sized, T>(
+fn with_type_parameters<C: HasFactory + ?Sized, T>(
     link: &C,
     parameters: Parameters<'_>,
     call: impl FnOnce(*const ffi::duckdb_v2_str, *const ffi::duckdb_v2_value_handle, u64) -> Result<T>,
@@ -74,7 +74,7 @@ fn with_type_parameters<C: FFILink + ?Sized, T>(
 impl LogicalType {
     /// Construct a primitive or parameterized type by ID; empty parameter names mean positional arguments.
     /// Child types must be TYPE values from [`Value::from_logical_type`]; catalog types borrow instance storage.
-    pub fn create_from_id<C: FFILink + ?Sized>(
+    pub fn create_from_id<C: HasFactory + ?Sized>(
         link: &C,
         type_id: LogicalTypeID,
         parameters: Parameters<'_>,
@@ -118,7 +118,7 @@ impl LogicalType {
 
     /// Resolve a SQL-qualified or quoted type `name`; empty parameter names mean positional arguments.
     /// Child types must be TYPE values from [`Value::from_logical_type`]; catalog types borrow instance storage.
-    pub fn create<C: FFILink + ?Sized>(link: &C, name: &str, parameters: Parameters<'_>) -> Result<Self> {
+    pub fn create<C: HasFactory + ?Sized>(link: &C, name: &str, parameters: Parameters<'_>) -> Result<Self> {
         with_type_parameters(link, parameters, |names, values, count| {
             let qname = QualifiedName::from_sql(name)?;
             check_api_call!(
@@ -132,6 +132,20 @@ impl LogicalType {
             )
             .map(|handle| LogicalType { handle })
         })
+    }
+
+    /// Find a type that all `logical_types` can implicitly cast to, as in a SQL list literal.
+    /// Returns an error for an empty slice, `ANY`, or types with no common type.
+    pub fn common_type<C: HasFactory + ?Sized>(link: &C, logical_types: &[LogicalType]) -> Result<Self> {
+        let types = logical_types.iter().map(|x| x.handle).collect::<Vec<_>>();
+        check_api_call!(
+            ffi::duckdb_v2_factory_create_common_type,
+            link.factory()?.raw(),
+            types.as_ptr(),
+            types.len() as u64,
+            RET
+        )
+        .map(|handle| LogicalType { handle })
     }
 
     /// Return the logical type ID.
@@ -166,7 +180,7 @@ impl LogicalType {
             self.handle,
             index as u64,
             RET,
-            &mut value
+            &raw mut value
         )?;
 
         let name = DuckDBStr::from_raw(name).as_str().unwrap_or_default();
@@ -193,7 +207,7 @@ impl LogicalType {
 }
 
 impl crate::ToValue for LogicalType {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         Value::from_logical_type(link, self)
     }
 }
@@ -232,7 +246,13 @@ impl Clone for LogicalType {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod test {
-    use crate::{DuckDBType, environment::Environment, environment::StorageLocation, types::Map};
+    use crate::{
+        DuckDBType,
+        environment::Environment,
+        environment::StorageLocation,
+        error::DuckDBError,
+        types::{List, Map},
+    };
 
     use super::*;
 
@@ -353,6 +373,45 @@ mod test {
         assert_eq!(lt.get_param(0)?.1.type_value_get_inner()?.id()?, LogicalTypeID::Varchar);
         assert_eq!(lt.get_param(1)?.1.type_value_get_inner()?.id()?, LogicalTypeID::Integer);
         assert_eq!(lt.get_param(2)?.1.type_value_get_inner()?.id()?, LogicalTypeID::TinyInt);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_common_type() -> crate::Result<()> {
+        let env = Environment::new()?;
+        let instance = env.open(StorageLocation::InMemory)?;
+        let conn = instance.connect()?;
+
+        assert_eq!(
+            LogicalType::common_type(&conn, &[i16::logical_type(&conn)?, i32::logical_type(&conn)?])?.id()?,
+            LogicalTypeID::Integer
+        );
+
+        assert!(
+            LogicalType::common_type(&conn, &[List::<i16>::logical_type(&conn)?, i32::logical_type(&conn)?]).is_err(),
+        );
+
+        assert_eq!(
+            LogicalType::common_type(&conn, &[bool::logical_type(&conn)?, u64::logical_type(&conn)?])?.id()?,
+            LogicalTypeID::UBigInt
+        );
+
+        let common_text = |types: &[&str]| -> crate::Result<String> {
+            let types = types
+                .iter()
+                .map(|text| LogicalType::from_text(&conn, text))
+                .collect::<crate::Result<Vec<_>>>()?;
+            LogicalType::common_type(&conn, &types)?.to_text()
+        };
+        assert_eq!(common_text(&["DECIMAL(4,1)", "DECIMAL(5,4)"])?, "DECIMAL(7,4)");
+        assert_eq!(common_text(&["INTEGER[]", "BIGINT[]"])?, "BIGINT[]");
+        assert_eq!(common_text(&["VARCHAR"])?, "VARCHAR");
+
+        let error = LogicalType::common_type(&conn, &[]).unwrap_err();
+        assert_eq!(error.code, DuckDBError::InputInvalid);
+        let error = common_text(&["INTEGER[]", "INTEGER"]).unwrap_err();
+        assert_eq!(error.code, DuckDBError::QueryNotImplemented);
 
         Ok(())
     }

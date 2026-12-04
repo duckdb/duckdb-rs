@@ -14,10 +14,11 @@ pub(crate) fn as_duckdb_type(input: &syn::DeriveInput) -> syn::Result<TokenStrea
 
     Ok(quote! {
         impl #impl_generics ::duckdb_neo::DuckDBType for #ident #type_generics #where_clause {
-            fn logical_type<#link_type: ::duckdb_neo::connection::FFILink + ?::core::marker::Sized>(
+            fn logical_type<#link_type: ::duckdb_neo::connection::HasFactory + ?::core::marker::Sized>(
                 link: &#link_type,
             ) -> ::duckdb_neo::Result<::duckdb_neo::logical_type::LogicalType> {
-                link.logical_type_create(
+                ::duckdb_neo::logical_type::LogicalType::create(
+                    link,
                     "STRUCT",
                     ::duckdb_neo::Parameters::named(&[
                         #((#field_names, &<#field_types as ::duckdb_neo::DuckDBType>::logical_type(link)?)),*
@@ -39,11 +40,11 @@ pub(crate) fn as_to_value(input: &syn::DeriveInput) -> syn::Result<TokenStream> 
 
     Ok(quote! {
         impl #impl_generics ::duckdb_neo::ToValue for #ident #type_generics #where_clause {
-            fn value<#link_type: ::duckdb_neo::connection::FFILink + ?::core::marker::Sized>(
+            fn value<#link_type: ::duckdb_neo::connection::HasFactory + ?::core::marker::Sized>(
                 &self,
                 link: &#link_type,
             ) -> ::duckdb_neo::Result<::duckdb_neo::value::Value> {
-                link.create_value(::duckdb_neo::value::ValueInput::Struct {
+                ::duckdb_neo::value::Value::create(link, ::duckdb_neo::value::ValueInput::Struct {
                     names: &[#(#field_names),*],
                     children: &[#(::duckdb_neo::ToValue::value(&self.#field_idents, link)?),*],
                 })

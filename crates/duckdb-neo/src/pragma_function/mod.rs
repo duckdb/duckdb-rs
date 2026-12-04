@@ -16,10 +16,10 @@ use crate::ffi;
 use crate::{
     Result,
     bind_arguments::BindArguments,
-    builder_helpers::{OpaqueHandle, callback_trampoline, get_user_data},
+    builder_helpers::{OpaqueHandle, callback_trampoline, get_callback_data},
     check_api_call,
-    connection::{Context, FFILink},
-    handles::{PragmaFunctionBuilderHandle, PragmaFunctionBuilderLink},
+    connection::{Context, FunctionRegistrar, HasFactory},
+    handles::PragmaFunctionBuilderHandle,
     raw::RawExt,
     signature::SignatureBuilder,
 };
@@ -29,7 +29,7 @@ fn query_callback<T: PragmaQueryCallbacks>(
     info: ffi::duckdb_v2_function_bind_info_handle,
     result: ffi::duckdb_v2_pragma_function_query_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_function_bind_get_user_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
 
     let query = T::query(user_data, context, BindArguments::new(&info))?;
 
@@ -40,7 +40,7 @@ fn exec_callback<T: PragmaExecCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_function_bind_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_function_bind_get_user_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
 
     T::exec(user_data, context, BindArguments::new(&info))
 }
@@ -108,7 +108,7 @@ impl<T: Send + Sync + 'static> PragmaFunctionBuilder<T> {
         }
     }
 
-    fn build(&mut self, handle: &PragmaFunctionBuilderHandle, link: &dyn FFILink) -> Result<()> {
+    fn build(&mut self, handle: &PragmaFunctionBuilderHandle, link: &dyn HasFactory) -> Result<()> {
         check_api_call!(
             ffi::duckdb_v2_pragma_function_set_name,
             handle.raw(),
@@ -147,8 +147,7 @@ impl<T: Send + Sync + 'static> PragmaFunctionBuilder<T> {
     ///
     /// Fails when the signature declares a return type or a pragma of the same
     /// name already exists.
-    #[allow(private_bounds)] // Keep the handle factory private.
-    pub fn register<C: PragmaFunctionBuilderLink + FFILink>(mut self, link: &C) -> Result<()> {
+    pub fn register<C: FunctionRegistrar>(mut self, link: &C) -> Result<()> {
         let handle = link.create_pragma_function_handle()?;
         self.build(&handle, link)?;
 

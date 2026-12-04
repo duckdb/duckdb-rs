@@ -83,8 +83,8 @@ impl<'a> BindArguments<'a> {
             ffi::duckdb_v2_function_bind_get_arg_index,
             self.handle,
             &name.into(),
-            &mut index,
-            &mut found
+            &raw mut index,
+            &raw mut found
         )?;
         Ok(found.then_some(index as usize))
     }

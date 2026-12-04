@@ -11,31 +11,29 @@
 //! interruption, and [`Context`], the non-owning connection-like handle passed
 //! to extension callbacks.
 
-use std::{
-    cell::{Cell, OnceCell},
-    marker::PhantomData,
-    sync::{Arc, Mutex, Weak},
-};
+use std::{cell::Cell, marker::PhantomData, sync::Weak};
 
 use crate::{
-    AsRaw, DropHandle, FromRaw, Parameters, Result,
+    AsRaw, DropHandle, FromRaw, Result,
     builder_helpers::ffi_enum_redeclaration,
-    connection_options::Config,
     error::{Error, check_api_call},
     ffi,
-    instance::{Instance, InstanceHandle},
-    logical_type::{LogicalType, LogicalTypeID},
-    metrics::QueryMetrics,
-    query_result::{ArrowQueryResult, QueryResult},
-    raw::RawExt,
-    statement::{PreparedStatement, Statement, Statements},
-    value::{self, Value, ValueInput},
+    statement::{Statement, Statements},
 };
+
+#[allow(clippy::module_inception)]
+mod connection;
+mod connection_options;
+mod context;
+
+pub use connection::Connection;
+pub use connection_options::{Config, ConfigOption};
+pub use context::Context;
 
 ffi_enum_redeclaration! {
     /// The scope an option is written at or read from.
     pub enum SettingScope <- ffi::DUCKDB_V2_SETTING_SCOPE {
-        /// Write only: resolve from the option's [`default_scope`](crate::connection_options::ConfigOption::default_scope).
+        /// Write only: resolve from the option's [`default_scope`](ConfigOption::default_scope).
         Default = DUCKDB_V2_SETTING_SCOPE_DEFAULT,
         /// Write through to the instance, making the setting visible to all connections.
         Global = DUCKDB_V2_SETTING_SCOPE_GLOBAL,
@@ -170,228 +168,82 @@ impl<T: HasFactory + ?Sized> HasFactory for &T {
     }
 }
 
-/// A session connected to a DuckDB instance.
+mod sealed {
+    use crate::{connection::Connection, extension::Extension, handles::*, links::ConnectionOrigin};
+
+    #[allow(private_bounds)]
+    pub trait Sealed:
+        ScalarFunctionBuilderLink
+        + AggregateFunctionBuilderLink
+        + TableFunctionBuilderLink
+        + CustomOptionBuilderLink
+        + PragmaFunctionBuilderLink
+        + CastFunctionLink
+        + CopyFunctionBuilderLink
+        + CustomTypeBuilderLink
+        + MultiFileFunctionLink
+        + ReplacementScanBuilderLink
+        + ConnectionOrigin
+    {
+    }
+
+    impl Sealed for Connection {}
+    impl Sealed for Extension {}
+}
+
+/// What functions, types, casts and options register on: a [`Connection`] or an
+/// [`Extension`](crate::extension::Extension).
 ///
-/// Connections have independent session settings and transactions while
-/// sharing their instance's catalog and storage.
+/// Lets one function register an extension's functionality from its entrypoint and on a
+/// connection alike, for example in tests. Macro functions and log sinks
+/// register on an extension only.
 ///
-/// A connection can be moved to another thread but not shared between threads;
-/// use [`InterruptHandle`] or [`QueryProgressTracker`](crate::query_progress::QueryProgressTracker)
-/// from other threads.
+/// ```
+/// use duckdb_neo::{
+///     Parameters, Result,
+///     connection::FunctionRegistrar,
+///     environment::{Environment, StorageLocation},
+///     scalar::MicroScalar,
+///     vector::Vector,
+/// };
+///
+/// fn register_functions(link: &impl FunctionRegistrar) -> Result<()> {
+///     MicroScalar::create("negate", |_ctx, input: Vector<'_, i32>, mut output: Vector<'_, i32>| {
+///         let mut writer = output.writer()?;
+///         for (row, value) in input.reader()?.iter().enumerate() {
+///             writer.set_option(row, value.map(|value| -value).as_ref())?;
+///         }
+///         Ok(())
+///     })
+///     .register(link)
+/// }
+///
+/// # fn main() -> Result<()> {
+/// let conn = Environment::new()?.open(StorageLocation::InMemory)?.connect()?;
+/// register_functions(&conn)?;
+/// let chunk = conn.query("SELECT negate(7)", Parameters::None)?.next_chunk()?.unwrap();
+/// assert_eq!(chunk.get_vector_at::<i32>(0)?.reader()?.get(0)?, Some(&-7));
+/// # Ok(())
+/// # }
+/// ```
+///
+/// It is sealed:
 ///
 /// ```compile_fail,E0277
-/// fn assert_sync<T: Sync>() {}
-/// assert_sync::<duckdb_neo::connection::Connection>();
-/// ```
-#[derive(Debug)]
-pub struct Connection {
-    pub(crate) inner: Arc<InnerConnection>,
-    pub(crate) instance: Arc<Mutex<InstanceHandle>>,
-    // Not `Sync`: settings and connection-level registrations are not locked on the C side.
-    pub(crate) _not_sync: PhantomData<Cell<()>>,
-
-    pub(crate) factory: OnceCell<Factory>,
-}
-
-impl Connection {
-    pub(crate) fn new(instance: &Instance) -> Result<Self> {
-        check_api_call!(ffi::duckdb_v2_connection_create, instance.raw(), RET).map(|handle| Connection {
-            inner: Arc::new(InnerConnection { handle }),
-            instance: instance.handle.clone(),
-            _not_sync: PhantomData,
-            factory: OnceCell::new(),
-        })
-    }
-
-    /// Parse SQL to run into an iterator over its statements; see [`Statements::parse`].
-    pub fn parse(&self, query: impl AsRef<str>) -> Result<Statements> {
-        Statements::parse(self, query)
-    }
-
-    /// Parse SQL only to inspect it; see [`Statements::parse_inspect`].
-    pub fn parse_inspect(&self, query: impl AsRef<str>) -> Result<Statements> {
-        Statements::parse_inspect(self, query)
-    }
-
-    /// Prepare a single statement; `require_cacheable` rejects plans that cannot be reused.
-    pub fn prepare<'a>(
-        &'a self,
-        stmt: impl IntoStatement<'a>,
-        require_cacheable: bool,
-    ) -> Result<PreparedStatement<'a>> {
-        stmt.into_statement(self)?.prepare(self, require_cacheable)
-    }
-
-    /// Access this connection's session and instance configuration.
-    pub fn config(&self) -> Result<Config<'_>> {
-        check_api_call!(ffi::duckdb_v2_connection_get_config, self.raw(), RET).map(Config::new)
-    }
-
-    /// Execute a single statement to completion and return its changed-row count.
-    ///
-    /// Row-producing output is discarded. Results that do not report changed
-    /// rows return zero.
-    pub fn execute<'a>(&'a self, stmt: impl IntoStatement<'a>, params: Parameters<'_>) -> Result<usize> {
-        let mut query_result = self.query(stmt, params)?;
-        query_result.drain()
-    }
-
-    /// Start a single statement and return its lazy, streaming result.
-    ///
-    /// Execution advances as the result is stepped or iterated. The connection
-    /// cannot start another statement while that result remains live.
-    pub fn query<'a>(&'a self, stmt: impl IntoStatement<'a>, params: Parameters<'_>) -> Result<QueryResult<'a>> {
-        stmt.into_statement(self)?.query(self, params)
-    }
-
-    /// Start a single statement and return its lazy, streaming Arrow result.
-    ///
-    /// Arrays hold at most `batch_size` rows; `None` or `Some(0)` selects
-    /// DuckDB's default of 131,072. The connection cannot start another
-    /// statement while that result remains live.
-    pub fn arrow_query<'a>(
-        &'a self,
-        stmt: impl IntoStatement<'a>,
-        params: Parameters<'_>,
-        batch_size: Option<usize>,
-    ) -> Result<ArrowQueryResult<'a>> {
-        stmt.into_statement(self)?.arrow_query(self, params, batch_size)
-    }
-
-    /// Request cancellation of the active query, or do nothing if idle.
-    pub fn interrupt_query(&self) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_connection_interrupt, self.inner.handle)
-    }
-
-    /// Return an [`InterruptHandle`] that can cancel this connection's active query from another thread.
-    pub fn interrupt_handle(&self) -> InterruptHandle {
-        InterruptHandle {
-            conn: Arc::downgrade(&self.inner),
-        }
-    }
-
-    /// Enable or disable profiling for subsequent queries on this connection.
-    ///
-    /// Profiling collects [`QueryMetrics`] and prints each query's profile. Set
-    /// `enable_profiling` to `no_output` to collect metrics without printing.
-    pub fn set_profiling(&self, enabled: bool) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_connection_enable_profiling, self.raw(), enabled)
-    }
-
-    /// Snapshot the metrics of this connection's last completed query.
-    /// Returns an error while a query result is still live.
-    pub fn query_metrics(&self) -> Result<QueryMetrics> {
-        check_api_call!(ffi::duckdb_v2_connection_get_query_metrics, self.raw(), RET)
-            .map(|handle| QueryMetrics { handle })
-    }
-}
-
-impl HasFactory for Connection {
-    fn factory(&self) -> Result<&Factory> {
-        if let Some(factory) = self.factory.get() {
-            return Ok(factory);
-        }
-
-        let factory = Factory::new(check_api_call!(ffi::duckdb_v2_connection_get_factory, self.raw(), RET)?);
-        Ok(self.factory.get_or_init(|| factory))
-    }
-}
-
-impl AsRaw for Connection {
-    type Raw = ffi::duckdb_v2_connection_handle;
-
-    unsafe fn get_raw(&self) -> Self::Raw {
-        self.inner.handle
-    }
-}
-
-/// Type and value operations available through a connection or callback context.
-pub trait FFILink: HasFactory {
-    /// Create a logical type using this connection or context.
-    fn logical_type_create(&self, name: &str, parameters: Parameters<'_>) -> Result<LogicalType> {
-        LogicalType::create(self, name, parameters)
-    }
-
-    /// Create a logical type from its primitive ID using this connection or context.
-    fn logical_type_create_from_id(&self, type_id: LogicalTypeID, parameters: Parameters<'_>) -> Result<LogicalType> {
-        LogicalType::create_from_id(self, type_id, parameters)
-    }
-
-    /// Cast a value using this connection or context.
-    fn value_cast(&self, value: &Value, target_type: &LogicalType) -> Result<Value> {
-        value.cast(self, target_type)
-    }
-
-    #[doc(hidden)]
-    fn create_value(&self, input: ValueInput<'_>) -> Result<Value> {
-        value::create(self.factory()?, input)
-    }
-
-    /// Find a type that all `logical_types` can implicitly cast to, as in a SQL list literal.
-    /// Returns an error for an empty slice, `ANY`, or types with no common type.
-    fn common_type(&self, logical_types: &[LogicalType]) -> Result<LogicalType> {
-        let types = logical_types.iter().map(|x| x.handle).collect::<Vec<_>>();
-        check_api_call!(
-            ffi::duckdb_v2_factory_create_common_type,
-            self.factory()?.raw(),
-            types.as_ptr(),
-            types.len() as u64,
-            RET
-        )
-        .map(|handle| LogicalType { handle })
-    }
-}
-
-impl FFILink for Connection {}
-
-/// A non-owning DuckDB context supplied for the duration of a callback invocation.
-/// The handle must not outlive the invocation, including when wrapped with [`FromRaw::from_raw`].
+/// use duckdb_neo::connection::{Factory, FunctionRegistrar, HasFactory};
 ///
-/// Files opened and chunks copied through it may be kept in bind or init data for later callbacks,
-/// but must not outlive the connection, for example by being stored in a `static`.
-#[derive(AsRaw, FromRaw, Debug)]
-pub struct Context {
-    pub(crate) handle: ffi::duckdb_v2_context_handle,
-    pub(crate) factory: OnceCell<Factory>,
-}
+/// struct Mine;
+/// impl HasFactory for Mine {
+///     fn factory(&self) -> duckdb_neo::Result<&Factory> {
+///         unimplemented!()
+///     }
+/// }
+/// impl FunctionRegistrar for Mine {}
+/// ```
+pub trait FunctionRegistrar: sealed::Sealed + HasFactory {}
 
-impl Context {
-    /// Access the callback's session and instance configuration.
-    pub fn config(&self) -> Result<Config<'_>> {
-        check_api_call!(ffi::duckdb_v2_context_get_config, self.raw(), RET).map(Config::new)
-    }
-}
-
-impl HasFactory for Context {
-    fn factory(&self) -> Result<&Factory> {
-        if let Some(factory) = self.factory.get() {
-            return Ok(factory);
-        }
-
-        let factory = Factory::new(check_api_call!(ffi::duckdb_v2_context_get_factory, self.raw(), RET)?);
-        Ok(self.factory.get_or_init(|| factory))
-    }
-}
-
-impl FFILink for Context {}
-
-impl<T: FFILink + ?Sized> FFILink for &T {
-    fn logical_type_create(&self, name: &str, parameters: Parameters<'_>) -> Result<LogicalType> {
-        (*self).logical_type_create(name, parameters)
-    }
-
-    fn logical_type_create_from_id(&self, type_id: LogicalTypeID, parameters: Parameters<'_>) -> Result<LogicalType> {
-        (*self).logical_type_create_from_id(type_id, parameters)
-    }
-
-    fn value_cast(&self, value: &Value, target_type: &LogicalType) -> Result<Value> {
-        (*self).value_cast(value, target_type)
-    }
-
-    fn create_value(&self, input: ValueInput<'_>) -> Result<Value> {
-        (*self).create_value(input)
-    }
-}
+impl FunctionRegistrar for Connection {}
+impl FunctionRegistrar for crate::extension::Extension {}
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -399,11 +251,7 @@ mod tests {
 
     use crate::{
         Parameters,
-        connection::FFILink,
         environment::{Environment, StorageLocation},
-        error::DuckDBError,
-        logical_type::{LogicalType, LogicalTypeID},
-        types::{DuckDBType, List},
     };
 
     #[test]
@@ -644,48 +492,6 @@ mod tests {
         assert!(!interrupt.is_alive());
 
         interrupt.interrupt()?;
-
-        Ok(())
-    }
-
-    #[test]
-    fn test_common_type() -> crate::Result<()> {
-        let env = Environment::new()?;
-        let instance = env.open(StorageLocation::InMemory)?;
-        let conn = instance.connect()?;
-
-        assert_eq!(
-            conn.common_type(&[i16::logical_type(&conn)?, i32::logical_type(&conn)?])?
-                .id()?,
-            LogicalTypeID::Integer
-        );
-
-        assert!(
-            conn.common_type(&[List::<i16>::logical_type(&conn)?, i32::logical_type(&conn)?])
-                .is_err(),
-        );
-
-        assert_eq!(
-            conn.common_type(&[bool::logical_type(&conn)?, u64::logical_type(&conn)?])?
-                .id()?,
-            LogicalTypeID::UBigInt
-        );
-
-        let common_text = |types: &[&str]| -> crate::Result<String> {
-            let types = types
-                .iter()
-                .map(|text| LogicalType::from_text(&conn, text))
-                .collect::<crate::Result<Vec<_>>>()?;
-            conn.common_type(&types)?.to_text()
-        };
-        assert_eq!(common_text(&["DECIMAL(4,1)", "DECIMAL(5,4)"])?, "DECIMAL(7,4)");
-        assert_eq!(common_text(&["INTEGER[]", "BIGINT[]"])?, "BIGINT[]");
-        assert_eq!(common_text(&["VARCHAR"])?, "VARCHAR");
-
-        let error = conn.common_type(&[]).unwrap_err();
-        assert_eq!(error.code, DuckDBError::InputInvalid);
-        let error = common_text(&["INTEGER[]", "INTEGER"]).unwrap_err();
-        assert_eq!(error.code, DuckDBError::QueryNotImplemented);
 
         Ok(())
     }

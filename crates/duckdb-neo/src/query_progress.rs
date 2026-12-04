@@ -74,9 +74,9 @@ impl QueryProgress {
         check_api_call!(
             ffi::duckdb_v2_connection_progress_get,
             handle,
-            &mut percentage,
-            &mut rows_processed,
-            &mut total_rows
+            &raw mut percentage,
+            &raw mut rows_processed,
+            &raw mut total_rows
         )?;
 
         if percentage < 0.0 || (rows_processed == 0 && total_rows == 0) {

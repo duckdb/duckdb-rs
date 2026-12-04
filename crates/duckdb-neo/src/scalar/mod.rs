@@ -15,19 +15,18 @@ use crate::ffi;
 use crate::bind_arguments::ArgumentCounts;
 use crate::bind_arguments::BindArguments;
 use crate::builder_helpers::{
-    ArgCount, OpaqueHandle, callback_trampoline, get_bind_data, get_opaque_data_ref_mut, get_user_data, into_opaque,
-    into_opaque_eq, register_callback,
+    ArgCount, OpaqueHandle, callback_trampoline, get_callback_data, into_opaque, into_opaque_eq, register_callback,
 };
 use crate::data_chunk::{RowCount, VectorCollection};
 use crate::enums::FunctionProperty;
-use crate::handles::{ScalarFunctionBuilderHandle, ScalarFunctionBuilderLink};
+use crate::handles::ScalarFunctionBuilderHandle;
 use crate::logical_type::LogicalType;
 use crate::signature::SignatureBuilder;
 use crate::stats::Stats;
 use crate::vector::{Access, Unknown, Vector};
 use crate::{
     Result, check_api_call,
-    connection::{Context, FFILink},
+    connection::{Context, FunctionRegistrar, HasFactory},
     raw::{FromRaw, RawExt},
 };
 
@@ -39,7 +38,7 @@ fn resolve_types_callback<T: ScalarResolveTypesCallbacks>(
     info: ffi::duckdb_v2_function_bind_info_handle,
     result: ffi::duckdb_v2_scalar_function_resolve_types_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_function_bind_get_user_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
     let arguments = BindArguments::new(&info);
     let return_type = T::resolve_types(user_data, context, arguments)?;
 
@@ -55,7 +54,7 @@ fn bind_callback<T: ScalarBindCallbacks>(
     info: ffi::duckdb_v2_function_bind_info_handle,
     result: ffi::duckdb_v2_scalar_function_bind_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_function_bind_get_user_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
     let arguments = BindArguments::new(&info);
     let data = T::bind(user_data, context, arguments)?;
 
@@ -70,8 +69,12 @@ fn init_callback<T: ScalarInitCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_scalar_function_init_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_scalar_function_init_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_scalar_function_init_get_bind_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_scalar_function_init_get_user_data, info)?;
+    let bind_data = get_callback_data!(
+        Option<&T::BindData>,
+        ffi::duckdb_v2_scalar_function_init_get_bind_data,
+        info
+    )?;
     let result = T::init(user_data, context, bind_data)?;
 
     check_api_call!(
@@ -94,11 +97,17 @@ fn exec_callback<T: ScalarCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_scalar_function_exec_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_scalar_function_exec_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_scalar_function_exec_get_bind_data, info);
-    let init_data = check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_init_data, info, RET)?;
-    // SAFETY: init_callback::<T> stores T::InitData, exclusive to this executing state.
-    let init_data = unsafe { get_opaque_data_ref_mut::<T::InitData>(init_data) };
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_scalar_function_exec_get_user_data, info)?;
+    let bind_data = get_callback_data!(
+        Option<&T::BindData>,
+        ffi::duckdb_v2_scalar_function_exec_get_bind_data,
+        info
+    )?;
+    let init_data = get_callback_data!(
+        Option<&mut T::InitData>,
+        ffi::duckdb_v2_scalar_function_exec_get_init_data,
+        info
+    )?;
 
     let result_handle = check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_result, info, RET)?;
     let result_vec = Vector::from_handle(&result_handle, Access::Writable)?;
@@ -128,10 +137,14 @@ fn stats_callback<T: ScalarStatsCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_scalar_function_stats_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_scalar_function_stats_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_scalar_function_stats_get_bind_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_scalar_function_stats_get_user_data, info)?;
+    let bind_data = get_callback_data!(
+        Option<&T::BindData>,
+        ffi::duckdb_v2_scalar_function_stats_get_bind_data,
+        info
+    )?;
 
-    let stats = check_api_call!(ffi::duckdb_v2_scalar_function_stats_get_result_stats, info, RET)
+    let mut stats = check_api_call!(ffi::duckdb_v2_scalar_function_stats_get_result_stats, info, RET)
         // SAFETY: DuckDB keeps the result statistics alive until this callback returns.
         .map(|handle| unsafe { Stats::from_raw(handle) })?;
 
@@ -150,7 +163,7 @@ fn stats_callback<T: ScalarStatsCallbacks>(
         .map(|handle| unsafe { Stats::from_raw(handle) })
     };
 
-    T::stats(user_data, context, bind_data, &stats, arg_counts, arg_col_stats_fn)
+    T::stats(user_data, context, bind_data, &mut stats, arg_counts, arg_col_stats_fn)
 }
 
 /// Builds and registers a user-defined scalar function.
@@ -245,7 +258,7 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
         self
     }
 
-    fn build(&mut self, handle: &ScalarFunctionBuilderHandle, link: &dyn FFILink) -> Result<()> {
+    fn build(&mut self, handle: &ScalarFunctionBuilderHandle, link: &dyn HasFactory) -> Result<()> {
         let signature = check_api_call!(ffi::duckdb_v2_scalar_function_get_signature, handle.raw(), RET)?;
 
         let docs = check_api_call!(ffi::duckdb_v2_scalar_function_get_docs, handle.raw(), RET)?;
@@ -314,8 +327,7 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
 
     /// Register through a [`Connection`](crate::connection::Connection), consuming the builder
     /// and transferring ownership of its callback implementation to DuckDB.
-    #[allow(private_bounds)] // Keep the handle factory private while accepting both supported link types.
-    pub fn register<C: ScalarFunctionBuilderLink + FFILink>(mut self, link: &C) -> Result<()> {
+    pub fn register<C: FunctionRegistrar>(mut self, link: &C) -> Result<()> {
         let handle = link.create_scalar_function_handle()?;
         self.build(&handle, link)?;
 
@@ -389,7 +401,7 @@ pub trait ScalarStatsCallbacks: ScalarCallbacks {
         &self,
         context: &Context,
         bind_data: Option<&Self::BindData>,
-        stats: &Stats<'a>,
+        stats: &mut Stats<'a>,
         arguments: ArgCount,
         column_stats: impl Fn(usize) -> Result<Stats<'a>>,
     ) -> Result<()>;

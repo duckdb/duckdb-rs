@@ -12,7 +12,7 @@ use super::{DuckDBType, FromValue, ToValue};
 use crate::ffi;
 use crate::{
     Parameters, Result, check_api_call,
-    connection::FFILink,
+    connection::HasFactory,
     logical_type::{LogicalType, LogicalTypeID},
     raw::RawExt,
     value::{Value, ValueInput},
@@ -27,14 +27,14 @@ macro_rules! declare_storage_value {
         pub struct $name(pub $storage);
 
         impl DuckDBType for $name {
-            fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
-                link.logical_type_create_from_id(LogicalTypeID::$type_id, Parameters::None)
+            fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
+                LogicalType::create_from_id(link, LogicalTypeID::$type_id, Parameters::None)
             }
         }
 
         impl ToValue for $name {
-            fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
-                link.create_value(ValueInput::$input(self.0))
+            fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
+                Value::create(link, ValueInput::$input(self.0))
             }
         }
 
@@ -204,18 +204,21 @@ pub struct IntervalValue {
 }
 
 impl DuckDBType for IntervalValue {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
-        link.logical_type_create_from_id(LogicalTypeID::Interval, Parameters::None)
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
+        LogicalType::create_from_id(link, LogicalTypeID::Interval, Parameters::None)
     }
 }
 
 impl ToValue for IntervalValue {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
-        link.create_value(ValueInput::Interval {
-            months: self.months,
-            days: self.days,
-            micros: self.micros,
-        })
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
+        Value::create(
+            link,
+            ValueInput::Interval {
+                months: self.months,
+                days: self.days,
+                micros: self.micros,
+            },
+        )
     }
 }
 

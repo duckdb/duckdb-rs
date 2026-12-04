@@ -386,7 +386,7 @@ impl QueryResult<'_> {
         // DuckDB nulls the handle once it adopts the result, so `Drop` is then a no-op.
         check_api_call!(
             ffi::duckdb_v2_result_render_box,
-            &mut self.handle,
+            &raw mut self.handle,
             max_rows as u64,
             max_width as u64,
             max_col_width as u64,
@@ -394,7 +394,7 @@ impl QueryResult<'_> {
             render_mode as u64,
             limit as u64,
             Some(copy_render_box),
-            &mut string as *mut String as *mut std::os::raw::c_void,
+            (&raw mut string).cast::<std::os::raw::c_void>(),
         )?;
 
         Ok(string)
@@ -432,7 +432,7 @@ impl<'a> ArrowQueryResult<'a> {
     /// ```
     pub fn to_arrow_stream(mut self) -> Result<ArrowStream<'a>> {
         // On success the stream owns the result and the handle is nulled, so `Drop` is a no-op.
-        check_api_call!(ffi::duckdb_v2_arrow_result_to_arrow_c_stream, &mut self.handle, RET)
+        check_api_call!(ffi::duckdb_v2_arrow_result_to_arrow_c_stream, &raw mut self.handle, RET)
             .map(|stream| ArrowStream::new(stream, std::mem::take(&mut self._collections)))
     }
 }

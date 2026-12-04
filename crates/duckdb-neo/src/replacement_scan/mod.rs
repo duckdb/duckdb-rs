@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::{
     Result,
-    builder_helpers::{OpaqueHandle, get_opaque_data_ref, register_callback},
+    builder_helpers::{OpaqueHandle, get_callback_data, register_callback},
     check_api_call,
     column_data_collection::ColumnDataCollection,
     connection::Context,
@@ -132,8 +132,11 @@ fn replacement_callback<T: ReplacementScanCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_replacement_scan_info_handle,
 ) -> Result<()> {
-    let user_data = check_api_call!(ffi::duckdb_v2_replacement_scan_get_user_data, info, RET)?;
-    let data = unsafe { get_opaque_data_ref::<ReplacementScanData<'_, T>>(user_data) }.unwrap();
+    let data = get_callback_data!(
+        &ReplacementScanData<'_, T>,
+        ffi::duckdb_v2_replacement_scan_get_user_data,
+        info
+    )?;
 
     let qname = QualifiedName {
         handle: check_api_call!(ffi::duckdb_v2_replacement_scan_get_name, info, RET)?,

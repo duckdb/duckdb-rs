@@ -2,11 +2,7 @@
 //! The wrapper adds globbing, file lists, Hive partitioning, and `union_by_name`.
 
 use crate::{
-    Result,
-    error::check_api_call,
-    ffi,
-    handles::{MultiFileFunctionHandle, MultiFileFunctionLink},
-    raw::RawExt,
+    Result, connection::FunctionRegistrar, error::check_api_call, ffi, handles::MultiFileFunctionHandle, raw::RawExt,
 };
 
 /// Builds and registers a multi-file table function.
@@ -82,8 +78,7 @@ impl MultiFileFunctionBuilder {
 
     /// Register the multi-file function through a connection or extension, consuming the builder.
     /// Returns an error if the single-file function is missing or has an unsupported signature.
-    #[allow(private_bounds)]
-    pub fn register<C: MultiFileFunctionLink>(self, link: &C) -> Result<()> {
+    pub fn register<C: FunctionRegistrar>(self, link: &C) -> Result<()> {
         let handle = link.create_multi_file_function_handle()?;
 
         self.build(&handle)?;

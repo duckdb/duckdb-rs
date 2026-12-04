@@ -253,7 +253,7 @@ use crate::types::*;
 leaf_rows!(
     [] bool, [] i8, [] i16, [] i32, [] i64, [] u8, [] u16, [] u32, [] u64, [] f32, [] f64,
     [] HugeInt, [] UHugeInt,
-    [] String, [] UncheckedString, [] BlobValue, [] BitValue, ['s] &'s str,
+    [] String, [] UncheckedString, [] Varchar, [] BlobValue, [] BitValue, ['s] &'s str,
     [] BigNum, [] BigNumValue,
     [] ShortDecimal, [] WordDecimal, [] LongDecimal, [] HugeDecimal,
     [const WIDTH: u8, const SCALE: u8] Decimal<WIDTH, SCALE> where [Width<WIDTH>: DecimalWidth],

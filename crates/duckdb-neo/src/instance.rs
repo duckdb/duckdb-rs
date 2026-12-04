@@ -7,8 +7,7 @@ use std::{
 
 use crate::{
     AsRaw, DropHandle, Factory, Result, check_api_call,
-    connection::{Connection, HasFactory},
-    connection_options::Config,
+    connection::{Config, Connection, HasFactory},
     environment::{Environment, EnvironmentHandle, StorageLocation},
     ffi,
     raw::RawExt,

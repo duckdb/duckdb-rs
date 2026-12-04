@@ -34,7 +34,7 @@
 use std::fmt;
 
 use crate::builder_helpers::ffi_enum_redeclaration;
-use crate::connection::FFILink;
+use crate::connection::HasFactory;
 use crate::{DuckDBType, ToValue, ffi};
 
 use crate::{Result, check_api_call, logical_type::LogicalType, value::Value};
@@ -55,7 +55,7 @@ ffi_enum_redeclaration! {
     }
 }
 
-type LogicalTypeFn = fn(&dyn FFILink) -> Result<LogicalType>;
+type LogicalTypeFn = fn(&dyn HasFactory) -> Result<LogicalType>;
 
 pub(crate) enum TypeDeclaration {
     Rust(LogicalTypeFn),
@@ -64,11 +64,11 @@ pub(crate) enum TypeDeclaration {
 
 impl TypeDeclaration {
     pub(crate) fn rust_type<T: DuckDBType>() -> Self {
-        // A non-capturing closure, since `T::logical_type::<dyn FFILink>` would require `'static`.
+        // A non-capturing closure, since `T::logical_type::<dyn HasFactory>` would require `'static`.
         Self::Rust(|link| T::logical_type(link))
     }
 
-    fn resolve(self, link: &dyn FFILink) -> Result<LogicalType> {
+    fn resolve(self, link: &dyn HasFactory) -> Result<LogicalType> {
         match self {
             Self::Rust(create) => create(link),
             Self::Resolved(logical_type) => Ok(logical_type),
@@ -87,11 +87,11 @@ impl fmt::Debug for TypeDeclaration {
 
 /// Object-safe form of [`ToValue`], whose method is generic over the link.
 trait ErasedToValue {
-    fn erased_value(&self, link: &dyn FFILink) -> Result<Value>;
+    fn erased_value(&self, link: &dyn HasFactory) -> Result<Value>;
 }
 
 impl<T: ToValue> ErasedToValue for T {
-    fn erased_value(&self, link: &dyn FFILink) -> Result<Value> {
+    fn erased_value(&self, link: &dyn HasFactory) -> Result<Value> {
         self.value(link)
     }
 }
@@ -267,7 +267,7 @@ impl SignatureBuilder {
     /// and apply them and the documentation to a borrowed signature.
     pub(crate) fn build(
         self,
-        link: &dyn FFILink,
+        link: &dyn HasFactory,
         handle: &ffi::duckdb_v2_function_signature_handle,
         docs_handle: &ffi::duckdb_v2_function_docs_handle,
     ) -> Result<()> {
@@ -388,7 +388,7 @@ mod test {
         struct InvalidType;
 
         impl DuckDBType for InvalidType {
-            fn logical_type<C: FFILink + ?Sized>(_link: &C) -> Result<LogicalType> {
+            fn logical_type<C: HasFactory + ?Sized>(_link: &C) -> Result<LogicalType> {
                 Err(crate::Error::invalid_input("invalid return type"))
             }
         }

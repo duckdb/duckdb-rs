@@ -88,7 +88,7 @@ unsafe impl WritableNativeElement for Union {
 pub mod derive_support {
     use crate::{
         Error, Parameters, Result,
-        connection::FFILink,
+        connection::HasFactory,
         data_chunk::VectorCollection,
         logical_type::LogicalType,
         logical_type::LogicalTypeID,
@@ -98,23 +98,26 @@ pub mod derive_support {
 
     /// Build a `union_type` value whose member `tag` holds `member`.
     /// A singleton union fixes the tag; a tagged STRUCT preserves NULL payloads.
-    pub fn union_value<C: FFILink + ?Sized>(
+    pub fn union_value<C: HasFactory + ?Sized>(
         link: &C,
         union_type: &LogicalType,
         tag: usize,
         member: Value,
     ) -> Result<Value> {
         let (name, member_type) = union_type.get_param(tag)?;
-        let single = link.logical_type_create("UNION", Parameters::named(&[(name, &member_type)]))?;
+        let single = LogicalType::create(link, "UNION", Parameters::named(&[(name, &member_type)]))?;
         let member = if member.is_null()? {
-            link.create_value(ValueInput::Struct {
-                names: &["", name],
-                children: &[link.create_value(ValueInput::UTinyInt(0))?, member],
-            })?
+            Value::create(
+                link,
+                ValueInput::Struct {
+                    names: &["", name],
+                    children: &[Value::create(link, ValueInput::UTinyInt(0))?, member],
+                },
+            )?
         } else {
             member
         };
-        link.value_cast(&link.value_cast(&member, &single)?, union_type)
+        member.cast(link, &single)?.cast(link, union_type)
     }
 
     /// Check that `value` is a `UNION` with members `names`, and return the active one's index and value.

@@ -60,7 +60,7 @@ impl<'conn> ArrowStream<'conn> {
 impl Drop for ArrowStream<'_> {
     fn drop(&mut self) {
         if let Some(release) = self.stream.release {
-            unsafe { release(&mut self.stream) };
+            unsafe { release(&raw mut self.stream) };
         }
         self.stream.release = None;
     }
@@ -92,7 +92,7 @@ impl ArrowSchema {
 impl Drop for ArrowSchema {
     fn drop(&mut self) {
         if let Some(release) = self.raw.release {
-            unsafe { release(&mut self.raw) };
+            unsafe { release(&raw mut self.raw) };
         }
         self.raw.release = None;
     }
@@ -134,7 +134,7 @@ impl ArrowArray {
 impl Drop for ArrowArray {
     fn drop(&mut self) {
         if let Some(release) = self.raw.release {
-            unsafe { release(&mut self.raw) };
+            unsafe { release(&raw mut self.raw) };
         }
         self.raw.release = None;
     }
@@ -191,7 +191,7 @@ impl<'ctx> ArrowExporter<'ctx> {
         check_api_call!(
             ffi::duckdb_v2_arrow_exporter_append,
             self.handle,
-            &mut handle,
+            &raw mut handle,
             false,
             flush
         )
@@ -217,7 +217,7 @@ impl<'ctx> ArrowExporter<'ctx> {
     pub fn next_array(&mut self) -> Result<Option<ArrowArray>> {
         // DuckDB only clears `release` when nothing is ready, so start from a fully initialized array.
         let mut raw = ffi::ArrowArray::empty();
-        check_api_call!(ffi::duckdb_v2_arrow_exporter_next_array, self.handle, &mut raw)?;
+        check_api_call!(ffi::duckdb_v2_arrow_exporter_next_array, self.handle, &raw mut raw)?;
         // DuckDB signals "nothing ready" with a released array.
         Ok(raw.release.is_some().then_some(ArrowArray { raw }))
     }
@@ -245,7 +245,7 @@ impl<'ctx> ArrowImporter<'ctx> {
         check_api_call!(
             ffi::duckdb_v2_arrow_importer_create,
             context.raw(),
-            &mut schema.raw,
+            &raw mut schema.raw,
             batch_size.unwrap_or(0) as u64,
             RET
         )
@@ -271,7 +271,7 @@ impl<'ctx> ArrowImporter<'ctx> {
         check_api_call!(
             ffi::duckdb_v2_arrow_importer_append,
             self.handle,
-            &mut array.raw,
+            &raw mut array.raw,
             false,
             flush
         )
@@ -288,7 +288,7 @@ impl<'ctx> ArrowImporter<'ctx> {
         check_api_call!(
             ffi::duckdb_v2_arrow_importer_append,
             self.handle,
-            &mut array.raw,
+            &raw mut array.raw,
             true,
             flush
         )

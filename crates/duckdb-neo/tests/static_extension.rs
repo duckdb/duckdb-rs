@@ -6,7 +6,7 @@
 use duckdb_loadable_macros::duckdb_entrypoint_c_api_v2;
 use duckdb_neo::{
     DuckDBType, Parameters,
-    connection::Connection,
+    connection::{Connection, FunctionRegistrar},
     data_chunk::DataChunk,
     environment::{Environment, StorageLocation},
     extension::{Extension, register_static_extension},
@@ -36,7 +36,20 @@ fn entrypoint(extension: &Extension) -> duckdb_neo::Result<()> {
             Ok(())
         },
     )
-    .register(extension)
+    .register(extension)?;
+
+    register_negate(extension, "neo_static_negate_extension")
+}
+
+fn register_negate(link: &impl FunctionRegistrar, name: &str) -> duckdb_neo::Result<()> {
+    MicroScalar::create(name, |_ctx, input: Vector<'_, i32>, mut output: Vector<'_, i32>| {
+        let mut writer = output.writer()?;
+        for (i, item) in input.reader()?.iter().enumerate() {
+            writer.set_option(i, item.map(|value| -value).as_ref())?;
+        }
+        Ok(())
+    })
+    .register(link)
 }
 
 fn connect() -> duckdb_neo::Result<Connection> {
@@ -88,5 +101,19 @@ fn test_static_extension_load_resolves_to_linked() -> duckdb_neo::Result<()> {
         .as_deref(),
         Some("1")
     );
+    Ok(())
+}
+
+#[test]
+fn test_static_extension_registers_through_function_registrar() -> duckdb_neo::Result<()> {
+    let connection = connect()?;
+    register_negate(&connection, "neo_static_negate_connection")?;
+
+    let mut result = connection.query(
+        "SELECT neo_static_negate_extension(3) + neo_static_negate_connection(4)",
+        Parameters::None,
+    )?;
+    let chunk = result.next_chunk()?.expect("query should return a chunk");
+    assert_eq!(chunk.get_vector_at::<i32>(0)?.reader()?.get(0)?, Some(&-7));
     Ok(())
 }

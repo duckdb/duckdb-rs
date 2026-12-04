@@ -2,11 +2,11 @@
 
 use crate::{
     Result,
-    builder_helpers::{OpaqueHandle, get_user_data, register_callback},
-    connection::{Context, SettingScope},
+    builder_helpers::{OpaqueHandle, get_callback_data, register_callback},
+    connection::{Context, FunctionRegistrar, SettingScope},
     error::check_api_call,
     ffi,
-    handles::{CustomOptionBuilderHandle, CustomOptionBuilderLink},
+    handles::CustomOptionBuilderHandle,
     logical_type::LogicalType,
     raw::RawExt,
     value::Value,
@@ -16,7 +16,7 @@ fn update_callback<T: CustomOptionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_custom_option_update_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_custom_option_update_get_user_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_custom_option_update_get_user_data, info)?;
 
     let scope = check_api_call!(ffi::duckdb_v2_custom_option_update_get_scope, info, RET)?;
 
@@ -152,8 +152,7 @@ impl<T: CustomOptionCallbacks> CustomOptionBuilder<T> {
 
     /// Registers the option instance-wide, transferring its callback state to DuckDB until the instance closes.
     /// Fails for duplicate or built-in names, both scopes disabled, or an unsupported default scope.
-    #[allow(private_bounds)]
-    pub fn register<C: CustomOptionBuilderLink>(self, link: &C) -> Result<()> {
+    pub fn register<C: FunctionRegistrar>(self, link: &C) -> Result<()> {
         let handle = link.create_custom_option_handle()?;
         self.build(&handle)?;
         link.register_custom_option_handle(handle)

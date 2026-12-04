@@ -52,7 +52,6 @@ pub mod bind_arguments;
 pub mod cast;
 pub mod column_data_collection;
 pub mod connection;
-pub mod connection_options;
 pub mod copy_function;
 pub mod custom_option;
 pub mod custom_type;

@@ -6,7 +6,7 @@ use crate::ffi;
 
 use crate::{
     Result, check_api_call,
-    connection::FFILink,
+    connection::HasFactory,
     handles::{MacroFunctionBuilderHandle, MacroFunctionBuilderLink},
     raw::RawExt,
     signature::SignatureBuilder,
@@ -66,7 +66,7 @@ impl MacroFunctionBuilder {
         }
     }
 
-    fn build(&mut self, handle: &MacroFunctionBuilderHandle, link: &dyn FFILink) -> Result<()> {
+    fn build(&mut self, handle: &MacroFunctionBuilderHandle, link: &dyn HasFactory) -> Result<()> {
         check_api_call!(
             ffi::duckdb_v2_macro_function_set_name,
             handle.raw(),
@@ -89,7 +89,7 @@ impl MacroFunctionBuilder {
     /// Register the macro through an extension, consuming the builder.
     /// Returns an error for an invalid body or signature, or if the name is already registered.
     #[allow(private_bounds)] // Keep the handle factory private.
-    pub fn register<C: MacroFunctionBuilderLink + FFILink>(mut self, link: &C) -> Result<()> {
+    pub fn register<C: MacroFunctionBuilderLink + HasFactory>(mut self, link: &C) -> Result<()> {
         let handle = link.create_macro_function_handle(self.body.macro_type())?;
         self.build(&handle, link)?;
 

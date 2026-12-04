@@ -17,17 +17,16 @@ use crate::ffi;
 
 use crate::stats::Stats;
 use crate::{
-    Error, Result,
+    Result,
     bind_arguments::BindArguments,
     builder_helpers::{
-        OpaqueHandle, callback_trampoline, ffi_enum_redeclaration, get_bind_data, get_global_state, get_local_state,
-        get_user_data, into_opaque, register_callback,
+        OpaqueHandle, callback_trampoline, ffi_enum_redeclaration, get_callback_data, into_opaque, register_callback,
     },
     check_api_call,
-    connection::{Context, FFILink},
+    connection::{Context, FunctionRegistrar, HasFactory},
     data_chunk::DataChunk,
     expression::Expression,
-    handles::{TableFunctionBuilderHandle, TableFunctionBuilderLink},
+    handles::TableFunctionBuilderHandle,
     logical_type::LogicalType,
     raw::{FromRaw, RawExt},
     signature::SignatureBuilder,
@@ -84,7 +83,7 @@ fn bind_callback<T: TableFunctionCallbacks>(
     info: ffi::duckdb_v2_function_bind_info_handle,
     result: ffi::duckdb_v2_table_function_bind_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_function_bind_get_user_data, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
 
     let arguments = BindArguments::new(&info);
 
@@ -130,12 +129,19 @@ fn exec_callback<T: TableFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_table_function_exec_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_table_function_exec_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_table_function_exec_get_bind_data, info)
-        .ok_or_else(|| Error::api_error("Table function bind data not set"))?;
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_exec_get_user_data, info)?;
+    let bind_data = get_callback_data!(&T::BindData, ffi::duckdb_v2_table_function_exec_get_bind_data, info)?;
 
-    let global_state = get_global_state!(ffi::duckdb_v2_table_function_exec_get_global_state, info);
-    let local_state = get_local_state!(ffi::duckdb_v2_table_function_exec_get_local_state, info);
+    let global_state = get_callback_data!(
+        Option<&T::GlobalState>,
+        ffi::duckdb_v2_table_function_exec_get_global_state,
+        info
+    )?;
+    let local_state = get_callback_data!(
+        Option<&mut T::LocalState>,
+        ffi::duckdb_v2_table_function_exec_get_local_state,
+        info
+    )?;
 
     let mut output_chunk = DataChunk::borrowed(
         check_api_call!(ffi::duckdb_v2_table_function_exec_get_output_chunk, info, RET)?,
@@ -268,9 +274,12 @@ fn init_global_callback<T: TableFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_table_function_init_global_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_table_function_init_global_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_table_function_init_global_get_bind_data, info)
-        .ok_or_else(|| Error::api_error("Table function bind data not set"))?;
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_init_global_get_user_data, info)?;
+    let bind_data = get_callback_data!(
+        &T::BindData,
+        ffi::duckdb_v2_table_function_init_global_get_bind_data,
+        info
+    )?;
 
     let global_state = T::init_global_state(user_data, context, bind_data, InitColumnData { handle: Global(&info) })?;
     let max_threads = T::max_threads(
@@ -304,10 +313,17 @@ fn init_local_callback<T: TableFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_table_function_init_local_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_table_function_init_local_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_table_function_init_local_get_bind_data, info)
-        .ok_or_else(|| Error::api_error("Table function bind data not set"))?;
-    let global_state = get_global_state!(ffi::duckdb_v2_table_function_init_local_get_global_state, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_init_local_get_user_data, info)?;
+    let bind_data = get_callback_data!(
+        &T::BindData,
+        ffi::duckdb_v2_table_function_init_local_get_bind_data,
+        info
+    )?;
+    let global_state = get_callback_data!(
+        Option<&T::GlobalState>,
+        ffi::duckdb_v2_table_function_init_local_get_global_state,
+        info
+    )?;
 
     let local_state = T::init_local_state(
         user_data,
@@ -332,10 +348,13 @@ fn progress_callback<T: TableFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_table_function_progress_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_table_function_progress_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_table_function_progress_get_bind_data, info)
-        .ok_or_else(|| Error::api_error("Table function bind data not set"))?;
-    let global_state = get_global_state!(ffi::duckdb_v2_table_function_progress_get_global_state, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_progress_get_user_data, info)?;
+    let bind_data = get_callback_data!(&T::BindData, ffi::duckdb_v2_table_function_progress_get_bind_data, info)?;
+    let global_state = get_callback_data!(
+        Option<&T::GlobalState>,
+        ffi::duckdb_v2_table_function_progress_get_global_state,
+        info
+    )?;
 
     if let Some(progress) = T::progress(user_data, context, bind_data, global_state)? {
         check_api_call!(ffi::duckdb_v2_table_function_progress_set_progress, info, progress)?
@@ -348,9 +367,12 @@ fn filter_pushdown_callback<T: TableFilterPushdownCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_table_function_filter_pushdown_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_table_function_filter_pushdown_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_table_function_filter_pushdown_get_bind_data, info)
-        .ok_or_else(|| Error::api_error("Table function bind data not set"))?;
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_filter_pushdown_get_user_data, info)?;
+    let bind_data = get_callback_data!(
+        &T::BindData,
+        ffi::duckdb_v2_table_function_filter_pushdown_get_bind_data,
+        info
+    )?;
 
     T::pushdown_filter(user_data, context, bind_data, PushdownData { handle: &info })
 }
@@ -359,9 +381,12 @@ fn get_bind_info_callback<T: TableGetBindInfoCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_table_function_get_bind_info_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_table_function_get_bind_info_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_table_function_get_bind_info_get_bind_data, info)
-        .ok_or_else(|| Error::api_error("Table function bind data not set"))?;
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_get_bind_info_get_user_data, info)?;
+    let bind_data = get_callback_data!(
+        &T::BindData,
+        ffi::duckdb_v2_table_function_get_bind_info_get_bind_data,
+        info
+    )?;
 
     T::bind_info(user_data, context, bind_data, BindInfoApi { handle: &info })
 }
@@ -370,11 +395,22 @@ fn claim_batch_callback<T: TableClaimBatchCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_table_function_claim_batch_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_table_function_claim_batch_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_table_function_claim_batch_get_bind_data, info)
-        .ok_or_else(|| Error::api_error("Table function bind data not set"))?;
-    let local_state = get_local_state!(ffi::duckdb_v2_table_function_claim_batch_get_local_state, info);
-    let global_state = get_global_state!(ffi::duckdb_v2_table_function_claim_batch_get_global_state, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_claim_batch_get_user_data, info)?;
+    let bind_data = get_callback_data!(
+        &T::BindData,
+        ffi::duckdb_v2_table_function_claim_batch_get_bind_data,
+        info
+    )?;
+    let local_state = get_callback_data!(
+        Option<&mut T::LocalState>,
+        ffi::duckdb_v2_table_function_claim_batch_get_local_state,
+        info
+    )?;
+    let global_state = get_callback_data!(
+        Option<&T::GlobalState>,
+        ffi::duckdb_v2_table_function_claim_batch_get_global_state,
+        info
+    )?;
 
     let result = T::claim_batch(user_data, context, bind_data, local_state, global_state)?;
 
@@ -385,18 +421,17 @@ fn stats_callback<T: TableStatsCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_table_function_stats_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_table_function_stats_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_table_function_stats_get_bind_data, info)
-        .ok_or_else(|| Error::api_error("Table function bind data not set"))?;
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_stats_get_user_data, info)?;
+    let bind_data = get_callback_data!(&T::BindData, ffi::duckdb_v2_table_function_stats_get_bind_data, info)?;
 
-    let stats = check_api_call!(ffi::duckdb_v2_table_function_stats_get_result_stats, info, RET)
+    let mut stats = check_api_call!(ffi::duckdb_v2_table_function_stats_get_result_stats, info, RET)
         // SAFETY: DuckDB keeps the result statistics alive until this callback returns.
         .map(|handle| unsafe { Stats::from_raw(handle) })?;
 
     let column_index =
         check_api_call!(ffi::duckdb_v2_table_function_stats_get_column_index, info, RET).map(|x| x as usize)?;
 
-    T::stats(user_data, context, bind_data, &stats, column_index)
+    T::stats(user_data, context, bind_data, &mut stats, column_index)
 }
 
 ffi_enum_redeclaration! {
@@ -518,11 +553,22 @@ fn partition_data_callback<T: TablePartitioningCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_table_function_partition_data_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_table_function_partition_data_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_table_function_partition_data_get_bind_data, info)
-        .ok_or_else(|| Error::api_error("Table function bind data not set"))?;
-    let global_state = get_global_state!(ffi::duckdb_v2_table_function_partition_data_get_global_state, info);
-    let local_state = get_local_state!(ffi::duckdb_v2_table_function_partition_data_get_local_state, info);
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_partition_data_get_user_data, info)?;
+    let bind_data = get_callback_data!(
+        &T::BindData,
+        ffi::duckdb_v2_table_function_partition_data_get_bind_data,
+        info
+    )?;
+    let global_state = get_callback_data!(
+        Option<&T::GlobalState>,
+        ffi::duckdb_v2_table_function_partition_data_get_global_state,
+        info
+    )?;
+    let local_state = get_callback_data!(
+        Option<&mut T::LocalState>,
+        ffi::duckdb_v2_table_function_partition_data_get_local_state,
+        info
+    )?;
 
     let batch_index = T::partition_data(
         user_data,
@@ -546,9 +592,12 @@ fn partitioning_callback<T: TablePartitioningCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_table_function_partitioning_info_handle,
 ) -> Result<()> {
-    let user_data = get_user_data!(ffi::duckdb_v2_table_function_partitioning_get_user_data, info);
-    let bind_data = get_bind_data!(ffi::duckdb_v2_table_function_partitioning_get_bind_data, info)
-        .ok_or_else(|| Error::api_error("Table function bind data not set"))?;
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_partitioning_get_user_data, info)?;
+    let bind_data = get_callback_data!(
+        &T::BindData,
+        ffi::duckdb_v2_table_function_partitioning_get_bind_data,
+        info
+    )?;
 
     let partition_info = T::partitioning(user_data, context, bind_data, PartitioningData { handle: &info })?;
 
@@ -685,7 +734,7 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
         self
     }
 
-    fn build(&mut self, handle: &TableFunctionBuilderHandle, link: &dyn FFILink) -> Result<()> {
+    fn build(&mut self, handle: &TableFunctionBuilderHandle, link: &dyn HasFactory) -> Result<()> {
         check_api_call!(
             ffi::duckdb_v2_table_function_set_name,
             handle.raw(),
@@ -807,8 +856,7 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
     }
 
     /// Register through a connection, consuming the builder.
-    #[allow(private_bounds)]
-    pub fn register<C: TableFunctionBuilderLink + FFILink>(mut self, link: &C) -> Result<()> {
+    pub fn register<C: FunctionRegistrar>(mut self, link: &C) -> Result<()> {
         let handle = link.create_table_function_handle()?;
         self.build(&handle, link)?;
 
@@ -1051,7 +1099,7 @@ pub trait TableStatsCallbacks: TableFunctionCallbacks {
         &self,
         context: &Context,
         bind_data: &Self::BindData,
-        stats: &Stats<'_>,
+        stats: &mut Stats<'_>,
         column_index: usize,
     ) -> Result<()>;
 }

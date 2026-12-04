@@ -129,10 +129,11 @@ fn logical_type(input: &syn::DeriveInput, variants: &UnionVariants<'_>) -> Token
 
     quote! {
         impl #impl_generics ::duckdb_neo::DuckDBType for #ident #type_generics #where_clause {
-            fn logical_type<#link_type: ::duckdb_neo::connection::FFILink + ?::core::marker::Sized>(
+            fn logical_type<#link_type: ::duckdb_neo::connection::HasFactory + ?::core::marker::Sized>(
                 link: &#link_type,
             ) -> ::duckdb_neo::Result<::duckdb_neo::logical_type::LogicalType> {
-                link.logical_type_create(
+                ::duckdb_neo::logical_type::LogicalType::create(
+                    link,
                     "UNION",
                     ::duckdb_neo::Parameters::named(&[
                         #((#names, &<#types as ::duckdb_neo::DuckDBType>::logical_type(link)?)),*
@@ -159,7 +160,7 @@ fn to_value(input: &syn::DeriveInput, variants: &UnionVariants<'_>) -> TokenStre
 
     quote! {
         impl #impl_generics ::duckdb_neo::ToValue for #ident #type_generics #where_clause {
-            fn value<#link_type: ::duckdb_neo::connection::FFILink + ?::core::marker::Sized>(
+            fn value<#link_type: ::duckdb_neo::connection::HasFactory + ?::core::marker::Sized>(
                 &self,
                 link: &#link_type,
             ) -> ::duckdb_neo::Result<::duckdb_neo::value::Value> {

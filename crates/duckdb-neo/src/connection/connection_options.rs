@@ -145,7 +145,7 @@ impl Config<'_> {
             self.raw(),
             &mut name.into(),
             RET,
-            &mut scope
+            &raw mut scope
         )?;
 
         Ok((Value { handle }, scope.try_into()?))

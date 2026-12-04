@@ -7,7 +7,7 @@
 use super::{DuckDBType, FromValue, ToValue};
 use crate::{
     Parameters, Result,
-    connection::FFILink,
+    connection::HasFactory,
     data_chunk::VectorCollection,
     error::Error,
     logical_type::{LogicalType, LogicalTypeID},
@@ -32,25 +32,28 @@ impl<T, const N: usize> From<[Option<T>; N]> for Array<T, N> {
 }
 
 impl<T: DuckDBType, const N: usize> DuckDBType for Array<T, N> {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
         let child_type = Value::from_logical_type(link, &T::logical_type(link)?)?;
         let length = (N as u64).value(link)?;
-        link.logical_type_create("ARRAY", Parameters::positional(&[&child_type, &length]))
+        LogicalType::create(link, "ARRAY", Parameters::positional(&[&child_type, &length]))
     }
 }
 
 impl<T: ToValue + DuckDBType, const N: usize> ToValue for Array<T, N> {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         let children = self
             .0
             .iter()
             .map(|value| value.value(link))
             .collect::<Result<Vec<_>>>()?;
         let child_type = T::logical_type(link)?;
-        link.create_value(ValueInput::Array {
-            child_type: &child_type,
-            children: &children,
-        })
+        Value::create(
+            link,
+            ValueInput::Array {
+                child_type: &child_type,
+                children: &children,
+            },
+        )
     }
 }
 

@@ -361,7 +361,7 @@ impl<'a, T: NativeElement> Vector<'a, T> {
             self.handle,
             ffi::DUCKDB_V2_CAST_MODE::DUCKDB_V2_CAST_MODE_TRY,
             RET,
-            &mut cast_err
+            &raw mut cast_err
         )?;
 
         if cast_err.is_null() && result {

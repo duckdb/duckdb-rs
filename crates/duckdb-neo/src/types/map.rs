@@ -3,7 +3,7 @@
 use super::{DuckDBType, FromValue, ListIndex, ToValue, list::check_entry};
 use crate::{
     Parameters, Result,
-    connection::FFILink,
+    connection::HasFactory,
     data_chunk::VectorCollection,
     error::Error,
     logical_type::{LogicalType, LogicalTypeID},
@@ -39,15 +39,15 @@ impl<K, V> FromIterator<(K, Option<V>)> for Map<K, V> {
 }
 
 impl<K: DuckDBType, V: DuckDBType> DuckDBType for Map<K, V> {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
         let key_type = Value::from_logical_type(link, &K::logical_type(link)?)?;
         let value_type = Value::from_logical_type(link, &V::logical_type(link)?)?;
-        link.logical_type_create("MAP", Parameters::positional(&[&key_type, &value_type]))
+        LogicalType::create(link, "MAP", Parameters::positional(&[&key_type, &value_type]))
     }
 }
 
 impl<K: ToValue + DuckDBType, V: ToValue + DuckDBType> ToValue for Map<K, V> {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         let mut keys = Vec::with_capacity(self.0.len());
         let mut values = Vec::with_capacity(self.0.len());
         for (key, value) in &self.0 {
@@ -57,12 +57,15 @@ impl<K: ToValue + DuckDBType, V: ToValue + DuckDBType> ToValue for Map<K, V> {
 
         let key_type = K::logical_type(link)?;
         let value_type = V::logical_type(link)?;
-        link.create_value(ValueInput::Map {
-            key_type: &key_type,
-            value_type: &value_type,
-            keys: &keys,
-            values: &values,
-        })
+        Value::create(
+            link,
+            ValueInput::Map {
+                key_type: &key_type,
+                value_type: &value_type,
+                keys: &keys,
+                values: &values,
+            },
+        )
     }
 }
 

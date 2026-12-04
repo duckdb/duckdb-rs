@@ -17,7 +17,7 @@ use crate::data_chunk::VectorCollection;
 use crate::ffi;
 use crate::{
     Error, Parameters, Result,
-    connection::FFILink,
+    connection::HasFactory,
     error::check_api_call,
     logical_type::{LogicalType, LogicalTypeID},
     raw::RawExt,
@@ -215,7 +215,7 @@ impl<const WIDTH: u8, const SCALE: u8> DuckDBType for Decimal<WIDTH, SCALE>
 where
     Width<WIDTH>: DecimalWidth,
 {
-    fn logical_type<C: FFILink + ?Sized>(link: &C) -> Result<LogicalType> {
+    fn logical_type<C: HasFactory + ?Sized>(link: &C) -> Result<LogicalType> {
         let () = Self::VALID_SCALE;
         DecimalSignature {
             width: WIDTH,
@@ -229,7 +229,7 @@ impl<const WIDTH: u8, const SCALE: u8> ToValue for Decimal<WIDTH, SCALE>
 where
     Width<WIDTH>: DecimalWidth,
 {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         DecimalValue::from(*self).value(link)
     }
 }
@@ -372,8 +372,8 @@ impl DecimalSignature {
     }
 
     /// Create the `DECIMAL(width, scale)` logical type.
-    pub fn logical_type<C: FFILink + ?Sized>(&self, link: &C) -> Result<LogicalType> {
-        link.logical_type_create("DECIMAL", Parameters::Positional(&[&self.width, &self.scale]))
+    pub fn logical_type<C: HasFactory + ?Sized>(&self, link: &C) -> Result<LogicalType> {
+        LogicalType::create(link, "DECIMAL", Parameters::Positional(&[&self.width, &self.scale]))
     }
 
     /// Read the width and scale of a `DECIMAL` logical type.
@@ -401,13 +401,16 @@ impl DecimalSignature {
 }
 
 impl ToValue for DecimalValue {
-    fn value<C: FFILink + ?Sized>(&self, link: &C) -> Result<Value> {
+    fn value<C: HasFactory + ?Sized>(&self, link: &C) -> Result<Value> {
         self.check()?;
-        link.create_value(ValueInput::Decimal {
-            value: self.value,
-            width: self.width,
-            scale: self.scale,
-        })
+        Value::create(
+            link,
+            ValueInput::Decimal {
+                value: self.value,
+                width: self.width,
+                scale: self.scale,
+            },
+        )
     }
 }
 
@@ -420,8 +423,8 @@ impl FromValue for DecimalValue {
             ffi::duckdb_v2_value_get_decimal,
             value.raw(),
             RET,
-            &mut width,
-            &mut scale
+            &raw mut width,
+            &raw mut scale
         )
         .map(|raw| Self {
             value: crate::value::from_hugeint(raw),

@@ -16,7 +16,7 @@ use crate::{
         Array, BigNum, BigNumValue, BitValue, BlobValue, DateValue, DecimalSignature, DecimalValue, DuckDBType,
         IntervalValue, List, ListIndex, LongDecimal, Map, ShortDecimal, TimeNsValue, TimeTzValue, TimeValue,
         TimestampMsValue, TimestampNsValue, TimestampSecValue, TimestampTzNsValue, TimestampTzValue, TimestampValue,
-        UuidValueRaw, Variant, WordDecimal,
+        UuidValueRaw, Varchar, Variant, WordDecimal,
     },
     value::Value,
     vector::{Elements, RowReader, RowWriter, StorageKind, Vector, VectorReader},
@@ -247,6 +247,7 @@ fn vector_byte_backed_types_expose_arenas() -> crate::Result<()> {
     }
 
     check::<String>()?;
+    check::<Varchar>()?;
     check::<BlobValue>()?;
     check::<BitValue>()?;
     check::<BigNum>()?;
