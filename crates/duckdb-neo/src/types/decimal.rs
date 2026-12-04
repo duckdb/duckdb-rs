@@ -423,8 +423,8 @@ impl FromValue for DecimalValue {
             ffi::duckdb_v2_value_get_decimal,
             value.raw(),
             RET,
-            &mut width,
-            &mut scale
+            &raw mut width,
+            &raw mut scale
         )
         .map(|raw| Self {
             value: crate::value::from_hugeint(raw),

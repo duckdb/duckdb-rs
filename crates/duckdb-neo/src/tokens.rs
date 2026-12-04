@@ -60,9 +60,9 @@ impl Iterator for SqlTokenIterator {
         if let Err(e) = check_api_call!(
             ffi::duckdb_v2_token_iterator_next,
             self.handle,
-            &mut token_type,
-            &mut start,
-            &mut length,
+            &raw mut token_type,
+            &raw mut start,
+            &raw mut length,
         ) {
             return Some(Err(e));
         }

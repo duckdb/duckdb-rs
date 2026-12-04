@@ -441,7 +441,7 @@ impl<'conn> ColumnDataCollectionAppender<'conn> {
         check_api_call!(
             ffi::duckdb_v2_column_data_collection_combine,
             self.collection.handle,
-            &mut other.handle
+            &raw mut other.handle
         )?;
 
         if self.collection.origin != other.origin {

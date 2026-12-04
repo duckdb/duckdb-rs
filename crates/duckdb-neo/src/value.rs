@@ -374,7 +374,7 @@ impl Value {
             std::ptr::null_mut(),
             0,
             RET,
-            &mut is_negative
+            &raw mut is_negative
         )?;
         let mut decoded = Vec::with_capacity(length as usize);
         let written = check_api_call!(
@@ -384,7 +384,7 @@ impl Value {
             decoded.as_mut_ptr(),
             length,
             RET,
-            &mut is_negative
+            &raw mut is_negative
         )?;
         if written > length {
             return Err(Error::api_error("Invalid bignum length"));

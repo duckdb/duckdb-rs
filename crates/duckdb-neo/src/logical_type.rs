@@ -180,7 +180,7 @@ impl LogicalType {
             self.handle,
             index as u64,
             RET,
-            &mut value
+            &raw mut value
         )?;
 
         let name = DuckDBStr::from_raw(name).as_str().unwrap_or_default();

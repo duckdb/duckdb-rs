@@ -56,7 +56,7 @@ impl LogMetadata<'_> {
         // The getter leaves `id` unwritten when the record has none.
         let mut id: ffi::idx_t = 0;
         let mut is_present = false;
-        check_api_call!(getter, self.raw(), &mut id, &mut is_present)?;
+        check_api_call!(getter, self.raw(), &raw mut id, &raw mut is_present)?;
 
         Ok(is_present.then_some(id))
     }

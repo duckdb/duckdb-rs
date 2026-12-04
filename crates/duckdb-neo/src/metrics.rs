@@ -79,8 +79,8 @@ impl<'a> QueryMetricsNode<'a> {
         let present = check_api_call!(
             ffi::duckdb_v2_query_metrics_node_get_metric,
             self.raw(),
-            &mut name_ptr,
-            &mut value_ptr,
+            &raw mut name_ptr,
+            &raw mut value_ptr,
             RET
         )?;
 

@@ -103,7 +103,7 @@ impl Error {
         if !handle.is_null() {
             let mut text = ffi::duckdb_v2_str::default();
             // SAFETY: the caller supplies a live error handle.
-            if unsafe { ffi::duckdb_v2_error_info_get_text(*handle, &mut text) }
+            if unsafe { ffi::duckdb_v2_error_info_get_text(*handle, &raw mut text) }
                 == ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_NONE
                 && !text.ptr.is_null()
                 && text.len > 0
