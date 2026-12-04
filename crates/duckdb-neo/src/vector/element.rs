@@ -73,7 +73,8 @@ use crate::{
 /// every lifetime and logical type `validate` accepts, and `validate` must establish the layout every
 /// reader and writer of the type relies on, including child types and field order.
 /// `TYPE_ID` must not be [`LogicalTypeID::Unknown`], which marks [`Unknown`]: vectors wrapped as it
-/// skip validation, and their logical type is only fetched once needed.
+/// skip validation, and their logical type is only fetched once needed. `VALIDATED_BY_ID` may only be
+/// `true` when `validate` accepts a logical type exactly when its id is `TYPE_ID`.
 ///
 /// A safe implementation is rejected:
 ///
@@ -98,6 +99,10 @@ pub unsafe trait NativeElement: Sized {
     /// Whether vectors of this type have child vectors, which are then loaded with the wrapper
     /// and passed to [`Self::validate`]; without it, `validate` gets none.
     const HAS_CHILDREN: bool = false;
+
+    /// Whether [`Self::validate`] accepts exactly the logical types with id [`Self::TYPE_ID`].
+    /// Callbacks then validate arguments against the id of their call site, without fetching the type.
+    const VALIDATED_BY_ID: bool = false;
 
     /// Check the logical type and nested children when attaching this element type to a vector.
     /// A successful check must establish the layout for both reading and writing.

@@ -123,6 +123,7 @@ fn exec_callback<T: ScalarCallbacks>(
             info.cast(),
             arg_count.total(),
             exec_arg,
+            None,
             Access::Exclusive,
             RowCount::Fixed(row_count),
         )

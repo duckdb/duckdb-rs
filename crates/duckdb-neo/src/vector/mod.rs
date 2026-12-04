@@ -170,6 +170,8 @@ pub struct Vector<'a, T: NativeElement> {
     pub(crate) handle: ffi::duckdb_v2_vector_handle,
     pub(crate) access: Access,
     kind: StorageKind,
+    /// The logical type id a callback knows for this vector, which spares validation the logical type.
+    type_id: Option<LogicalTypeID>,
     details: OnceCell<TypeDetails>,
     /// Fetched on first use: untyped vectors often never need it.
     logical_type: OnceCell<LogicalType>,
@@ -186,21 +188,25 @@ impl<'a, T: NativeElement> Vector<'a, T> {
     /// The handle must remain valid for the lifetime of the owning chunk.
     #[inline(always)]
     pub(crate) fn from_handle(handle: &ffi::duckdb_v2_vector_handle, access: Access) -> Result<Self> {
-        let len = vector_len(*handle)?;
-        // SAFETY: DuckDB reports the number of rows the vector holds.
-        unsafe { Self::from_handle_and_len(handle, access, len) }
+        // SAFETY: nothing is assumed about the vector.
+        unsafe { Self::from_known_handle(handle, access, None, None) }
     }
 
-    /// As [`Self::from_handle`], with a row count the caller already knows, e.g. a callback's batch size.
+    /// As [`Self::from_handle`], trusting the row count and logical type id a callback already knows.
     ///
     /// # Safety
-    /// The vector must hold `len` rows.
+    /// The vector must hold `len` rows and have logical type id `type_id`, when given.
     #[inline(always)]
-    pub(crate) unsafe fn from_handle_and_len(
+    pub(crate) unsafe fn from_known_handle(
         handle: &ffi::duckdb_v2_vector_handle,
         access: Access,
-        len: usize,
+        len: Option<usize>,
+        type_id: Option<LogicalTypeID>,
     ) -> Result<Self> {
+        let len = match len {
+            Some(len) => len,
+            None => vector_len(*handle)?,
+        };
         let kind =
             check_api_call!(ffi::duckdb_v2_vector_get_vector_type, *handle, RET).map(StorageKind::try_from)??;
         let access = access.for_kind(kind);
@@ -213,6 +219,7 @@ impl<'a, T: NativeElement> Vector<'a, T> {
             handle: *handle,
             logical_type: OnceCell::new(),
             kind,
+            type_id,
             len,
             access,
             heap: None,
@@ -307,11 +314,12 @@ impl<'a, T: NativeElement> Vector<'a, T> {
     }
 
     #[inline]
-    pub fn cast_unchecked<U: NativeElement>(self) -> Vector<'a, U> {
+    pub(crate) fn cast_unchecked<U: NativeElement>(self) -> Vector<'a, U> {
         Vector {
             handle: self.handle,
             logical_type: self.logical_type,
             kind: self.kind,
+            type_id: self.type_id,
             len: self.len,
             access: self.access,
             heap: self.heap,
@@ -493,6 +501,14 @@ impl<'a, T: NativeElement> Vector<'a, T> {
     pub(crate) fn validate_as<U: NativeElement>(&self) -> Result<()> {
         if matches!(U::TYPE_ID, LogicalTypeID::Unknown) {
             return Ok(());
+        }
+        if U::VALIDATED_BY_ID
+            && let Some(type_id) = self.type_id
+        {
+            debug_assert_eq!(self.logical_type().id().ok(), Some(type_id));
+            if type_id == U::TYPE_ID {
+                return Ok(());
+            }
         }
         let children = if U::HAS_CHILDREN { self.children() } else { None };
         match U::validate(self.logical_type(), children) {
@@ -727,6 +743,12 @@ impl<T: NativeElement> Vector<'_, T> {
 
 fn vector_len(handle: ffi::duckdb_v2_vector_handle) -> Result<usize> {
     check_api_call!(ffi::duckdb_v2_vector_get_size, handle, RET).map(|len| len as usize)
+}
+
+pub(crate) fn vector_type_id(handle: ffi::duckdb_v2_vector_handle) -> Result<LogicalTypeID> {
+    check_api_call!(ffi::duckdb_v2_vector_get_logical_type, handle, RET)
+        .map(LogicalType::from_handle)?
+        .id()
 }
 
 fn child_collection(handle: ffi::duckdb_v2_vector_handle, access: Access) -> Result<VectorCollection> {

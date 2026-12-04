@@ -13,6 +13,7 @@ regressions, and [`scripts/neo_bench.py`](../../../scripts/neo_bench.py) compare
 | `table::dash_split` | `dash_split(input VARCHAR, n BIGINT)` splits `input` on `-` into at most `n` parts, like `str::splitn`, returning `(idx BIGINT, part VARCHAR)` rows | Table function scan state, projection pushdown, `VARCHAR` writes |
 | `aggregate::row_hash_ungrouped` | `row_hash(s VARCHAR, d DOUBLE, b BOOLEAN)` sums per-row hashes into a `UBIGINT` | Aggregate updates into a single state |
 | `aggregate::row_hash_grouped` | `row_hash` with `GROUP BY` over 1,024 groups | Aggregate updates, combine and finalize over many states |
+| `aggregate::row_hash_grouped_sliding_window` | `row_hash` over a sliding window of 64 rows within each of the 1,024 groups, `PARTITION BY g ORDER BY rowid ROWS BETWEEN 63 PRECEDING AND CURRENT ROW` | DuckDB's segment tree: many update calls on small slices of each chunk, so per-call overhead dominates |
 | `copy::base56_to` | `COPY ... TO ... (FORMAT base56)` writes each value's bytes base56-encoded | `COPY TO` batches, `ColumnDataCollection` scans, DuckDB file system writes |
 | `copy::base56_from` | `COPY ... FROM ... (FORMAT base56)` decodes such a file into a table | `COPY FROM` execution, writes to the output chunk |
 
