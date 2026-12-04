@@ -144,7 +144,7 @@ fn stats_callback<T: ScalarStatsCallbacks>(
         info
     )?;
 
-    let stats = check_api_call!(ffi::duckdb_v2_scalar_function_stats_get_result_stats, info, RET)
+    let mut stats = check_api_call!(ffi::duckdb_v2_scalar_function_stats_get_result_stats, info, RET)
         // SAFETY: DuckDB keeps the result statistics alive until this callback returns.
         .map(|handle| unsafe { Stats::from_raw(handle) })?;
 
@@ -163,7 +163,7 @@ fn stats_callback<T: ScalarStatsCallbacks>(
         .map(|handle| unsafe { Stats::from_raw(handle) })
     };
 
-    T::stats(user_data, context, bind_data, &stats, arg_counts, arg_col_stats_fn)
+    T::stats(user_data, context, bind_data, &mut stats, arg_counts, arg_col_stats_fn)
 }
 
 /// Builds and registers a user-defined scalar function.
@@ -402,7 +402,7 @@ pub trait ScalarStatsCallbacks: ScalarCallbacks {
         &self,
         context: &Context,
         bind_data: Option<&Self::BindData>,
-        stats: &Stats<'a>,
+        stats: &mut Stats<'a>,
         arguments: ArgCount,
         column_stats: impl Fn(usize) -> Result<Stats<'a>>,
     ) -> Result<()>;

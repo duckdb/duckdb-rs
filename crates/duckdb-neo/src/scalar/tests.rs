@@ -479,7 +479,7 @@ impl ScalarStatsCallbacks for ScalarStatsCheck {
         &self,
         _context: &Context,
         bind_data: Option<&Self::BindData>,
-        stats: &Stats<'a>,
+        stats: &mut Stats<'a>,
         arguments: ArgCount,
         column_stats: impl Fn(usize) -> Result<Stats<'a>>,
     ) -> Result<()> {

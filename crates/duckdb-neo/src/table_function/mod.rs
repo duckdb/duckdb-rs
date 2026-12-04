@@ -424,14 +424,14 @@ fn stats_callback<T: TableStatsCallbacks>(
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_stats_get_user_data, info)?;
     let bind_data = get_callback_data!(&T::BindData, ffi::duckdb_v2_table_function_stats_get_bind_data, info)?;
 
-    let stats = check_api_call!(ffi::duckdb_v2_table_function_stats_get_result_stats, info, RET)
+    let mut stats = check_api_call!(ffi::duckdb_v2_table_function_stats_get_result_stats, info, RET)
         // SAFETY: DuckDB keeps the result statistics alive until this callback returns.
         .map(|handle| unsafe { Stats::from_raw(handle) })?;
 
     let column_index =
         check_api_call!(ffi::duckdb_v2_table_function_stats_get_column_index, info, RET).map(|x| x as usize)?;
 
-    T::stats(user_data, context, bind_data, &stats, column_index)
+    T::stats(user_data, context, bind_data, &mut stats, column_index)
 }
 
 ffi_enum_redeclaration! {
@@ -1100,7 +1100,7 @@ pub trait TableStatsCallbacks: TableFunctionCallbacks {
         &self,
         context: &Context,
         bind_data: &Self::BindData,
-        stats: &Stats<'_>,
+        stats: &mut Stats<'_>,
         column_index: usize,
     ) -> Result<()>;
 }
