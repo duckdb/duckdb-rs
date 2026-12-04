@@ -11,31 +11,32 @@
 //! interruption, and [`Context`], the non-owning connection-like handle passed
 //! to extension callbacks.
 
-use std::{
-    cell::{Cell, OnceCell},
-    marker::PhantomData,
-    sync::{Arc, Mutex, Weak},
-};
+use std::{cell::Cell, marker::PhantomData, sync::Weak};
 
 use crate::{
     AsRaw, DropHandle, FromRaw, Parameters, Result,
     builder_helpers::ffi_enum_redeclaration,
-    connection_options::Config,
     error::{Error, check_api_call},
     ffi,
-    instance::{Instance, InstanceHandle},
     logical_type::{LogicalType, LogicalTypeID},
-    metrics::QueryMetrics,
-    query_result::{ArrowQueryResult, QueryResult},
     raw::RawExt,
-    statement::{PreparedStatement, Statement, Statements},
+    statement::{Statement, Statements},
     value::{self, Value, ValueInput},
 };
+
+#[allow(clippy::module_inception)]
+mod connection;
+mod connection_options;
+mod context;
+
+pub use connection::Connection;
+pub use connection_options::{Config, ConfigOption};
+pub use context::Context;
 
 ffi_enum_redeclaration! {
     /// The scope an option is written at or read from.
     pub enum SettingScope <- ffi::DUCKDB_V2_SETTING_SCOPE {
-        /// Write only: resolve from the option's [`default_scope`](crate::connection_options::ConfigOption::default_scope).
+        /// Write only: resolve from the option's [`default_scope`](ConfigOption::default_scope).
         Default = DUCKDB_V2_SETTING_SCOPE_DEFAULT,
         /// Write through to the instance, making the setting visible to all connections.
         Global = DUCKDB_V2_SETTING_SCOPE_GLOBAL,
@@ -170,141 +171,6 @@ impl<T: HasFactory + ?Sized> HasFactory for &T {
     }
 }
 
-/// A session connected to a DuckDB instance.
-///
-/// Connections have independent session settings and transactions while
-/// sharing their instance's catalog and storage.
-///
-/// A connection can be moved to another thread but not shared between threads;
-/// use [`InterruptHandle`] or [`QueryProgressTracker`](crate::query_progress::QueryProgressTracker)
-/// from other threads.
-///
-/// ```compile_fail,E0277
-/// fn assert_sync<T: Sync>() {}
-/// assert_sync::<duckdb_neo::connection::Connection>();
-/// ```
-#[derive(Debug)]
-pub struct Connection {
-    pub(crate) inner: Arc<InnerConnection>,
-    pub(crate) instance: Arc<Mutex<InstanceHandle>>,
-    // Not `Sync`: settings and connection-level registrations are not locked on the C side.
-    pub(crate) _not_sync: PhantomData<Cell<()>>,
-
-    pub(crate) factory: OnceCell<Factory>,
-}
-
-impl Connection {
-    pub(crate) fn new(instance: &Instance) -> Result<Self> {
-        check_api_call!(ffi::duckdb_v2_connection_create, instance.raw(), RET).map(|handle| Connection {
-            inner: Arc::new(InnerConnection { handle }),
-            instance: instance.handle.clone(),
-            _not_sync: PhantomData,
-            factory: OnceCell::new(),
-        })
-    }
-
-    /// Parse SQL to run into an iterator over its statements; see [`Statements::parse`].
-    pub fn parse(&self, query: impl AsRef<str>) -> Result<Statements> {
-        Statements::parse(self, query)
-    }
-
-    /// Parse SQL only to inspect it; see [`Statements::parse_inspect`].
-    pub fn parse_inspect(&self, query: impl AsRef<str>) -> Result<Statements> {
-        Statements::parse_inspect(self, query)
-    }
-
-    /// Prepare a single statement; `require_cacheable` rejects plans that cannot be reused.
-    pub fn prepare<'a>(
-        &'a self,
-        stmt: impl IntoStatement<'a>,
-        require_cacheable: bool,
-    ) -> Result<PreparedStatement<'a>> {
-        stmt.into_statement(self)?.prepare(self, require_cacheable)
-    }
-
-    /// Access this connection's session and instance configuration.
-    pub fn config(&self) -> Result<Config<'_>> {
-        check_api_call!(ffi::duckdb_v2_connection_get_config, self.raw(), RET).map(Config::new)
-    }
-
-    /// Execute a single statement to completion and return its changed-row count.
-    ///
-    /// Row-producing output is discarded. Results that do not report changed
-    /// rows return zero.
-    pub fn execute<'a>(&'a self, stmt: impl IntoStatement<'a>, params: Parameters<'_>) -> Result<usize> {
-        let mut query_result = self.query(stmt, params)?;
-        query_result.drain()
-    }
-
-    /// Start a single statement and return its lazy, streaming result.
-    ///
-    /// Execution advances as the result is stepped or iterated. The connection
-    /// cannot start another statement while that result remains live.
-    pub fn query<'a>(&'a self, stmt: impl IntoStatement<'a>, params: Parameters<'_>) -> Result<QueryResult<'a>> {
-        stmt.into_statement(self)?.query(self, params)
-    }
-
-    /// Start a single statement and return its lazy, streaming Arrow result.
-    ///
-    /// Arrays hold at most `batch_size` rows; `None` or `Some(0)` selects
-    /// DuckDB's default of 131,072. The connection cannot start another
-    /// statement while that result remains live.
-    pub fn arrow_query<'a>(
-        &'a self,
-        stmt: impl IntoStatement<'a>,
-        params: Parameters<'_>,
-        batch_size: Option<usize>,
-    ) -> Result<ArrowQueryResult<'a>> {
-        stmt.into_statement(self)?.arrow_query(self, params, batch_size)
-    }
-
-    /// Request cancellation of the active query, or do nothing if idle.
-    pub fn interrupt_query(&self) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_connection_interrupt, self.inner.handle)
-    }
-
-    /// Return an [`InterruptHandle`] that can cancel this connection's active query from another thread.
-    pub fn interrupt_handle(&self) -> InterruptHandle {
-        InterruptHandle {
-            conn: Arc::downgrade(&self.inner),
-        }
-    }
-
-    /// Enable or disable profiling for subsequent queries on this connection.
-    ///
-    /// Profiling collects [`QueryMetrics`] and prints each query's profile. Set
-    /// `enable_profiling` to `no_output` to collect metrics without printing.
-    pub fn set_profiling(&self, enabled: bool) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_connection_enable_profiling, self.raw(), enabled)
-    }
-
-    /// Snapshot the metrics of this connection's last completed query.
-    /// Returns an error while a query result is still live.
-    pub fn query_metrics(&self) -> Result<QueryMetrics> {
-        check_api_call!(ffi::duckdb_v2_connection_get_query_metrics, self.raw(), RET)
-            .map(|handle| QueryMetrics { handle })
-    }
-}
-
-impl HasFactory for Connection {
-    fn factory(&self) -> Result<&Factory> {
-        if let Some(factory) = self.factory.get() {
-            return Ok(factory);
-        }
-
-        let factory = Factory::new(check_api_call!(ffi::duckdb_v2_connection_get_factory, self.raw(), RET)?);
-        Ok(self.factory.get_or_init(|| factory))
-    }
-}
-
-impl AsRaw for Connection {
-    type Raw = ffi::duckdb_v2_connection_handle;
-
-    unsafe fn get_raw(&self) -> Self::Raw {
-        self.inner.handle
-    }
-}
-
 /// Type and value operations available through a connection or callback context.
 pub trait FFILink: HasFactory {
     /// Create a logical type using this connection or context.
@@ -343,37 +209,6 @@ pub trait FFILink: HasFactory {
 }
 
 impl FFILink for Connection {}
-
-/// A non-owning DuckDB context supplied for the duration of a callback invocation.
-/// The handle must not outlive the invocation, including when wrapped with [`FromRaw::from_raw`].
-///
-/// Files opened and chunks copied through it may be kept in bind or init data for later callbacks,
-/// but must not outlive the connection, for example by being stored in a `static`.
-#[derive(AsRaw, FromRaw, Debug)]
-pub struct Context {
-    pub(crate) handle: ffi::duckdb_v2_context_handle,
-    pub(crate) factory: OnceCell<Factory>,
-}
-
-impl Context {
-    /// Access the callback's session and instance configuration.
-    pub fn config(&self) -> Result<Config<'_>> {
-        check_api_call!(ffi::duckdb_v2_context_get_config, self.raw(), RET).map(Config::new)
-    }
-}
-
-impl HasFactory for Context {
-    fn factory(&self) -> Result<&Factory> {
-        if let Some(factory) = self.factory.get() {
-            return Ok(factory);
-        }
-
-        let factory = Factory::new(check_api_call!(ffi::duckdb_v2_context_get_factory, self.raw(), RET)?);
-        Ok(self.factory.get_or_init(|| factory))
-    }
-}
-
-impl FFILink for Context {}
 
 impl<T: FFILink + ?Sized> FFILink for &T {
     fn logical_type_create(&self, name: &str, parameters: Parameters<'_>) -> Result<LogicalType> {
