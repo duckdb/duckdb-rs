@@ -49,7 +49,7 @@ impl CustomType {
         check_api_call!(
             ffi::duckdb_v2_custom_type_set_base_type,
             handle.raw(),
-            self.base_type.handle
+            self.base_type.raw()
         )?;
 
         check_api_call!(ffi::duckdb_v2_custom_type_set_name, handle.raw(), &(&self.name).into(),)

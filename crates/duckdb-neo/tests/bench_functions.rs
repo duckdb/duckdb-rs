@@ -156,6 +156,13 @@ fn row_hash_is_order_independent() -> Result<()> {
     row_hash::verify(&fixture.conn)
 }
 
+#[test]
+fn row_hash_sums_sliding_windows() -> Result<()> {
+    let fixture = Fixture::new()?;
+    row_hash::create_input(&fixture.conn, ROWS)?;
+    row_hash::verify_window(&fixture.conn)
+}
+
 fn assert_null_rate(conn: &Connection, source: &str, column: &str, percent: u8) -> Result<()> {
     let rows = support::query_i64(conn, &format!("SELECT count(*) FROM {source}"))?;
     let nulls = support::query_i64(conn, &format!("SELECT count(*) FROM {source} WHERE {column} IS NULL"))?;

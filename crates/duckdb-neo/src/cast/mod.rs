@@ -111,13 +111,13 @@ impl<T: CastFunctionCallbacks> CastFunctionBuilder<T> {
         check_api_call!(
             ffi::duckdb_v2_cast_function_set_source_type,
             handle.raw(),
-            self.source_type.handle
+            self.source_type.raw()
         )?;
 
         check_api_call!(
             ffi::duckdb_v2_cast_function_set_target_type,
             handle.raw(),
-            self.target_type.handle
+            self.target_type.raw()
         )?;
 
         check_api_call!(

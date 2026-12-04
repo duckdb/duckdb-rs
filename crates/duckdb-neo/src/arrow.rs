@@ -161,7 +161,7 @@ impl<'ctx> ArrowExporter<'ctx> {
     pub fn new(context: &'ctx Context, columns: &[(&str, LogicalType)], batch_size: Option<usize>) -> Result<Self> {
         let converted = columns
             .iter()
-            .map(|(name, lt)| ((*name).into(), lt.handle))
+            .map(|(name, lt)| ((*name).into(), lt.raw()))
             .collect::<Vec<(ffi::duckdb_v2_str, ffi::duckdb_v2_logical_type_handle)>>();
         let name_ptrs = converted.iter().map(|x| x.0).collect::<Vec<_>>();
         let logical_type_handles = converted.iter().map(|x| x.1).collect::<Vec<_>>();

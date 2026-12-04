@@ -439,7 +439,7 @@ impl DataChunk<'static> {
 
     /// Create a chunk without a keep-alive; the caller must not let it outlive the factory's instance.
     pub(crate) fn allocate(factory: &Factory, types: &[LogicalType], writable: bool) -> Result<Self> {
-        let type_handles = types.iter().map(|lt| lt.handle).collect::<Vec<_>>();
+        let type_handles = types.iter().map(|lt| lt.raw()).collect::<Vec<_>>();
         let handle = check_api_call!(
             ffi::duckdb_v2_data_chunk_create,
             factory.raw(),

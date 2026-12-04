@@ -257,6 +257,11 @@ mod tests {
     }
 
     #[test]
+    fn cached_arenas_are_pointer_sized() {
+        assert_eq!(size_of::<Option<Arena>>(), size_of::<*mut u8>());
+    }
+
+    #[test]
     fn constructors_copy_their_inputs() -> Result<()> {
         with_arena(|arena| {
             for expected in ["", "héllo", "a longer string with 🦆"] {

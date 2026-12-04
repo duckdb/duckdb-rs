@@ -1,10 +1,28 @@
-use crate::{Result, bytes::DuckDBBytes, error::check_api_call, ffi, raw::RawExt};
-use duckdb_loadable_macros::{AsRaw, FromRaw};
+use std::ptr::NonNull;
+
+use crate::{AsRaw, FromRaw, Result, bytes::DuckDBBytes, error::check_api_call, ffi, raw::RawExt};
 
 /// A borrowed byte arena, valid until its vector is resized, flattened, or destroyed.
-#[derive(Debug, FromRaw, AsRaw)]
+#[derive(Debug)]
 pub struct Arena {
-    pub(crate) handle: ffi::duckdb_v2_arena_handle,
+    handle: NonNull<ffi::_duckdb_v2_arena>,
+}
+
+impl AsRaw for Arena {
+    type Raw = ffi::duckdb_v2_arena_handle;
+
+    unsafe fn get_raw(&self) -> Self::Raw {
+        self.handle.as_ptr()
+    }
+}
+
+impl FromRaw for Arena {
+    /// Panics if `raw` is null.
+    unsafe fn from_raw(raw: Self::Raw) -> Self {
+        Self {
+            handle: NonNull::new(raw).expect("arena handles are non-null"),
+        }
+    }
 }
 
 impl Arena {

@@ -170,16 +170,14 @@ pub struct Vector<'a, T: NativeElement> {
     pub(crate) handle: ffi::duckdb_v2_vector_handle,
     pub(crate) access: Access,
     kind: StorageKind,
+    details: OnceCell<TypeDetails>,
     /// Fetched on first use: untyped vectors often never need it.
     logical_type: OnceCell<LogicalType>,
     len: usize,
-    /// Prepared read metadata, dropped by every operation that may replace storage.
-    view: OnceCell<reader::CachedReader>,
     heap: Option<Arena>,
     /// Child vectors, loaded with the wrapper for types with [`NativeElement::HAS_CHILDREN`] and
     /// otherwise on first access; empty for vectors without children.
     children: OnceCell<Box<VectorCollection>>,
-    details: OnceCell<TypeDetails>,
     _chunk: PhantomData<&'a ()>,
     _type: PhantomData<T>,
 }
@@ -203,7 +201,6 @@ impl<'a, T: NativeElement> Vector<'a, T> {
             kind,
             len,
             access,
-            view: OnceCell::new(),
             heap: None,
             children,
             details: OnceCell::new(),
@@ -258,7 +255,7 @@ impl<'a, T: NativeElement> Vector<'a, T> {
     pub fn logical_type(&self) -> &LogicalType {
         self.logical_type.get_or_init(|| {
             check_api_call!(ffi::duckdb_v2_vector_get_logical_type, self.handle, RET)
-                .map(|handle| LogicalType { handle })
+                .map(LogicalType::from_handle)
                 .expect("DuckDB reports the logical type of every live vector")
         })
     }
@@ -268,12 +265,11 @@ impl<'a, T: NativeElement> Vector<'a, T> {
         self.access == Access::Writable
     }
 
-    /// Drop the cached view and arena after a state change, e.g. set_size, and refresh the children in place.
+    /// Drop the cached arena after a state change, e.g. set_size, and refresh the children in place.
     ///
     /// DuckDB keeps child vectors when it resizes or writes their parent, so child wrappers, and writers
     /// pointing to them, stay valid; only their sizes and buffers change.
     fn refresh_buffers(&mut self) -> Result<()> {
-        self.view.take();
         self.heap = None;
         if let Some(children) = self.children.get_mut() {
             children.refresh_cached()?;
@@ -293,7 +289,6 @@ impl<'a, T: NativeElement> Vector<'a, T> {
     /// The vector's storage must hold `len` initialized rows.
     pub(crate) unsafe fn with_len_unchecked(mut self, len: usize) -> Self {
         self.len = len;
-        self.view.take();
         self
     }
 
@@ -305,7 +300,6 @@ impl<'a, T: NativeElement> Vector<'a, T> {
             kind: self.kind,
             len: self.len,
             access: self.access,
-            view: self.view,
             heap: self.heap,
             children: self.children,
             details: self.details,
@@ -392,22 +386,6 @@ impl<'a, T: NativeElement> Vector<'a, T> {
             let _ = self.details.set(TypeDetails::Enum(cached));
         }
         Ok(size)
-    }
-
-    /// Return the prepared read metadata, fetched once per state; `OTHER` storage has none.
-    #[inline]
-    fn view(&self) -> Result<Option<reader::CachedReader>> {
-        if self.kind == StorageKind::Other {
-            return Ok(None);
-        }
-        if let Some(view) = self.view.get() {
-            return Ok(Some(*view));
-        }
-        let view = check_api_call!(ffi::duckdb_v2_vector_get_view, self.handle, RET)?;
-        // SAFETY: DuckDB returned a current view of this vector, including its constant validity slot.
-        let view = unsafe { reader::CachedReader::new(view, self.kind, self.len) };
-        let _ = self.view.set(view);
-        Ok(Some(view))
     }
 
     /// Return the size of the first child of a `LIST` or `MAP`.
