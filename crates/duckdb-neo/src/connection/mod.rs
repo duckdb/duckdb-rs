@@ -210,6 +210,84 @@ pub trait FFILink: HasFactory {
 
 impl FFILink for Connection {}
 
+mod sealed {
+    use crate::{connection::Connection, extension::Extension, handles::*, links::ConnectionOrigin};
+
+    #[allow(private_bounds)]
+    pub trait Sealed:
+        ScalarFunctionBuilderLink
+        + AggregateFunctionBuilderLink
+        + TableFunctionBuilderLink
+        + CustomOptionBuilderLink
+        + PragmaFunctionBuilderLink
+        + CastFunctionLink
+        + CopyFunctionBuilderLink
+        + CustomTypeBuilderLink
+        + MultiFileFunctionLink
+        + ReplacementScanBuilderLink
+        + ConnectionOrigin
+    {
+    }
+
+    impl Sealed for Connection {}
+    impl Sealed for Extension {}
+}
+
+/// What functions, types, casts and options register on: a [`Connection`] or an
+/// [`Extension`](crate::extension::Extension).
+///
+/// Lets one function register an extension's functionality from its entrypoint and on a
+/// connection alike, for example in tests. Macro functions and log sinks
+/// register on an extension only.
+///
+/// ```
+/// use duckdb_neo::{
+///     Parameters, Result,
+///     connection::FunctionRegistrar,
+///     environment::{Environment, StorageLocation},
+///     scalar::MicroScalar,
+///     vector::Vector,
+/// };
+///
+/// fn register_functions(link: &impl FunctionRegistrar) -> Result<()> {
+///     MicroScalar::create("negate", |_ctx, input: Vector<'_, i32>, mut output: Vector<'_, i32>| {
+///         let mut writer = output.writer()?;
+///         for (row, value) in input.reader()?.iter().enumerate() {
+///             writer.set_option(row, value.map(|value| -value).as_ref())?;
+///         }
+///         Ok(())
+///     })
+///     .register(link)
+/// }
+///
+/// # fn main() -> Result<()> {
+/// let conn = Environment::new()?.open(StorageLocation::InMemory)?.connect()?;
+/// register_functions(&conn)?;
+/// let chunk = conn.query("SELECT negate(7)", Parameters::None)?.next_chunk()?.unwrap();
+/// assert_eq!(chunk.get_vector_at::<i32>(0)?.reader()?.get(0)?, Some(&-7));
+/// # Ok(())
+/// # }
+/// ```
+///
+/// It is sealed:
+///
+/// ```compile_fail,E0277
+/// use duckdb_neo::connection::{FFILink, Factory, FunctionRegistrar, HasFactory};
+///
+/// struct Mine;
+/// impl HasFactory for Mine {
+///     fn factory(&self) -> duckdb_neo::Result<&Factory> {
+///         unimplemented!()
+///     }
+/// }
+/// impl FFILink for Mine {}
+/// impl FunctionRegistrar for Mine {}
+/// ```
+pub trait FunctionRegistrar: sealed::Sealed + FFILink {}
+
+impl FunctionRegistrar for Connection {}
+impl FunctionRegistrar for crate::extension::Extension {}
+
 impl<T: FFILink + ?Sized> FFILink for &T {
     fn logical_type_create(&self, name: &str, parameters: Parameters<'_>) -> Result<LogicalType> {
         (*self).logical_type_create(name, parameters)

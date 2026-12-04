@@ -23,10 +23,10 @@ use crate::{
         OpaqueHandle, callback_trampoline, ffi_enum_redeclaration, get_callback_data, into_opaque, register_callback,
     },
     check_api_call,
-    connection::{Context, FFILink},
+    connection::{Context, FFILink, FunctionRegistrar},
     data_chunk::DataChunk,
     expression::Expression,
-    handles::{TableFunctionBuilderHandle, TableFunctionBuilderLink},
+    handles::TableFunctionBuilderHandle,
     logical_type::LogicalType,
     raw::{FromRaw, RawExt},
     signature::SignatureBuilder,
@@ -856,8 +856,7 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
     }
 
     /// Register through a connection, consuming the builder.
-    #[allow(private_bounds)]
-    pub fn register<C: TableFunctionBuilderLink + FFILink>(mut self, link: &C) -> Result<()> {
+    pub fn register<C: FunctionRegistrar>(mut self, link: &C) -> Result<()> {
         let handle = link.create_table_function_handle()?;
         self.build(&handle, link)?;
 

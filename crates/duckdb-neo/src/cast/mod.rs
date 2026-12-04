@@ -6,8 +6,8 @@ use crate::{
     Error, Result,
     builder_helpers::{OpaqueHandle, ffi_enum_redeclaration, get_callback_data, register_callback},
     check_api_call,
-    connection::Context,
-    handles::{CastFunctionHandle, CastFunctionLink},
+    connection::{Context, FunctionRegistrar},
+    handles::CastFunctionHandle,
     logical_type::{LogicalType, LogicalTypeID},
     raw::RawExt,
     vector::{Access, NativeElement, Vector},
@@ -144,8 +144,7 @@ impl<T: CastFunctionCallbacks> CastFunctionBuilder<T> {
     }
 
     /// Register through a connection, consuming the builder.
-    #[allow(private_bounds)]
-    pub fn register<C: CastFunctionLink>(self, link: &C) -> Result<()> {
+    pub fn register<C: FunctionRegistrar>(self, link: &C) -> Result<()> {
         let handle = link.create_cast_function_handle()?;
         let handle = self.build(handle)?;
 

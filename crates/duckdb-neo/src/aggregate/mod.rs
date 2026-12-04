@@ -16,7 +16,7 @@ use std::{
 use crate::{
     builder_helpers::{ArgCount, callback_trampoline},
     ffi,
-    handles::{AggregateFunctionBuilderHandle, AggregateFunctionBuilderLink},
+    handles::AggregateFunctionBuilderHandle,
     logical_type::LogicalType,
     stats::Stats,
 };
@@ -28,7 +28,7 @@ use crate::{
     bind_arguments::BindArguments,
     builder_helpers::{OpaqueHandle, get_callback_data, into_opaque_eq, register_callback},
     check_api_call,
-    connection::{Context, FFILink},
+    connection::{Context, FFILink, FunctionRegistrar},
     data_chunk::{RowCount, VectorCollection},
     enums::AggregateFunctionProperty,
     raw::{FromRaw, RawExt},
@@ -619,8 +619,7 @@ impl<T: AggregateCallbacks> AggregateFunctionBuilder<T> {
     }
 
     /// Register through a connection or extension, consuming the builder.
-    #[allow(private_bounds)]
-    pub fn register<C: AggregateFunctionBuilderLink + FFILink>(mut self, link: &C) -> Result<()> {
+    pub fn register<C: FunctionRegistrar>(mut self, link: &C) -> Result<()> {
         let handle = link.create_aggregate_function_handle()?;
 
         self.build(&handle, link)?;

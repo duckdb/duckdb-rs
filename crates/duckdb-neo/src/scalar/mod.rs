@@ -19,14 +19,14 @@ use crate::builder_helpers::{
 };
 use crate::data_chunk::{RowCount, VectorCollection};
 use crate::enums::FunctionProperty;
-use crate::handles::{ScalarFunctionBuilderHandle, ScalarFunctionBuilderLink};
+use crate::handles::ScalarFunctionBuilderHandle;
 use crate::logical_type::LogicalType;
 use crate::signature::SignatureBuilder;
 use crate::stats::Stats;
 use crate::vector::{Access, Unknown, Vector};
 use crate::{
     Result, check_api_call,
-    connection::{Context, FFILink},
+    connection::{Context, FFILink, FunctionRegistrar},
     raw::{FromRaw, RawExt},
 };
 
@@ -327,8 +327,7 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
 
     /// Register through a [`Connection`](crate::connection::Connection), consuming the builder
     /// and transferring ownership of its callback implementation to DuckDB.
-    #[allow(private_bounds)] // Keep the handle factory private while accepting both supported link types.
-    pub fn register<C: ScalarFunctionBuilderLink + FFILink>(mut self, link: &C) -> Result<()> {
+    pub fn register<C: FunctionRegistrar>(mut self, link: &C) -> Result<()> {
         let handle = link.create_scalar_function_handle()?;
         self.build(&handle, link)?;
 
