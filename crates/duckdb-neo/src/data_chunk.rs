@@ -30,11 +30,13 @@ fn check_distinct(indices: &[usize]) -> Result<()> {
 }
 
 fn collect_array<V, const N: usize>(results: [Result<V>; N]) -> Result<[V; N]> {
-    let vectors = results.into_iter().collect::<Result<Vec<_>>>()?;
-    match vectors.try_into() {
-        Ok(array) => Ok(array),
-        Err(_) => unreachable!("collected exactly N vectors"),
+    if results.iter().any(Result::is_err) {
+        return Err(results
+            .into_iter()
+            .find_map(Result::err)
+            .expect("one result is an error"));
     }
+    Ok(results.map(|result| result.unwrap_or_else(|_| unreachable!("every result is Ok"))))
 }
 
 /// Input vectors and their row count for scalar and aggregate callbacks, and
@@ -89,7 +91,7 @@ impl Handles {
 /// Where a [`VectorCollection`] reads its row count from.
 #[derive(Debug)]
 pub(crate) enum RowCount {
-    /// A callback batch size; inputs are not writable, so it cannot change.
+    /// A callback batch size, which every input holds; inputs are not writable, so it cannot change.
     Fixed(usize),
     /// The current size of a data chunk.
     Chunk(ffi::duckdb_v2_data_chunk_handle),
@@ -130,7 +132,12 @@ impl VectorCollection {
     }
 
     fn wrap_handle<T: NativeElement>(&self, index: usize, access: Access) -> Result<Vector<'static, T>> {
-        Vector::from_handle(&self.handles.get(index)?, access)
+        let handle = self.handles.get(index)?;
+        match self.rows {
+            // SAFETY: a callback's arguments hold its batch size, which saves asking each vector.
+            RowCount::Fixed(rows) => unsafe { Vector::from_handle_and_len(&handle, access, rows) },
+            RowCount::Chunk(_) | RowCount::FirstVector => Vector::from_handle(&handle, access),
+        }
     }
 
     fn cache(&self) -> &[OnceCell<Vector<'static, Unknown>>] {
@@ -621,6 +628,14 @@ mod tests {
         environment::{Environment, StorageLocation},
         vector::Vector,
     };
+
+    #[test]
+    fn collect_array_returns_the_first_error() {
+        let error = |message: &str| crate::Error::invalid_input(message);
+        assert_eq!(super::collect_array([Ok(1), Ok(2)]).unwrap(), [1, 2]);
+        let result = super::collect_array([Ok(1), Err(error("first")), Err(error("second"))]);
+        assert_eq!(result.unwrap_err().message, "first");
+    }
 
     #[test]
     fn test_data_chunk_create_with_connection() -> crate::Result<()> {

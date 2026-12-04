@@ -149,6 +149,13 @@ impl<'s, T> IntoIterator for &'s States<'_, T> {
     }
 }
 
+/// The bind data of one call site, with facts its callbacks would otherwise ask DuckDB on every call.
+#[derive(PartialEq)]
+struct Bound<B> {
+    data: B,
+    arg_count: usize,
+}
+
 unsafe fn state_slice<'a, T>(ptr: *const T, count: usize) -> &'a [T] {
     if count == 0 || ptr.is_null() {
         &[]
@@ -164,25 +171,28 @@ fn bind_callback<T: AggregateCallbacks>(
     result: ffi::duckdb_v2_aggregate_function_bind_info_handle,
 ) -> Result<()> {
     let arguments = BindArguments::new(&info);
+    let arg_count = arguments.len()?;
 
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
 
-    let result = T::bind(user_data, context, arguments, ReturnTypeHandle { handle: &result })?;
+    let data = T::bind(user_data, context, arguments, ReturnTypeHandle { handle: &result })?;
+    let bound = Bound { data, arg_count };
 
     check_api_call!(
         ffi::duckdb_v2_function_bind_set_bind_data,
         info,
-        &mut into_opaque_eq(result)
+        &mut into_opaque_eq(bound)
     )
 }
 
 fn size_callback<T: AggregateCallbacks>(info: ffi::duckdb_v2_aggregate_function_size_info_handle) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_aggregate_function_size_get_user_data, info)?;
     let bind_data = get_callback_data!(
-        Option<&T::BindData>,
+        Option<&Bound<T::BindData>>,
         ffi::duckdb_v2_aggregate_function_size_get_bind_data,
         info
-    )?;
+    )?
+    .map(|bound| &bound.data);
 
     let size = T::size(user_data, bind_data)?;
 
@@ -219,10 +229,11 @@ unsafe extern "C" fn init_callback<T: AggregateCallbacks>(
     let result = std::panic::catch_unwind(AssertUnwindSafe(|| -> Result<()> {
         let user_data = get_callback_data!(&T, ffi::duckdb_v2_aggregate_function_init_get_user_data, info)?;
         let bind_data = get_callback_data!(
-            Option<&T::BindData>,
+            Option<&Bound<T::BindData>>,
             ffi::duckdb_v2_aggregate_function_init_get_bind_data,
             info
-        )?;
+        )?
+        .map(|bound| &bound.data);
 
         let state_count = check_api_call!(ffi::duckdb_v2_aggregate_function_init_get_state_count, info, RET)?;
 
@@ -258,30 +269,41 @@ unsafe extern "C" fn init_callback<T: AggregateCallbacks>(
 fn update_callback<T: AggregateCallbacks>(info: ffi::duckdb_v2_aggregate_function_update_info_handle) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_aggregate_function_update_get_user_data, info)?;
 
-    let bind_data = get_callback_data!(
-        Option<&T::BindData>,
+    let bound = get_callback_data!(
+        Option<&Bound<T::BindData>>,
         ffi::duckdb_v2_aggregate_function_update_get_bind_data,
         info
     )?;
 
     let row_count = check_api_call!(ffi::duckdb_v2_aggregate_function_update_get_row_count, info, RET)? as usize;
 
-    let arg_count = ArgCount::from_func(|pf, pv, nf, nv| {
-        check_api_call!(
-            ffi::duckdb_v2_aggregate_function_update_get_arg_count,
-            info,
-            pf,
-            pv,
-            nf,
-            nv
-        )
-    })?;
+    let update_arg_count = || {
+        ArgCount::from_func(|pf, pv, nf, nv| {
+            check_api_call!(
+                ffi::duckdb_v2_aggregate_function_update_get_arg_count,
+                info,
+                pf,
+                pv,
+                nf,
+                nv
+            )
+        })
+        .map(|counts| counts.total())
+    };
+    let arg_count = match bound {
+        Some(bound) => {
+            debug_assert_eq!(update_arg_count().ok(), Some(bound.arg_count));
+            bound.arg_count
+        }
+        None => update_arg_count()?,
+    };
+    let bind_data = bound.map(|bound| &bound.data);
 
     // SAFETY: DuckDB keeps the update info and its arguments alive until this callback returns.
     let mut vector_collection = unsafe {
         VectorCollection::arguments(
             info.cast(),
-            arg_count.total(),
+            arg_count,
             update_arg,
             Access::Exclusive,
             RowCount::Fixed(row_count),
@@ -312,10 +334,11 @@ fn combine_callback<T: AggregateCallbacks>(info: ffi::duckdb_v2_aggregate_functi
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_aggregate_function_combine_get_user_data, info)?;
 
     let bind_data = get_callback_data!(
-        Option<&T::BindData>,
+        Option<&Bound<T::BindData>>,
         ffi::duckdb_v2_aggregate_function_combine_get_bind_data,
         info
-    )?;
+    )?
+    .map(|bound| &bound.data);
 
     let count: u64 = check_api_call!(ffi::duckdb_v2_aggregate_function_combine_get_state_count, info, RET)?;
 
@@ -346,10 +369,11 @@ fn finalize_callback<T: AggregateCallbacks>(
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_aggregate_function_finalize_get_user_data, info)?;
 
     let bind_data = get_callback_data!(
-        Option<&T::BindData>,
+        Option<&Bound<T::BindData>>,
         ffi::duckdb_v2_aggregate_function_finalize_get_bind_data,
         info
-    )?;
+    )?
+    .map(|bound| &bound.data);
 
     let count: u64 = check_api_call!(ffi::duckdb_v2_aggregate_function_finalize_get_state_count, info, RET)?;
 
@@ -407,10 +431,11 @@ fn destroy_callback<T: AggregateDestroyCallbacks>(
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_aggregate_function_destroy_get_user_data, info)?;
 
     let bind_data = get_callback_data!(
-        Option<&T::BindData>,
+        Option<&Bound<T::BindData>>,
         ffi::duckdb_v2_aggregate_function_destroy_get_bind_data,
         info
-    )?;
+    )?
+    .map(|bound| &bound.data);
 
     let states_count: u64 = check_api_call!(ffi::duckdb_v2_aggregate_function_destroy_get_state_count, info, RET)?;
 
@@ -439,10 +464,11 @@ fn stats_callback<T: AggregateStatsCallbacks>(
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_aggregate_function_stats_get_user_data, info)?;
     let bind_data = get_callback_data!(
-        Option<&T::BindData>,
+        Option<&Bound<T::BindData>>,
         ffi::duckdb_v2_aggregate_function_stats_get_bind_data,
         info
-    )?;
+    )?
+    .map(|bound| &bound.data);
 
     let mut stats = check_api_call!(ffi::duckdb_v2_aggregate_function_stats_get_result_stats, info, RET)
         // SAFETY: DuckDB keeps the result statistics alive until this callback returns.

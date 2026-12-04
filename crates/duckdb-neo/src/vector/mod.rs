@@ -186,9 +186,23 @@ impl<'a, T: NativeElement> Vector<'a, T> {
     /// The handle must remain valid for the lifetime of the owning chunk.
     #[inline(always)]
     pub(crate) fn from_handle(handle: &ffi::duckdb_v2_vector_handle, access: Access) -> Result<Self> {
+        let len = vector_len(*handle)?;
+        // SAFETY: DuckDB reports the number of rows the vector holds.
+        unsafe { Self::from_handle_and_len(handle, access, len) }
+    }
+
+    /// As [`Self::from_handle`], with a row count the caller already knows, e.g. a callback's batch size.
+    ///
+    /// # Safety
+    /// The vector must hold `len` rows.
+    #[inline(always)]
+    pub(crate) unsafe fn from_handle_and_len(
+        handle: &ffi::duckdb_v2_vector_handle,
+        access: Access,
+        len: usize,
+    ) -> Result<Self> {
         let kind =
             check_api_call!(ffi::duckdb_v2_vector_get_vector_type, *handle, RET).map(StorageKind::try_from)??;
-        let len = check_api_call!(ffi::duckdb_v2_vector_get_size, *handle, RET).map(|x| x as usize)?;
         let access = access.for_kind(kind);
 
         let children = match T::HAS_CHILDREN {
@@ -293,7 +307,7 @@ impl<'a, T: NativeElement> Vector<'a, T> {
     }
 
     #[inline]
-    pub(crate) fn cast_unchecked<U: NativeElement>(self) -> Vector<'a, U> {
+    pub fn cast_unchecked<U: NativeElement>(self) -> Vector<'a, U> {
         Vector {
             handle: self.handle,
             logical_type: self.logical_type,
