@@ -16,6 +16,7 @@ fn classifies_prepared_statements_before_execution() -> Result<()> {
         ("PRAGMA version", StatementType::Select),
         ("SHOW TABLES", StatementType::Select),
         ("INSERT INTO t VALUES (1) RETURNING i", StatementType::Insert),
+        ("CONNECT", StatementType::Unknown),
     ] {
         assert_eq!(conn.prepare(sql)?.statement_type(), expected, "{sql}");
     }
@@ -28,7 +29,7 @@ fn maps_v1_statement_type_codes() {
 
     // In duckdb_statement_type order, starting at DUCKDB_STATEMENT_TYPE_INVALID (0).
     let expected = [
-        Invalid,
+        Unknown,
         Select,
         Insert,
         Update,
@@ -63,5 +64,5 @@ fn maps_v1_statement_type_codes() {
     for (code, kind) in expected.into_iter().enumerate() {
         assert_eq!(StatementType::from(code as ffi::duckdb_statement_type), kind);
     }
-    assert_eq!(StatementType::from(ffi::duckdb_statement_type::MAX), Invalid);
+    assert_eq!(StatementType::from(ffi::duckdb_statement_type::MAX), Unknown);
 }

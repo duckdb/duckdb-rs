@@ -4,8 +4,8 @@ use crate::ffi;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum StatementType {
-    /// An invalid or unrecognized statement type.
-    Invalid,
+    /// A type DuckDB's C API does not report, such as `CONNECT` or `DISCONNECT`.
+    Unknown,
     /// A query, including `SELECT` and `SHOW`.
     Select,
     /// An `INSERT` statement, including `INSERT ... RETURNING`.
@@ -101,7 +101,7 @@ impl From<ffi::duckdb_statement_type> for StatementType {
             ffi::duckdb_statement_type_DUCKDB_STATEMENT_TYPE_COPY_DATABASE => Self::CopyDatabase,
             ffi::duckdb_statement_type_DUCKDB_STATEMENT_TYPE_UPDATE_EXTENSIONS => Self::UpdateExtensions,
             ffi::duckdb_statement_type_DUCKDB_STATEMENT_TYPE_MERGE_INTO => Self::MergeInto,
-            _ => Self::Invalid,
+            _ => Self::Unknown,
         }
     }
 }
