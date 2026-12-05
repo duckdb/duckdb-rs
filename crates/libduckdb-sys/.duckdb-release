@@ -27,6 +27,6 @@
 # files (omitted options keep the values below), or with -b to only rebuild the
 # bundled files from this pin.
 
-DUCKDB_RELEASE_COMMIT=8d78114e90a53823803660bf821f6073ac87da8c
-DUCKDB_RELEASE_URL=https://install.duckdb.org/v2.0.1
-DUCKDB_RELEASE_VERSION=v2.0.1
+DUCKDB_RELEASE_COMMIT=ba8bf5365cf3da9f16c27287fa689f16975282e9
+DUCKDB_RELEASE_URL=https://duckdb-staging.duckdb.org/ba8bf5365c/v2.0.2-alpha59322/duckdb/duckdb/github_release
+DUCKDB_RELEASE_VERSION=v2.0.2-alpha59322
