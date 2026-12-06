@@ -9,7 +9,7 @@ use crate::polars_dataframe::Polars;
 use crate::{
     StatementType,
     arrow_batch::{Arrow, ArrowStream},
-    error::result_from_duckdb_prepare,
+    error::result_from_duckdb_bind,
     types::{
         ToSql, ToSqlOutput, binding_unsupported_value, create_owned_container, is_owned_container, to_duckdb_hugeint,
         to_duckdb_uhugeint, value_ref_from_value,
@@ -612,7 +612,7 @@ impl Statement<'_> {
             let duck_value = create_owned_container(owned)?;
             let rc = unsafe { ffi::duckdb_bind_value(ptr, col as u64, duck_value.as_raw()) };
             drop(duck_value);
-            return result_from_duckdb_prepare(rc, ptr);
+            return result_from_duckdb_bind(rc, ptr);
         }
         let value = match value {
             ToSqlOutput::Borrowed(v) => v,
@@ -661,7 +661,7 @@ impl Statement<'_> {
                 ));
             }
         };
-        result_from_duckdb_prepare(rc, ptr)
+        result_from_duckdb_bind(rc, ptr)
     }
 
     #[inline]
@@ -944,6 +944,22 @@ mod test {
             );
         }
 
+        Ok(())
+    }
+
+    #[test]
+    fn test_failed_raw_bind_preserves_prepared_statement() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        let mut stmt = db.prepare("SELECT ?")?;
+
+        assert!(stmt.raw_bind_parameter(0, 1i32).is_err());
+        stmt.raw_bind_parameter(1, 42i32)?;
+
+        let mut rows = stmt.raw_query();
+        let row = rows.next()?.expect("one row");
+        let value: i32 = row.get(0)?;
+        assert_eq!(value, 42);
+        assert!(rows.next()?.is_none());
         Ok(())
     }
 
