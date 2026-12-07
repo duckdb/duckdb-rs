@@ -64,7 +64,11 @@ pub(crate) type GetArgument = fn(*mut c_void, usize) -> Result<ffi::duckdb_v2_ve
 #[derive(Debug)]
 enum Handles {
     /// Fetched up front, such as a chunk's vectors or a nested vector's children.
-    Fetched(Vec<ffi::duckdb_v2_vector_handle>),
+    Fetched {
+        handles: Vec<ffi::duckdb_v2_vector_handle>,
+        /// The logical type ids of the vectors, when known.
+        type_ids: Option<NonNull<[LogicalTypeID]>>,
+    },
     /// A callback's arguments, fetched from DuckDB on access instead of copied into an array.
     Arguments {
         info: *mut c_void,
@@ -78,29 +82,23 @@ enum Handles {
 impl Handles {
     fn len(&self) -> usize {
         match self {
-            Self::Fetched(handles) => handles.len(),
+            Self::Fetched { handles, .. } => handles.len(),
             Self::Arguments { count, .. } => *count,
         }
     }
 
     fn get(&self, index: usize) -> Result<ffi::duckdb_v2_vector_handle> {
         match self {
-            Self::Fetched(handles) => Ok(handles[index]),
+            Self::Fetched { handles, .. } => Ok(handles[index]),
             Self::Arguments { info, get, .. } => get(*info, index),
         }
     }
 
     fn type_id(&self, index: usize) -> Option<LogicalTypeID> {
-        match self {
-            Self::Arguments {
-                type_ids: Some(type_ids),
-                ..
-            } => {
-                // SAFETY: `arguments` requires the ids to outlive the collection.
-                unsafe { type_ids.as_ref() }.get(index).copied()
-            }
-            _ => None,
-        }
+        let (Self::Fetched { type_ids, .. } | Self::Arguments { type_ids, .. }) = self;
+        // SAFETY: `VectorCollection::arguments` and `DataChunk::borrowed_with_type_ids` require the ids to
+        // outlive the collection.
+        type_ids.and_then(|type_ids| unsafe { type_ids.as_ref() }.get(index).copied())
     }
 }
 
@@ -117,7 +115,14 @@ pub(crate) enum RowCount {
 
 impl VectorCollection {
     pub(crate) fn new(handles: Vec<ffi::duckdb_v2_vector_handle>, access: Access, rows: RowCount) -> Self {
-        Self::with_handles(Handles::Fetched(handles), access, rows)
+        Self::with_handles(
+            Handles::Fetched {
+                handles,
+                type_ids: None,
+            },
+            access,
+            rows,
+        )
     }
 
     pub(crate) fn children(handles: Vec<ffi::duckdb_v2_vector_handle>, access: Access) -> Self {
@@ -162,13 +167,13 @@ impl VectorCollection {
 
     fn wrap_handle<T: NativeElement>(&self, index: usize, access: Access) -> Result<Vector<'static, T>> {
         let handle = self.handles.get(index)?;
-        match self.rows {
-            // SAFETY: a callback's arguments hold its batch size, which saves asking each vector.
-            RowCount::Fixed(rows) => unsafe {
-                Vector::from_known_handle(&handle, access, Some(rows), self.handles.type_id(index))
-            },
-            RowCount::Chunk(_) | RowCount::FirstVector => Vector::from_handle(&handle, access),
-        }
+        let rows = match self.rows {
+            RowCount::Fixed(rows) => Some(rows),
+            RowCount::Chunk(_) | RowCount::FirstVector => None,
+        };
+        // SAFETY: a callback's arguments hold its batch size, which saves asking each vector, and the
+        // vectors have the type ids the collection was given.
+        unsafe { Vector::from_known_handle(&handle, access, rows, self.handles.type_id(index)) }
     }
 
     fn cache(&self) -> &[OnceCell<Vector<'static, Unknown>>] {
@@ -501,6 +506,29 @@ impl<'a> DataChunk<'a> {
         Self::wrap(handle, is_writable, None)
     }
 
+    /// As [`Self::borrowed`], trusting the logical type ids of the chunk's vectors unless their count differs.
+    ///
+    /// # Safety
+    /// The chunk's vectors must have the logical type ids `type_ids` if it has `type_ids.len()` of them.
+    pub(crate) unsafe fn borrowed_with_type_ids(
+        handle: ffi::duckdb_v2_data_chunk_handle,
+        is_writable: bool,
+        type_ids: &'a [LogicalTypeID],
+    ) -> Result<Self> {
+        let mut chunk = Self::wrap(handle, is_writable, None)?;
+        debug_assert_eq!(type_ids.len(), chunk.col_count());
+        if let Handles::Fetched {
+            handles,
+            type_ids: slot,
+        } = &mut chunk.vectors.handles
+            && handles.len() == type_ids.len()
+        {
+            // The chunk's lifetime keeps the ids borrowed.
+            *slot = Some(NonNull::from(type_ids));
+        }
+        Ok(chunk)
+    }
+
     fn wrap(handle: ffi::duckdb_v2_data_chunk_handle, is_writable: bool, owner: Option<ChunkOwner>) -> Result<Self> {
         let count: ffi::idx_t = check_api_call!(ffi::duckdb_v2_data_chunk_get_vector_count, handle, RET)?;
         let mut handles = Vec::with_capacity(count as usize);
@@ -643,7 +671,8 @@ impl<'a> DataChunk<'a> {
 }
 
 // SAFETY: chunks have no thread affinity and their allocators free thread-safely. A borrowed
-// chunk is exclusive to its holder for its lifetime, as its lender does not touch it meanwhile.
+// chunk is exclusive to its holder for its lifetime, as its lender does not touch it meanwhile,
+// and only reads the type ids it may borrow.
 unsafe impl Send for DataChunk<'_> {}
 
 #[cfg(test)]

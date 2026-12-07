@@ -9,7 +9,7 @@
 //! name on both sides of `COPY`. Register with [`CopyFunctionBuilder`]; opt into
 //! reporting `RETURN_STATS` statistics with [`CopyToStatisticsCallbacks`].
 
-use std::{any::Any, collections::HashMap, marker::PhantomData, num::NonZeroUsize};
+use std::{any::Any, collections::HashMap, marker::PhantomData, num::NonZeroUsize, sync::Arc};
 
 use crate::ffi_str::DuckDBStr;
 use crate::{
@@ -21,7 +21,7 @@ use crate::{
     data_chunk::DataChunk,
     ffi,
     handles::CopyFunctionBuilderHandle,
-    logical_type::LogicalType,
+    logical_type::{LogicalType, LogicalTypeID},
     raw::RawExt,
     value::Value,
 };
@@ -29,7 +29,13 @@ use crate::{
 #[derive(Debug)]
 struct CopyFunctionBindData<T> {
     data: T,
-    logical_types: Vec<LogicalType>,
+    logical_types: Arc<[LogicalType]>,
+}
+
+/// The bind data of a `COPY FROM`, with the type ids of the target columns its output chunks hold.
+struct CopyFromFunctionBindData<T> {
+    data: T,
+    column_type_ids: Vec<LogicalTypeID>,
 }
 
 struct CopyFunctionBatchData<T> {
@@ -53,7 +59,7 @@ fn bind_to_callback<T: CopyToFunctionCallbacks>(
         info,
         &mut into_opaque(CopyFunctionBindData {
             data: bind_data,
-            logical_types,
+            logical_types: logical_types.into(),
         })
     )
 }
@@ -92,11 +98,9 @@ fn batch_to_callback<T: CopyToFunctionCallbacks>(
         info
     )?;
 
-    let logical_types = bind_data.logical_types.clone();
-
     let collection = ColumnDataCollection {
         handle: check_api_call!(ffi::duckdb_v2_copy_to_batch_take_input, info, RET)?,
-        logical_types,
+        logical_types: Arc::clone(&bind_data.logical_types),
         column_names: None,
         origin: None,
         _marker: PhantomData,
@@ -553,11 +557,17 @@ fn bind_from_callback<T: CopyFromFunctionCallbacks>(
         &bind_info,
     )?;
     let cardinality = T::cardinality(user_data, context, &bind_data)?;
+    let column_type_ids = (0..bind_info.column_count()?)
+        .map(|index| bind_info.get_column(index)?.1.id())
+        .collect::<Result<_>>()?;
 
     check_api_call!(
         ffi::duckdb_v2_copy_from_bind_set_bind_data,
         info,
-        &mut into_opaque(bind_data)
+        &mut into_opaque(CopyFromFunctionBindData {
+            data: bind_data,
+            column_type_ids,
+        })
     )?;
 
     if let Some(cardinality) = cardinality {
@@ -577,7 +587,12 @@ fn init_global_from_callback<T: CopyFromFunctionCallbacks>(
     info: ffi::duckdb_v2_copy_from_init_global_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_from_init_global_get_user_data, info)?;
-    let bind_data = get_callback_data!(&T::BindData, ffi::duckdb_v2_copy_from_init_global_get_bind_data, info)?;
+    let bind_data = get_callback_data!(
+        &CopyFromFunctionBindData<T::BindData>,
+        ffi::duckdb_v2_copy_from_init_global_get_bind_data,
+        info
+    )
+    .map(|bound| &bound.data)?;
 
     let global_state = T::init_global_state(user_data, context, bind_data)?;
     let max_threads = T::max_threads(user_data, context, bind_data, global_state.as_ref())?;
@@ -606,7 +621,12 @@ fn init_local_from_callback<T: CopyFromFunctionCallbacks>(
     info: ffi::duckdb_v2_copy_from_init_local_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_from_init_local_get_user_data, info)?;
-    let bind_data = get_callback_data!(&T::BindData, ffi::duckdb_v2_copy_from_init_local_get_bind_data, info)?;
+    let bind_data = get_callback_data!(
+        &CopyFromFunctionBindData<T::BindData>,
+        ffi::duckdb_v2_copy_from_init_local_get_bind_data,
+        info
+    )
+    .map(|bound| &bound.data)?;
     let global_state = get_callback_data!(
         Option<&T::GlobalState>,
         ffi::duckdb_v2_copy_from_init_local_get_global_state,
@@ -631,7 +651,11 @@ fn exec_from_callback<T: CopyFromFunctionCallbacks>(
     info: ffi::duckdb_v2_copy_from_exec_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_from_exec_get_user_data, info)?;
-    let bind_data = get_callback_data!(&T::BindData, ffi::duckdb_v2_copy_from_exec_get_bind_data, info)?;
+    let bound = get_callback_data!(
+        &CopyFromFunctionBindData<T::BindData>,
+        ffi::duckdb_v2_copy_from_exec_get_bind_data,
+        info
+    )?;
     let global_state = get_callback_data!(
         Option<&T::GlobalState>,
         ffi::duckdb_v2_copy_from_exec_get_global_state,
@@ -643,15 +667,14 @@ fn exec_from_callback<T: CopyFromFunctionCallbacks>(
         info
     )?;
 
-    let mut output_chunk = DataChunk::borrowed(
-        check_api_call!(ffi::duckdb_v2_copy_from_exec_get_output_chunk, info, RET)?,
-        true,
-    )?;
+    let output_handle = check_api_call!(ffi::duckdb_v2_copy_from_exec_get_output_chunk, info, RET)?;
+    // SAFETY: the output chunk holds the target columns bound with the bind data.
+    let mut output_chunk = unsafe { DataChunk::borrowed_with_type_ids(output_handle, true, &bound.column_type_ids) }?;
 
     T::exec(
         user_data,
         context,
-        bind_data,
+        &bound.data,
         local_state,
         global_state,
         &mut output_chunk,
@@ -665,7 +688,12 @@ fn progress_from_callback<T: CopyFromFunctionCallbacks>(
     info: ffi::duckdb_v2_copy_from_progress_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_from_progress_get_user_data, info)?;
-    let bind_data = get_callback_data!(&T::BindData, ffi::duckdb_v2_copy_from_progress_get_bind_data, info)?;
+    let bind_data = get_callback_data!(
+        &CopyFromFunctionBindData<T::BindData>,
+        ffi::duckdb_v2_copy_from_progress_get_bind_data,
+        info
+    )
+    .map(|bound| &bound.data)?;
     let global_state = get_callback_data!(
         Option<&T::GlobalState>,
         ffi::duckdb_v2_copy_from_progress_get_global_state,
