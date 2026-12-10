@@ -118,7 +118,7 @@ mod tests {
         data_chunk::{DataChunk, VectorCollection},
         environment::{Environment, StorageLocation},
         error::DuckDBError,
-        scalar::{ScalarBindCallbacks, ScalarCallbacks, ScalarFunctionBuilder},
+        scalar::{ScalarBindCallbacks, ScalarBindHandle, ScalarCallbacks, ScalarFunctionBuilder},
         signature::{FunctionParameter, SignatureBuilder},
         vector::{Unknown, Vector},
     };
@@ -152,7 +152,7 @@ mod tests {
     }
 
     impl ScalarBindCallbacks for SqlInBind {
-        fn bind(&self, context: &Context, arguments: BindArguments<'_>) -> Result<i64> {
+        fn bind(&self, context: &Context, arguments: BindArguments<'_>, _handle: ScalarBindHandle<'_>) -> Result<i64> {
             let sql = arguments.arg(0)?.resolved_value::<String>()?.flatten().unwrap();
             let conn = context.connect_in_transaction()?;
             let value = conn

@@ -18,7 +18,7 @@ use crate::builder_helpers::{
     ArgCount, OpaqueHandle, callback_trampoline, get_callback_data, into_opaque, into_opaque_eq, register_callback,
 };
 use crate::data_chunk::{RowCount, VectorCollection};
-use crate::enums::ScalarFunctionProperty;
+use crate::enums::{FunctionMonotonicity, FunctionPropertyStability, ScalarFunctionProperty};
 use crate::handles::ScalarFunctionBuilderHandle;
 use crate::logical_type::LogicalType;
 use crate::signature::SignatureBuilder;
@@ -33,6 +33,90 @@ use crate::{
 
 mod micro;
 pub use micro::MicroScalar;
+
+/// What a stats callback reads about the call's arguments; borrowed for the callback only.
+#[derive(Debug)]
+pub struct ScalarStatsHandle<'a>(&'a ffi::duckdb_v2_scalar_function_stats_info_handle);
+
+impl<'a> ScalarStatsHandle<'a> {
+    /// Return the argument counts as the bind callback saw them; [`Self::arg_stats`] takes indices below their total.
+    pub fn argument_counts(&self) -> Result<ArgumentCounts> {
+        ArgumentCounts::from_func(|pf, pv, nf, nv| {
+            check_api_call!(
+                ffi::duckdb_v2_scalar_function_stats_get_arg_count,
+                *self.0,
+                pf,
+                pv,
+                nf,
+                nv
+            )
+        })
+    }
+
+    /// Return the read-only statistics of the argument at `index`.
+    pub fn arg_stats(&self, index: usize) -> Result<Stats<'a>> {
+        check_api_call!(
+            ffi::duckdb_v2_scalar_function_stats_get_arg_stats,
+            *self.0,
+            index as u64,
+            RET
+        )
+        // SAFETY: valid until the callback returns; the handle's lifetime keeps them from escaping.
+        .map(|handle| unsafe { Stats::from_raw(handle) })
+    }
+
+    /// Narrow the result statistics through the declared monotonicity, as DuckDB does without a stats callback.
+    /// Returns `false` when an argument is unbounded, its monotonicity is unknown, or a bound maps to NULL.
+    pub fn propagate_monotone_bounds(&self) -> Result<bool> {
+        check_api_call!(
+            ffi::duckdb_v2_scalar_function_stats_propagate_monotone_bounds,
+            *self.0,
+            RET
+        )
+    }
+}
+
+/// Per-call overrides a bind callback can apply; borrowed for the callback only.
+#[derive(Debug)]
+pub struct ScalarBindHandle<'a>(&'a ffi::duckdb_v2_scalar_function_bind_info_handle);
+
+impl ScalarBindHandle<'_> {
+    /// Replace this call with `name` from the function's schema, passed the arguments at `indexes` in order.
+    /// The replacement's overload, return type, bind data and properties apply; this bind's data is discarded.
+    pub fn replace_call(&self, name: impl AsRef<str>, indexes: &[usize]) -> Result<()> {
+        let name = name.as_ref();
+        let indexes: Vec<u64> = indexes.iter().map(|&index| index as u64).collect();
+
+        check_api_call!(
+            ffi::duckdb_v2_scalar_function_bind_replace_call,
+            *self.0,
+            name.as_ptr().cast(),
+            name.len() as u64,
+            indexes.as_ptr(),
+            indexes.len() as u64
+        )
+    }
+
+    /// Override the registered stability for this call only.
+    pub fn set_stability(&self, stability: FunctionPropertyStability) -> Result<()> {
+        check_api_call!(
+            ffi::duckdb_v2_scalar_function_bind_set_property,
+            *self.0,
+            ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY::DUCKDB_V2_FUNCTION_PROPERTY_STABILITY,
+            stability.into()
+        )
+    }
+
+    /// Override the registered monotonicity in the argument at `index` for this call only.
+    pub fn set_argument_monotonicity(&self, index: usize, monotonicity: FunctionMonotonicity) -> Result<()> {
+        check_api_call!(
+            ffi::duckdb_v2_scalar_function_bind_set_argument_monotonicity,
+            *self.0,
+            index as u64,
+            monotonicity.into()
+        )
+    }
+}
 
 fn resolve_types_callback<T: ScalarResolveTypesCallbacks>(
     context: &Context,
@@ -57,7 +141,7 @@ fn bind_callback<T: ScalarBindCallbacks>(
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
     let arguments = BindArguments::new(&info);
-    let data = T::bind(user_data, context, arguments)?;
+    let data = T::bind(user_data, context, arguments, ScalarBindHandle(&result))?;
 
     check_api_call!(
         ffi::duckdb_v2_scalar_function_bind_set_bind_data,
@@ -137,22 +221,7 @@ fn stats_callback<T: ScalarStatsCallbacks>(
         // SAFETY: DuckDB keeps the result statistics alive until this callback returns.
         .map(|handle| unsafe { Stats::from_raw(handle) })?;
 
-    let arg_counts = ArgumentCounts::from_func(|pf, pv, nf, nv| {
-        check_api_call!(ffi::duckdb_v2_scalar_function_stats_get_arg_count, info, pf, pv, nf, nv)
-    })?;
-
-    let arg_col_stats_fn = |index: usize| {
-        check_api_call!(
-            ffi::duckdb_v2_scalar_function_stats_get_arg_stats,
-            info,
-            index as u64,
-            RET
-        )
-        // SAFETY: valid until the callback returns; `T::stats`'s generic lifetime keeps them from escaping.
-        .map(|handle| unsafe { Stats::from_raw(handle) })
-    };
-
-    T::stats(user_data, context, bind_data, &mut stats, arg_counts, arg_col_stats_fn)
+    T::stats(user_data, context, bind_data, &mut stats, ScalarStatsHandle(&info))
 }
 
 /// Builds and registers a user-defined scalar function.
@@ -161,6 +230,7 @@ pub struct ScalarFunctionBuilder<T: ScalarCallbacks> {
     name: String,
     signature: SignatureBuilder,
     properties: HashMap<ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY, ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE>,
+    argument_monotonicity: HashMap<usize, FunctionMonotonicity>,
     generic_properties: HashMap<String, Value>,
     user_data: OpaqueHandle<T>,
     schema: Option<String>,
@@ -235,6 +305,7 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
             signature,
             properties: HashMap::new(),
             generic_properties: HashMap::new(),
+            argument_monotonicity: HashMap::new(),
             schema: None,
             user_data: OpaqueHandle::new(implementation),
             bind_callback: None,
@@ -254,6 +325,13 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
     /// Set a named property read by the engine or extensions, e.g. `duckdb.collation.combinable`.
     pub fn set_generic_property(mut self, key: impl Into<String>, value: Value) -> Self {
         self.generic_properties.insert(key.into(), value);
+        self
+    }
+
+    /// Declare how the result changes with the argument at `index`; [`ScalarBindHandle`] can override it per call.
+    /// A monotonicity the function does not have produces wrong query results.
+    pub fn set_argument_monotonicity(mut self, index: usize, monotonicity: FunctionMonotonicity) -> Self {
+        self.argument_monotonicity.insert(index, monotonicity);
         self
     }
 
@@ -287,6 +365,15 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
                 key.as_ptr().cast(),
                 key.len() as u64,
                 value.raw()
+            )?;
+        }
+
+        for (index, monotonicity) in &self.argument_monotonicity {
+            check_api_call!(
+                ffi::duckdb_v2_scalar_function_set_argument_monotonicity,
+                handle.raw(),
+                *index as u64,
+                (*monotonicity).into()
             )?;
         }
 
@@ -383,7 +470,13 @@ pub trait ScalarCallbacks: Send + Sync + 'static {
 /// Creates call-site data when enabled with [`ScalarFunctionBuilder::with_bind`].
 pub trait ScalarBindCallbacks: ScalarCallbacks {
     /// **Bind:** validate a call site and create data shared by later phases.
-    fn bind(&self, context: &Context, arguments: BindArguments<'_>) -> Result<Self::BindData>;
+    /// `handle` overrides properties of this call or replaces it with another function.
+    fn bind(
+        &self,
+        context: &Context,
+        arguments: BindArguments<'_>,
+        handle: ScalarBindHandle<'_>,
+    ) -> Result<Self::BindData>;
 }
 
 /// Creates worker-local data when enabled with [`ScalarFunctionBuilder::with_init`].
@@ -419,15 +512,14 @@ pub trait ScalarResolveTypesCallbacks: ScalarCallbacks {
 /// The result statistics start out unknown. Narrowing them is a guarantee DuckDB
 /// uses to simplify the query: a result that breaks it produces wrong query results.
 pub trait ScalarStatsCallbacks: ScalarCallbacks {
-    /// **Stats:** narrow `stats` using `column_stats(i)` for argument `i < arguments.total()`.
-    /// Argument statistics are read-only; bind data is `None` without `with_bind`.
+    /// **Stats:** narrow `stats`, reading the arguments' statistics through `handle`.
+    /// Bind data is `None` without `with_bind`.
     fn stats<'a>(
         &self,
         context: &Context,
         bind_data: Option<&Self::BindData>,
         stats: &mut Stats<'a>,
-        arguments: ArgCount,
-        column_stats: impl Fn(usize) -> Result<Stats<'a>>,
+        handle: ScalarStatsHandle<'a>,
     ) -> Result<()>;
 }
 

@@ -16,7 +16,12 @@ struct ScalarWithData {
 }
 
 impl ScalarBindCallbacks for ScalarWithData {
-    fn bind(&self, context: &Context, arguments: BindArguments<'_>) -> Result<Self::BindData> {
+    fn bind(
+        &self,
+        context: &Context,
+        arguments: BindArguments<'_>,
+        _handle: ScalarBindHandle<'_>,
+    ) -> Result<Self::BindData> {
         assert_eq!(
             arguments.arg(0)?.logical_type()?,
             LogicalType::from_text(context, "INTEGER")?
@@ -343,7 +348,12 @@ struct FoldProbe {
 }
 
 impl ScalarBindCallbacks for FoldProbe {
-    fn bind(&self, _context: &Context, arguments: BindArguments<'_>) -> Result<Self::BindData> {
+    fn bind(
+        &self,
+        _context: &Context,
+        arguments: BindArguments<'_>,
+        _handle: ScalarBindHandle<'_>,
+    ) -> Result<Self::BindData> {
         self.folded.lock().unwrap().push(arguments.arg(0)?.value()?.is_some());
         Ok(())
     }
@@ -569,7 +579,12 @@ struct OptionalLifecycle {
 }
 
 impl ScalarBindCallbacks for OptionalLifecycle {
-    fn bind(&self, _context: &Context, _arguments: BindArguments<'_>) -> Result<Self::BindData> {
+    fn bind(
+        &self,
+        _context: &Context,
+        _arguments: BindArguments<'_>,
+        _handle: ScalarBindHandle<'_>,
+    ) -> Result<Self::BindData> {
         assert!(self.bind);
         Ok(NonDefaultState(10))
     }
@@ -646,7 +661,12 @@ struct ScalarStatsCheck {
 }
 
 impl ScalarBindCallbacks for ScalarStatsCheck {
-    fn bind(&self, _context: &Context, _arguments: BindArguments<'_>) -> Result<Self::BindData> {
+    fn bind(
+        &self,
+        _context: &Context,
+        _arguments: BindArguments<'_>,
+        _handle: ScalarBindHandle<'_>,
+    ) -> Result<Self::BindData> {
         Ok(7)
     }
 }
@@ -677,12 +697,11 @@ impl ScalarStatsCallbacks for ScalarStatsCheck {
         _context: &Context,
         bind_data: Option<&Self::BindData>,
         stats: &mut Stats<'a>,
-        arguments: ArgCount,
-        column_stats: impl Fn(usize) -> Result<Stats<'a>>,
+        handle: ScalarStatsHandle<'a>,
     ) -> Result<()> {
         assert_eq!(bind_data.copied(), self.bind.then_some(7));
-        assert_eq!(arguments.total(), 3);
-        let column = column_stats(0)?;
+        assert_eq!(handle.argument_counts()?.total(), 3);
+        let column = handle.arg_stats(0)?;
         assert!(!column.can_have_null()?);
         assert!(column.can_have_valid()?);
         stats.set_can_have_null(true)?;
@@ -832,10 +851,9 @@ impl ScalarStatsCallbacks for ReportedStats {
         context: &Context,
         _bind_data: Option<&Self::BindData>,
         stats: &mut Stats<'a>,
-        _arguments: ArgCount,
-        column_stats: impl Fn(usize) -> Result<Stats<'a>>,
+        handle: ScalarStatsHandle<'a>,
     ) -> Result<()> {
-        let mut argument = column_stats(0)?;
+        let mut argument = handle.arg_stats(0)?;
         assert_eq!(
             argument.set_can_have_null(true).unwrap_err().code,
             crate::error::DuckDBError::InputInvalid
@@ -913,4 +931,255 @@ fn test_scalar_stats_assign_and_swap() -> Result<()> {
         assert!(!swapped.contains("'min'"), "{swapped}");
     }
     Ok(())
+}
+
+type ProbeBind = fn(&BindArguments<'_>, &ScalarBindHandle<'_>) -> Result<()>;
+
+/// Returns its last BIGINT argument times `factor`, running `bind` per call and recording each
+/// `propagate_monotone_bounds` result when stats are enabled.
+struct HandleProbe {
+    factor: i64,
+    bind: ProbeBind,
+    propagated: std::sync::Arc<std::sync::Mutex<Vec<bool>>>,
+}
+
+impl HandleProbe {
+    fn new(factor: i64, bind: ProbeBind) -> Self {
+        Self {
+            factor,
+            bind,
+            propagated: Default::default(),
+        }
+    }
+}
+
+impl ScalarCallbacks for HandleProbe {
+    type BindData = ();
+    type InitData = ();
+
+    fn exec(
+        &self,
+        _context: &Context,
+        _bind_data: Option<&Self::BindData>,
+        _init_data: Option<&mut Self::InitData>,
+        input: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
+    ) -> Result<()> {
+        let rows = input.row_count()?;
+        let last = input.col_count() - 1;
+        // `range` produces sequence vectors, which cannot be read in place.
+        let mut input = input.get_vector_at_mut::<i64>(last)?;
+        input.flatten()?;
+        let reader = input.reader()?;
+        let mut output = output.cast::<i64>()?;
+        output.set_size(rows)?;
+        let mut writer = output.writer()?;
+        for row in 0..rows {
+            writer.set_option(row, reader.get(row)?.map(|value| value * self.factor).as_ref())?;
+        }
+        Ok(())
+    }
+}
+
+impl ScalarBindCallbacks for HandleProbe {
+    fn bind(&self, _context: &Context, arguments: BindArguments<'_>, handle: ScalarBindHandle<'_>) -> Result<()> {
+        (self.bind)(&arguments, &handle)
+    }
+}
+
+impl ScalarStatsCallbacks for HandleProbe {
+    fn stats<'a>(
+        &self,
+        _context: &Context,
+        _bind_data: Option<&Self::BindData>,
+        _stats: &mut Stats<'a>,
+        handle: ScalarStatsHandle<'a>,
+    ) -> Result<()> {
+        let propagated = handle.propagate_monotone_bounds()?;
+        self.propagated.lock().unwrap().push(propagated);
+        Ok(())
+    }
+}
+
+fn no_bind(_: &BindArguments<'_>, _: &ScalarBindHandle<'_>) -> Result<()> {
+    Ok(())
+}
+
+fn probe_builder(
+    conn: &Connection,
+    name: &str,
+    params: &[&str],
+    probe: HandleProbe,
+) -> Result<ScalarFunctionBuilder<HandleProbe>> {
+    let signature = params
+        .iter()
+        .fold(SignatureBuilder::new(), |signature, param| {
+            signature.param(FunctionParameter::new::<i64>(*param))
+        })
+        .return_type(i64::logical_type(conn)?);
+    Ok(ScalarFunctionBuilder::new(name, signature, probe).with_bind())
+}
+
+fn query_bigints(conn: &Connection, sql: &str) -> Result<Vec<Option<i64>>> {
+    let mut result = conn.query(sql, Parameters::None)?;
+    let mut values = Vec::new();
+    while let Some(chunk) = result.next_chunk()? {
+        values.extend(
+            chunk
+                .get_vector_at::<i64>(0)?
+                .reader()?
+                .iter()
+                .map(|value| value.copied()),
+        );
+    }
+    Ok(values)
+}
+
+fn query_error(conn: &Connection, sql: &str) -> String {
+    conn.query(sql, Parameters::None)
+        .and_then(|mut result| result.drain())
+        .expect_err("query must fail")
+        .to_string()
+}
+
+#[test]
+fn test_scalar_bind_replace_call() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    probe_builder(&conn, "times_ten", &["a"], HandleProbe::new(10, no_bind))?.register(&conn)?;
+
+    // A constant selector 10 replaces `pick(selector, value)` with `times_ten(value)`.
+    let pick: ProbeBind = |arguments, handle| {
+        if arguments.arg(0)?.resolved_value::<i64>()?.flatten() == Some(10) {
+            handle.replace_call("times_ten", &[1])?;
+        }
+        Ok(())
+    };
+    probe_builder(&conn, "pick", &["selector", "value"], HandleProbe::new(1, pick))?.register(&conn)?;
+
+    let sql = "SELECT pick(10, i) FROM range(3) t(i)";
+    assert_eq!(query_bigints(&conn, sql)?, [Some(0), Some(10), Some(20)]);
+    let plan = query_strings(&conn, &format!("EXPLAIN {sql}"), 1)?.join("\n");
+    assert!(plan.contains("times_ten"), "{plan}");
+    assert_eq!(
+        query_bigints(&conn, "SELECT pick(i, i) FROM range(3) t(i)")?,
+        [Some(0), Some(1), Some(2)]
+    );
+
+    let bad_index: ProbeBind = |_, handle| handle.replace_call("times_ten", &[5]);
+    probe_builder(&conn, "bad_index", &["a"], HandleProbe::new(1, bad_index))?.register(&conn)?;
+    let err = query_error(&conn, "SELECT bad_index(1)");
+    assert!(err.contains("out of range"), "{err}");
+
+    let unknown: ProbeBind = |_, handle| handle.replace_call("no_such_function", &[0]);
+    probe_builder(&conn, "unknown_name", &["a"], HandleProbe::new(1, unknown))?.register(&conn)?;
+    let err = query_error(&conn, "SELECT unknown_name(1)");
+    assert!(err.contains("no_such_function"), "{err}");
+    Ok(())
+}
+
+#[test]
+fn test_scalar_bind_set_stability() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    probe_builder(&conn, "plain_ten", &["a"], HandleProbe::new(10, no_bind))?.register(&conn)?;
+    let query_stable: ProbeBind = |_, handle| handle.set_stability(FunctionPropertyStability::ConsistentWithinQuery);
+    probe_builder(&conn, "query_stable_ten", &["a"], HandleProbe::new(10, query_stable))?.register(&conn)?;
+
+    assert_eq!(query_bigints(&conn, "SELECT query_stable_ten(4)")?, [Some(40)]);
+    conn.execute("CREATE TABLE t (i BIGINT)", Parameters::None)?;
+    conn.execute("CREATE INDEX plain_idx ON t (plain_ten(i))", Parameters::None)?;
+    // A call that is consistent only within a query cannot be an index key.
+    query_error(&conn, "CREATE INDEX stable_idx ON t (query_stable_ten(i))");
+    Ok(())
+}
+
+#[test]
+fn test_scalar_argument_monotonicity() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    conn.execute(
+        "CREATE TABLE stats_range AS SELECT range::BIGINT AS i FROM range(10, 20)",
+        Parameters::None,
+    )?;
+    let withdraw: ProbeBind = |_, handle| handle.set_argument_monotonicity(0, FunctionMonotonicity::Unknown);
+
+    probe_builder(&conn, "plain_ten", &["a"], HandleProbe::new(10, no_bind))?.register(&conn)?;
+    for (name, bind) in [("mono_ten", no_bind as ProbeBind), ("withdrawn_ten", withdraw)] {
+        probe_builder(&conn, name, &["a"], HandleProbe::new(10, bind))?
+            .set_argument_monotonicity(0, FunctionMonotonicity::StrictlyIncreasing)
+            .register(&conn)?;
+    }
+
+    // Without a stats callback, DuckDB narrows the result through the declared monotonicity.
+    let mono = result_stats(&conn, "mono_ten")?;
+    for field in ["'min': 100", "'max': 190"] {
+        assert!(mono.contains(field), "{mono}");
+    }
+    for name in ["plain_ten", "withdrawn_ten"] {
+        let stats = result_stats(&conn, name)?;
+        assert!(!stats.contains("'max': 190"), "{name}: {stats}");
+    }
+    Ok(())
+}
+
+#[test]
+fn test_scalar_stats_propagate_monotone_bounds() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    conn.execute(
+        "CREATE TABLE stats_range AS SELECT range::BIGINT AS i FROM range(10, 20)",
+        Parameters::None,
+    )?;
+    let withdraw: ProbeBind = |_, handle| handle.set_argument_monotonicity(0, FunctionMonotonicity::Unknown);
+
+    for (name, bind, expected) in [
+        ("mono_stats", no_bind as ProbeBind, true),
+        ("withdrawn_stats", withdraw, false),
+    ] {
+        let probe = HandleProbe::new(10, bind);
+        let propagated = probe.propagated.clone();
+        probe_builder(&conn, name, &["a"], probe)?
+            .set_argument_monotonicity(0, FunctionMonotonicity::StrictlyIncreasing)
+            .with_stats()
+            .register(&conn)?;
+
+        let stats = result_stats(&conn, name)?;
+        let propagated = propagated.lock().unwrap();
+        assert!(!propagated.is_empty(), "{name}: stats callback did not run");
+        assert!(propagated.iter().all(|&p| p == expected), "{name}: {propagated:?}");
+        assert_eq!(stats.contains("'max': 190"), expected, "{name}: {stats}");
+    }
+    Ok(())
+}
+
+#[test]
+fn test_scalar_argument_monotonicity_index_out_of_range() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+
+    for index in [3, usize::MAX] {
+        let err = probe_builder(&conn, "past_end", &["a"], HandleProbe::new(10, no_bind))?
+            .set_argument_monotonicity(index, FunctionMonotonicity::StrictlyIncreasing)
+            .register(&conn)
+            .expect_err("index names no argument");
+        assert!(err.to_string().contains("monotonicity"), "{err}");
+    }
+
+    // At bind time the index is checked against the arguments of the call.
+    let bad_index: ProbeBind = |_, handle| handle.set_argument_monotonicity(3, FunctionMonotonicity::Unknown);
+    probe_builder(&conn, "bind_mono", &["a"], HandleProbe::new(10, bad_index))?.register(&conn)?;
+    let err = query_error(&conn, "SELECT bind_mono(1)");
+    assert!(err.contains("out of range"), "{err}");
+    Ok(())
+}
+
+fn query_strings(conn: &Connection, sql: &str, column: usize) -> Result<Vec<String>> {
+    let mut result = conn.query(sql, Parameters::None)?;
+    let mut rows = Vec::new();
+    while let Some(chunk) = result.next_chunk()? {
+        let reader = chunk.get_vector_at::<String>(column)?.reader()?;
+        rows.extend(reader.iter().map(|value| value.unwrap_or("NULL").to_owned()));
+    }
+    Ok(rows)
 }

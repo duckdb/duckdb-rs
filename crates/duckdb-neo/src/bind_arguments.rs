@@ -186,7 +186,7 @@ mod tests {
         environment::{Environment, StorageLocation},
         logical_type::LogicalTypeID,
         pragma_function::{PragmaFunctionBuilder, PragmaQueryCallbacks},
-        scalar::{ScalarBindCallbacks, ScalarCallbacks, ScalarFunctionBuilder},
+        scalar::{ScalarBindCallbacks, ScalarBindHandle, ScalarCallbacks, ScalarFunctionBuilder},
         signature::{FunctionParameter, FunctionParameterKind, SignatureBuilder},
         table_function::{BindFunctionHandle, TableFunctionBuilder, TableFunctionCallbacks},
         vector::{Unknown, Vector},
@@ -357,7 +357,7 @@ mod tests {
     }
 
     impl ScalarBindCallbacks for ScalarProbe {
-        fn bind(&self, _context: &Context, arguments: BindArguments<'_>) -> Result<()> {
+        fn bind(&self, _context: &Context, arguments: BindArguments<'_>, _handle: ScalarBindHandle<'_>) -> Result<()> {
             self.snapshots.lock().unwrap().push(snapshot(&arguments)?);
             let constant = arguments.arg(0)?.resolved_value::<i32>()?;
             self.constants.lock().unwrap().push(constant);

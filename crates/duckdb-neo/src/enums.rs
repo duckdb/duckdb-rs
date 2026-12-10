@@ -141,6 +141,27 @@ impl From<FunctionPropertyCollation> for ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE 
     }
 }
 
+ffi_enum_redeclaration! {
+    /// How a scalar function's result changes with one argument while the others stay the same.
+    ///
+    /// The optimizer relies on it, e.g. to skip row groups by the argument's statistics: declaring a
+    /// monotonicity the function does not have produces wrong query results. NULLs are outside the claim.
+    pub enum FunctionMonotonicity <- ffi::DUCKDB_V2_FUNCTION_MONOTONICITY {
+        /// Nothing is known about how the result changes with the argument (default).
+        Unknown = DUCKDB_V2_FUNCTION_MONOTONICITY_UNKNOWN,
+        /// The result does not change with the argument.
+        Constant = DUCKDB_V2_FUNCTION_MONOTONICITY_CONSTANT,
+        /// A greater argument never gives a smaller result.
+        NonDecreasing = DUCKDB_V2_FUNCTION_MONOTONICITY_NON_DECREASING,
+        /// A greater argument always gives a greater result.
+        StrictlyIncreasing = DUCKDB_V2_FUNCTION_MONOTONICITY_STRICTLY_INCREASING,
+        /// A greater argument never gives a greater result.
+        NonIncreasing = DUCKDB_V2_FUNCTION_MONOTONICITY_NON_INCREASING,
+        /// A greater argument always gives a smaller result.
+        StrictlyDecreasing = DUCKDB_V2_FUNCTION_MONOTONICITY_STRICTLY_DECREASING,
+    }
+}
+
 /// An optimizer property to apply when registering a scalar function.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ScalarFunctionProperty {

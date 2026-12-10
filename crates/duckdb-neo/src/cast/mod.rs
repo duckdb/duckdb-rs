@@ -21,7 +21,7 @@ use crate::{
     handles::ScalarFunctionBuilderHandle,
     logical_type::{LogicalType, LogicalTypeID},
     raw::RawExt,
-    scalar::{ScalarBindCallbacks, ScalarCallbacks, ScalarFunctionBuilder, ScalarInitCallbacks},
+    scalar::{ScalarBindCallbacks, ScalarBindHandle, ScalarCallbacks, ScalarFunctionBuilder, ScalarInitCallbacks},
     signature::{FunctionParameter, SignatureBuilder},
     vector::{NativeElement, Unknown, Vector},
 };
@@ -79,7 +79,12 @@ impl<T: CastFunctionCallbacks> ScalarCallbacks for CastExec<T> {
 }
 
 impl<T: CastBindCallbacks> ScalarBindCallbacks for CastExec<T> {
-    fn bind(&self, context: &Context, arguments: BindArguments<'_>) -> Result<Self::BindData> {
+    fn bind(
+        &self,
+        context: &Context,
+        arguments: BindArguments<'_>,
+        _handle: ScalarBindHandle<'_>,
+    ) -> Result<Self::BindData> {
         self.implementation.bind(context, arguments)
     }
 }
