@@ -102,6 +102,29 @@ impl RawStatement {
     }
 
     #[inline]
+    pub fn column_names(&self) -> Vec<String> {
+        if let Some(result) = &self.result {
+            return result
+                .schema_ref()
+                .fields()
+                .iter()
+                .map(|field| field.name().to_owned())
+                .collect();
+        }
+
+        let column_count = unsafe { ffi::duckdb_prepared_statement_column_count(self.ptr) as usize };
+        (0..column_count)
+            .map(|idx| unsafe {
+                let name_ptr = ffi::duckdb_prepared_statement_column_name(self.ptr, idx as u64);
+                ffi::DuckDbString::from_nullable_ptr(name_ptr)
+                    .unwrap_or_else(|| panic!("Could not retrieve name for prepared statement column at index {idx}"))
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect()
+    }
+
+    #[inline]
     pub fn column_type(&self, idx: usize) -> DataType {
         self.schema().field(idx).data_type().to_owned()
     }
