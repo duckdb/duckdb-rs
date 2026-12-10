@@ -363,6 +363,94 @@ fn test_scalar_any_requires_resolver() -> crate::Result<()> {
     Ok(())
 }
 
+/// Echoes its `ANY` argument, failing when a cast of an argument or the result to another type is accepted.
+struct CachedTypeProbe;
+
+impl ScalarCallbacks for CachedTypeProbe {
+    type BindData = ();
+    type InitData = ();
+
+    fn exec(
+        &self,
+        _context: &Context,
+        bind_data: Option<&Self::BindData>,
+        _init_data: Option<&mut Self::InitData>,
+        vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
+    ) -> Result<()> {
+        assert!(bind_data.is_some());
+        let input_mismatch = match output.logical_type().id()? {
+            LogicalTypeID::Integer => {
+                vectors.get_vector_at::<i64>(0).is_ok()
+                    || vectors.get_vector_at_mut::<String>(0).is_ok()
+                    || output.cast_ref::<i64>().is_ok()
+                    || vectors.get_vector_at::<i32>(0).is_err()
+            }
+            LogicalTypeID::Varchar => {
+                vectors.get_vector_at::<i32>(0).is_ok()
+                    || vectors.get_vector_at_mut::<i64>(0).is_ok()
+                    || output.cast_ref::<i32>().is_ok()
+                    || vectors.get_vector_at::<String>(0).is_err()
+            }
+            other => return Err(crate::Error::invalid_input(format!("unexpected type {other:?}"))),
+        };
+        let count_mismatch = vectors.get_vector_at::<i32>(1).is_ok() || vectors.get_vector_at_mut::<i64>(1).is_err();
+        if input_mismatch || count_mismatch {
+            return Err(crate::Error::invalid_input("a vector was cast to another type"));
+        }
+        // SAFETY: the resolver selects the input type, and DuckDB retains both vectors for this batch.
+        unsafe {
+            output.reference(vectors.get_untyped_vector_at(0)?)?;
+        }
+        Ok(())
+    }
+}
+
+impl ScalarBindCallbacks for CachedTypeProbe {
+    fn bind(&self, _context: &Context, _arguments: BindArguments<'_>) -> Result<Self::BindData> {
+        Ok(())
+    }
+}
+
+impl ScalarResolveTypesCallbacks for CachedTypeProbe {
+    fn resolve_types(&self, _context: &Context, arguments: BindArguments<'_>) -> Result<LogicalType> {
+        arguments.arg(0)?.logical_type()
+    }
+}
+
+#[test]
+fn test_scalar_cached_types_reject_other_casts() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    let any = LogicalType::create_from_id(&conn, LogicalTypeID::Any, Parameters::None)?;
+    ScalarFunctionBuilder::new(
+        "type_probe",
+        SignatureBuilder::new()
+            .param(FunctionParameter::with_type("input", any.clone()))
+            .param(FunctionParameter::new::<i64>("n"))
+            .return_type(any),
+        CachedTypeProbe,
+    )
+    .with_bind()
+    .with_resolve_types()
+    .register(&conn)?;
+
+    // Several chunks per call site, so later calls use the type ids each call site cached.
+    let mut result = conn.query(
+        "SELECT sum(type_probe(i::INTEGER, i))::BIGINT, sum(length(type_probe(i::VARCHAR, i)))::BIGINT
+         FROM range(5000) t(i)",
+        Parameters::None,
+    )?;
+    let chunk = result.next_chunk()?.expect("one row");
+    let expected_length = (0..5000).map(|i: i64| i.to_string().len() as i64).sum::<i64>();
+    assert_eq!(
+        chunk.get_vector_at::<i64>(0)?.reader()?.get(0)?,
+        Some(&(0..5000).sum::<i64>())
+    );
+    assert_eq!(chunk.get_vector_at::<i64>(1)?.reader()?.get(0)?, Some(&expected_length));
+    Ok(())
+}
+
 #[derive(PartialEq)]
 struct NonDefaultState(i32);
 
