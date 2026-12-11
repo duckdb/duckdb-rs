@@ -207,7 +207,7 @@ impl From<&DataType> for Type {
             // DataType::Time32(_) => Self::Time32,
             DataType::Time64(_) => Self::Time64,
             // DataType::Duration(_) => Self::Duration,
-            // DataType::Interval(_) => Self::Interval,
+            DataType::Interval(_) => Self::Interval,
             DataType::Binary => Self::Blob,
             DataType::FixedSizeBinary(_) => Self::Blob,
             // DataType::LargeBinary => Self::LargeBinary,
