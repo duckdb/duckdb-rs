@@ -1110,6 +1110,18 @@ mod tests {
     }
 
     #[test]
+    fn nested_interval_column_type() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.query_row("SELECT [INTERVAL '1 day'] AS intervals", [], |row| {
+            let expected = Type::List(Box::new(Type::Interval));
+            assert_eq!(row.get_ref(0)?.data_type(), expected);
+            let err = row.get::<_, i64>(0).unwrap_err();
+            assert!(matches!(err, Error::InvalidColumnType(0, name, ty) if name == "intervals" && ty == expected));
+            Ok(())
+        })
+    }
+
+    #[test]
     fn nested_geometry_uses_metadata_less_blob_carrier() -> Result<()> {
         let db = Connection::open_in_memory()?;
 
