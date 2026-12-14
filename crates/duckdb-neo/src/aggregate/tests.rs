@@ -11,18 +11,16 @@ use crate::ffi::{DUCKDB_V2_FUNCTION_PROPERTY_KEY, DUCKDB_V2_FUNCTION_PROPERTY_VA
 use crate::{
     DuckDBType, Parameters,
     aggregate::{
-        AggregateCallbacks, AggregateDestroyCallbacks, AggregateFunctionBuilder, AggregateStatsCallbacks,
-        ReturnTypeHandle, States,
+        AggregateBindInput, AggregateCallbacks, AggregateCombineInput, AggregateDestroyCallbacks,
+        AggregateDestroyInput, AggregateFinalizeInput, AggregateFunctionBuilder, AggregateInitInput,
+        AggregateSizeInput, AggregateStatsCallbacks, AggregateStatsInput, AggregateUpdateInput, States,
     },
-    bind_arguments::BindArguments,
-    builder_helpers::ArgCount,
     connection::{Connection, Context, SettingScope},
     data_chunk::VectorCollection,
     environment::{Environment, StorageLocation},
     logical_type::LogicalType,
     signature::{FunctionParameter, SignatureBuilder},
     stats::Stats,
-    vector::{Unknown, Vector},
 };
 
 #[test]
@@ -65,15 +63,11 @@ impl<T: Display + Send + Sync + 'static> AggregateCallbacks for BasicAggregate<T
     type BindData = Vec<f32>;
     type StateItem = Vec<i32>;
 
-    fn bind(
-        &self,
-        context: &Context,
-        arguments: BindArguments<'_>,
-        result_type_handle: ReturnTypeHandle<'_>,
-    ) -> crate::Result<Self::BindData> {
+    fn bind(&self, context: &Context, input: AggregateBindInput<'_>) -> crate::Result<Self::BindData> {
+        let arguments = input.arguments();
         let mut bind_data: Vec<f32> = Vec::new();
 
-        result_type_handle.override_return(LogicalType::from_text(context, "VARCHAR")?)?;
+        input.override_return(LogicalType::from_text(context, "VARCHAR")?)?;
 
         for arg in arguments.iter()? {
             assert_eq!(arg.logical_type()?, i32::logical_type(context)?);
@@ -86,17 +80,17 @@ impl<T: Display + Send + Sync + 'static> AggregateCallbacks for BasicAggregate<T
         Ok(bind_data)
     }
 
-    fn init(&self, _bind_data: Option<&Self::BindData>) -> Self::StateItem {
+    fn init(&self, _input: &AggregateInitInput<'_, Self>) -> Self::StateItem {
         vec![]
     }
 
-    fn size(&self, _bind_data: Option<&Self::BindData>) -> crate::Result<usize> {
+    fn size(&self, _input: AggregateSizeInput<'_, Self>) -> crate::Result<usize> {
         Ok(std::mem::size_of::<Self::StateItem>())
     }
 
     fn update(
         &self,
-        _bind_data: Option<&Self::BindData>,
+        _input: AggregateUpdateInput<'_, Self>,
         collection: &mut VectorCollection,
         mut states: States<'_, Self::StateItem>,
     ) -> crate::Result<()> {
@@ -113,7 +107,7 @@ impl<T: Display + Send + Sync + 'static> AggregateCallbacks for BasicAggregate<T
 
     fn combine(
         &self,
-        _bind_data: Option<&Self::BindData>,
+        _input: AggregateCombineInput<'_, Self>,
         source: &States<'_, Self::StateItem>,
         mut dest: States<'_, Self::StateItem>,
     ) -> crate::Result<()> {
@@ -125,14 +119,10 @@ impl<T: Display + Send + Sync + 'static> AggregateCallbacks for BasicAggregate<T
         Ok(())
     }
 
-    fn finalize(
-        &self,
-        bind_data: Option<&Self::BindData>,
-        states: &[&Self::StateItem],
-        result: Vector<'_, Unknown>,
-        result_offset: usize,
-    ) -> crate::Result<()> {
-        let mut result = result.cast::<String>()?;
+    fn finalize(&self, mut input: AggregateFinalizeInput<'_, Self>, states: &[&Self::StateItem]) -> crate::Result<()> {
+        let bind_data = input.bind_data()?;
+        let result_offset = input.result_offset()?;
+        let result = input.output()?.cast_mut::<String>()?;
 
         for (index, state) in states.iter().enumerate() {
             let mut to_write = state.iter().map(|value| value.to_string()).collect::<String>();
@@ -271,26 +261,21 @@ impl AggregateCallbacks for UndersizedState {
     type BindData = ();
     type StateItem = u64;
 
-    fn bind(
-        &self,
-        _context: &Context,
-        _arguments: BindArguments<'_>,
-        _result_type_handle: ReturnTypeHandle<'_>,
-    ) -> crate::Result<Self::BindData> {
+    fn bind(&self, _context: &Context, _input: AggregateBindInput<'_>) -> crate::Result<Self::BindData> {
         Ok(())
     }
 
-    fn size(&self, _bind_data: Option<&Self::BindData>) -> crate::Result<usize> {
+    fn size(&self, _input: AggregateSizeInput<'_, Self>) -> crate::Result<usize> {
         Ok(1)
     }
 
-    fn init(&self, _bind_data: Option<&Self::BindData>) -> Self::StateItem {
+    fn init(&self, _input: &AggregateInitInput<'_, Self>) -> Self::StateItem {
         0
     }
 
     fn update(
         &self,
-        _bind_data: Option<&Self::BindData>,
+        _input: AggregateUpdateInput<'_, Self>,
         _collection: &mut VectorCollection,
         _states: States<'_, Self::StateItem>,
     ) -> crate::Result<()> {
@@ -299,20 +284,14 @@ impl AggregateCallbacks for UndersizedState {
 
     fn combine(
         &self,
-        _bind_data: Option<&Self::BindData>,
+        _input: AggregateCombineInput<'_, Self>,
         _source: &States<'_, Self::StateItem>,
         _dest: States<'_, Self::StateItem>,
     ) -> crate::Result<()> {
         Ok(())
     }
 
-    fn finalize(
-        &self,
-        _bind_data: Option<&Self::BindData>,
-        _states: &[&Self::StateItem],
-        _result: Vector<'_, Unknown>,
-        _result_offset: usize,
-    ) -> crate::Result<()> {
+    fn finalize(&self, _input: AggregateFinalizeInput<'_, Self>, _states: &[&Self::StateItem]) -> crate::Result<()> {
         Ok(())
     }
 }
@@ -352,26 +331,21 @@ impl AggregateCallbacks for PaddedSum {
     type BindData = ();
     type StateItem = i64;
 
-    fn bind(
-        &self,
-        _context: &Context,
-        _arguments: BindArguments<'_>,
-        _result_type_handle: ReturnTypeHandle<'_>,
-    ) -> crate::Result<Self::BindData> {
+    fn bind(&self, _context: &Context, _input: AggregateBindInput<'_>) -> crate::Result<Self::BindData> {
         Ok(())
     }
 
-    fn size(&self, _bind_data: Option<&Self::BindData>) -> crate::Result<usize> {
+    fn size(&self, _input: AggregateSizeInput<'_, Self>) -> crate::Result<usize> {
         Ok(12)
     }
 
-    fn init(&self, _bind_data: Option<&Self::BindData>) -> Self::StateItem {
+    fn init(&self, _input: &AggregateInitInput<'_, Self>) -> Self::StateItem {
         0
     }
 
     fn update(
         &self,
-        _bind_data: Option<&Self::BindData>,
+        _input: AggregateUpdateInput<'_, Self>,
         collection: &mut VectorCollection,
         mut states: States<'_, Self::StateItem>,
     ) -> crate::Result<()> {
@@ -384,7 +358,7 @@ impl AggregateCallbacks for PaddedSum {
 
     fn combine(
         &self,
-        _bind_data: Option<&Self::BindData>,
+        _input: AggregateCombineInput<'_, Self>,
         source: &States<'_, Self::StateItem>,
         mut dest: States<'_, Self::StateItem>,
     ) -> crate::Result<()> {
@@ -394,14 +368,9 @@ impl AggregateCallbacks for PaddedSum {
         Ok(())
     }
 
-    fn finalize(
-        &self,
-        _bind_data: Option<&Self::BindData>,
-        states: &[&Self::StateItem],
-        result: Vector<'_, Unknown>,
-        result_offset: usize,
-    ) -> crate::Result<()> {
-        let mut result = result.cast::<i64>()?;
+    fn finalize(&self, mut input: AggregateFinalizeInput<'_, Self>, states: &[&Self::StateItem]) -> crate::Result<()> {
+        let result_offset = input.result_offset()?;
+        let result = input.output()?.cast_mut::<i64>()?;
         for (index, state) in states.iter().enumerate() {
             result.writer()?.set(result_offset + index, *state)?;
         }
@@ -455,17 +424,17 @@ impl AggregateCallbacks for CastProbe {
     type BindData = ();
     type StateItem = u64;
 
-    fn bind(&self, _: &Context, _: BindArguments<'_>, _: ReturnTypeHandle<'_>) -> crate::Result<()> {
+    fn bind(&self, _: &Context, _input: AggregateBindInput<'_>) -> crate::Result<()> {
         Ok(())
     }
 
-    fn init(&self, _bind_data: Option<&()>) -> u64 {
+    fn init(&self, _input: &AggregateInitInput<'_, Self>) -> u64 {
         0
     }
 
     fn update(
         &self,
-        _bind_data: Option<&()>,
+        _input: AggregateUpdateInput<'_, Self>,
         collection: &mut VectorCollection,
         mut states: States<'_, u64>,
     ) -> crate::Result<()> {
@@ -486,7 +455,7 @@ impl AggregateCallbacks for CastProbe {
 
     fn combine(
         &self,
-        _bind_data: Option<&()>,
+        _input: AggregateCombineInput<'_, Self>,
         source: &States<'_, u64>,
         mut dest: States<'_, u64>,
     ) -> crate::Result<()> {
@@ -496,17 +465,12 @@ impl AggregateCallbacks for CastProbe {
         Ok(())
     }
 
-    fn finalize(
-        &self,
-        _bind_data: Option<&()>,
-        states: &[&u64],
-        result: Vector<'_, Unknown>,
-        result_offset: usize,
-    ) -> crate::Result<()> {
-        if result.cast_ref::<i64>().is_ok() {
+    fn finalize(&self, mut input: AggregateFinalizeInput<'_, Self>, states: &[&u64]) -> crate::Result<()> {
+        let result_offset = input.result_offset()?;
+        if input.output()?.cast_ref::<i64>().is_ok() {
             return Err(crate::Error::invalid_input("a UBIGINT result was cast to BIGINT"));
         }
-        let mut result = result.cast::<u64>()?;
+        let result = input.output()?.cast_mut::<u64>()?;
         let mut writer = result.writer()?;
         for (index, state) in states.iter().enumerate() {
             writer.set(result_offset + index, state)?;
@@ -555,25 +519,28 @@ impl AggregateCallbacks for StatsSum {
     type BindData = i64;
     type StateItem = i64;
 
-    fn bind(
-        &self,
-        _context: &Context,
-        _arguments: BindArguments<'_>,
-        _result_type_handle: ReturnTypeHandle<'_>,
-    ) -> crate::Result<Self::BindData> {
+    fn bind(&self, _context: &Context, _input: AggregateBindInput<'_>) -> crate::Result<Self::BindData> {
         Ok(7)
     }
 
-    fn init(&self, _bind_data: Option<&Self::BindData>) -> Self::StateItem {
+    // Each phase checks that its input carries the bind data.
+    fn size(&self, input: AggregateSizeInput<'_, Self>) -> crate::Result<usize> {
+        assert_eq!(input.bind_data()?, Some(&7));
+        Ok(size_of::<Self::StateItem>())
+    }
+
+    fn init(&self, input: &AggregateInitInput<'_, Self>) -> Self::StateItem {
+        assert_eq!(input.bind_data().unwrap(), Some(&7));
         0
     }
 
     fn update(
         &self,
-        _bind_data: Option<&Self::BindData>,
+        input: AggregateUpdateInput<'_, Self>,
         collection: &mut VectorCollection,
         mut states: States<'_, Self::StateItem>,
     ) -> crate::Result<()> {
+        assert_eq!(input.bind_data()?, Some(&7));
         let vec = collection.get_vector_at::<i64>(0)?;
         for (i, val) in vec.reader()?.iter().enumerate() {
             states[i] += *val.unwrap_or(&0);
@@ -583,24 +550,21 @@ impl AggregateCallbacks for StatsSum {
 
     fn combine(
         &self,
-        _bind_data: Option<&Self::BindData>,
+        input: AggregateCombineInput<'_, Self>,
         source: &States<'_, Self::StateItem>,
         mut dest: States<'_, Self::StateItem>,
     ) -> crate::Result<()> {
+        assert_eq!(input.bind_data()?, Some(&7));
         for i in 0..dest.len() {
             dest[i] += source[i];
         }
         Ok(())
     }
 
-    fn finalize(
-        &self,
-        _bind_data: Option<&Self::BindData>,
-        states: &[&Self::StateItem],
-        result: Vector<'_, Unknown>,
-        result_offset: usize,
-    ) -> crate::Result<()> {
-        let mut result = result.cast::<i64>()?;
+    fn finalize(&self, mut input: AggregateFinalizeInput<'_, Self>, states: &[&Self::StateItem]) -> crate::Result<()> {
+        assert_eq!(input.bind_data()?, Some(&7));
+        let result_offset = input.result_offset()?;
+        let result = input.output()?.cast_mut::<i64>()?;
         for (index, state) in states.iter().enumerate() {
             result.writer()?.set(result_offset + index, *state)?;
         }
@@ -609,18 +573,17 @@ impl AggregateCallbacks for StatsSum {
 }
 
 impl AggregateStatsCallbacks for StatsSum {
-    fn stats<'a>(
+    fn stats(
         &self,
         _context: &Context,
-        bind_data: Option<&Self::BindData>,
-        stats: &mut Stats<'a>,
-        arguments: ArgCount,
-        column_stats: impl Fn(usize) -> crate::Result<Stats<'a>>,
+        input: AggregateStatsInput<'_, Self>,
+        stats: &mut Stats<'_>,
     ) -> crate::Result<()> {
-        assert_eq!(bind_data, Some(&7));
+        assert_eq!(input.bind_data()?, Some(&7));
+        let arguments = input.argument_counts()?;
         assert_eq!(arguments.positional_fixed, 1);
         assert_eq!(arguments.total(), 1);
-        let column = column_stats(0)?;
+        let column = input.argument_stats(0)?;
         assert!(!column.can_have_null()?);
         assert!(column.can_have_valid()?);
         stats.set_can_have_null(true)?;
@@ -666,7 +629,7 @@ fn aggregate_test_stats_callback() -> crate::Result<()> {
 impl AggregateDestroyCallbacks for PaddedSum {
     fn destroy(
         &self,
-        _bind_data: Option<&Self::BindData>,
+        _input: AggregateDestroyInput<'_, Self>,
         _states: &States<'_, Self::StateItem>,
     ) -> crate::Result<bool> {
         Ok(false)
@@ -756,16 +719,11 @@ impl AggregateCallbacks for TrackedSum {
     type BindData = ();
     type StateItem = Tracked;
 
-    fn bind(
-        &self,
-        _context: &Context,
-        _arguments: BindArguments<'_>,
-        _result_type_handle: ReturnTypeHandle<'_>,
-    ) -> crate::Result<Self::BindData> {
+    fn bind(&self, _context: &Context, _input: AggregateBindInput<'_>) -> crate::Result<Self::BindData> {
         Ok(())
     }
 
-    fn init(&self, _bind_data: Option<&Self::BindData>) -> Self::StateItem {
+    fn init(&self, _input: &AggregateInitInput<'_, Self>) -> Self::StateItem {
         self.live.fetch_add(1, Ordering::SeqCst);
         Tracked {
             sum: 0,
@@ -775,7 +733,7 @@ impl AggregateCallbacks for TrackedSum {
 
     fn update(
         &self,
-        _bind_data: Option<&Self::BindData>,
+        _input: AggregateUpdateInput<'_, Self>,
         collection: &mut VectorCollection,
         mut states: States<'_, Self::StateItem>,
     ) -> crate::Result<()> {
@@ -788,7 +746,7 @@ impl AggregateCallbacks for TrackedSum {
 
     fn combine(
         &self,
-        _bind_data: Option<&Self::BindData>,
+        _input: AggregateCombineInput<'_, Self>,
         source: &States<'_, Self::StateItem>,
         mut dest: States<'_, Self::StateItem>,
     ) -> crate::Result<()> {
@@ -798,14 +756,9 @@ impl AggregateCallbacks for TrackedSum {
         Ok(())
     }
 
-    fn finalize(
-        &self,
-        _bind_data: Option<&Self::BindData>,
-        states: &[&Self::StateItem],
-        result: Vector<'_, Unknown>,
-        result_offset: usize,
-    ) -> crate::Result<()> {
-        let mut result = result.cast::<i64>()?;
+    fn finalize(&self, mut input: AggregateFinalizeInput<'_, Self>, states: &[&Self::StateItem]) -> crate::Result<()> {
+        let result_offset = input.result_offset()?;
+        let result = input.output()?.cast_mut::<i64>()?;
         for (index, state) in states.iter().enumerate() {
             result.writer()?.set(result_offset + index, &state.sum)?;
         }
@@ -816,9 +769,10 @@ impl AggregateCallbacks for TrackedSum {
 impl AggregateDestroyCallbacks for TrackedSum {
     fn destroy(
         &self,
-        _bind_data: Option<&Self::BindData>,
+        input: AggregateDestroyInput<'_, Self>,
         states: &States<'_, Self::StateItem>,
     ) -> crate::Result<bool> {
+        assert_eq!(input.bind_data()?, Some(&()));
         self.destroyed.fetch_add(states.len(), Ordering::SeqCst);
         if self.claim_cleanup {
             for state in states.as_ptrs() {

@@ -6,14 +6,16 @@ use std::collections::HashMap;
 
 use duckdb_neo::{
     DuckDBType, Error, Parameters, Result,
-    aggregate::{AggregateCallbacks, AggregateFunctionBuilder, ReturnTypeHandle, States},
-    bind_arguments::BindArguments,
+    aggregate::{
+        AggregateBindInput, AggregateCallbacks, AggregateCombineInput, AggregateFinalizeInput,
+        AggregateFunctionBuilder, AggregateInitInput, AggregateUpdateInput, States,
+    },
     connection::{Connection, Context},
     data_chunk::VectorCollection,
     enums::AggregateFunctionProperty,
     signature::{FunctionParameter, SignatureBuilder},
     types::UncheckedString,
-    vector::{CombinedVectorIterator, Unknown, Vector},
+    vector::CombinedVectorIterator,
 };
 
 use super::{nulls::Nulls, readable};
@@ -58,22 +60,17 @@ impl AggregateCallbacks for RowHash {
     type BindData = ();
     type StateItem = HashState;
 
-    fn bind(
-        &self,
-        _context: &Context,
-        _arguments: BindArguments<'_>,
-        _result_type_handle: ReturnTypeHandle<'_>,
-    ) -> Result<Self::BindData> {
+    fn bind(&self, _context: &Context, _input: AggregateBindInput<'_>) -> Result<Self::BindData> {
         Ok(())
     }
 
-    fn init(&self, _bind_data: Option<&()>) -> Self::StateItem {
+    fn init(&self, _input: &AggregateInitInput<'_, Self>) -> Self::StateItem {
         HashState::default()
     }
 
     fn update(
         &self,
-        _bind_data: Option<&()>,
+        _input: AggregateUpdateInput<'_, Self>,
         data: &mut VectorCollection,
         mut states: States<'_, HashState>,
     ) -> Result<()> {
@@ -94,7 +91,7 @@ impl AggregateCallbacks for RowHash {
 
     fn combine(
         &self,
-        _bind_data: Option<&()>,
+        _input: AggregateCombineInput<'_, Self>,
         source: &States<'_, HashState>,
         mut target: States<'_, HashState>,
     ) -> Result<()> {
@@ -107,14 +104,9 @@ impl AggregateCallbacks for RowHash {
         Ok(())
     }
 
-    fn finalize(
-        &self,
-        _bind_data: Option<&()>,
-        states: &[&HashState],
-        result: Vector<'_, Unknown>,
-        result_offset: usize,
-    ) -> Result<()> {
-        let mut result = result.cast::<u64>()?;
+    fn finalize(&self, mut input: AggregateFinalizeInput<'_, Self>, states: &[&HashState]) -> Result<()> {
+        let result_offset = input.result_offset()?;
+        let result = input.output()?.cast_mut::<u64>()?;
         let mut writer = result.writer()?;
         for (index, state) in states.iter().enumerate() {
             writer.set_option(result_offset + index, (state.rows > 0).then_some(&state.hash))?;
