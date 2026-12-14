@@ -10,7 +10,6 @@ use std::{
 
 use crate::{
     DuckDBType, Parameters, Result, ToValue,
-    bind_arguments::BindArguments,
     connection::{Connection, Context, SettingScope},
     data_chunk::DataChunk,
     environment::{Environment, StorageLocation},
@@ -19,8 +18,9 @@ use crate::{
     multi_file::MultiFileFunctionBuilder,
     signature::{FunctionParameter, SignatureBuilder},
     table_function::{
-        BindFunctionHandle, BindInfoApi, ExecColumnInfo, InitColumnData, TableClaimBatchCallbacks,
-        TableFunctionBuilder, TableFunctionCallbacks, TableGetBindInfoCallbacks,
+        TableBindInput, TableClaimBatchCallbacks, TableClaimBatchInput, TableExecInput, TableFunctionBuilder,
+        TableFunctionCallbacks, TableGetBindInfoCallbacks, TableGetBindInfoInput, TableInitGlobalInput,
+        TableInitLocalInput,
     },
 };
 
@@ -53,12 +53,8 @@ impl TableFunctionCallbacks for KvReader {
     /// The rows of the batch this thread claimed, until exec produced them.
     type LocalState = Option<Range<usize>>;
 
-    fn bind(
-        &self,
-        context: &Context,
-        arguments: BindArguments<'_>,
-        bind_handle: BindFunctionHandle<'_>,
-    ) -> Result<Self::BindData> {
+    fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
+        let arguments = input.arguments();
         let path = arguments
             .arg(0)?
             .resolved_value::<String>()?
@@ -85,7 +81,7 @@ impl TableFunctionCallbacks for KvReader {
             .collect();
 
         for (name, _) in &columns {
-            bind_handle.add_result_column(name, &i64::logical_type(context)?)?;
+            input.add_result_column(name, &i64::logical_type(context)?)?;
         }
 
         Ok(KvFile { columns, rows })
@@ -94,8 +90,7 @@ impl TableFunctionCallbacks for KvReader {
     fn init_global_state(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
-        _column_data: InitColumnData<'_>,
+        _input: TableInitGlobalInput<'_, Self>,
     ) -> Result<Option<Self::GlobalState>> {
         Ok(Some(AtomicUsize::new(0)))
     }
@@ -103,9 +98,7 @@ impl TableFunctionCallbacks for KvReader {
     fn init_local_state(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
-        _global_state: Option<&Self::GlobalState>,
-        _column_data: InitColumnData<'_>,
+        _input: TableInitLocalInput<'_, Self>,
     ) -> Result<Option<Self::LocalState>> {
         Ok(Some(None))
     }
@@ -113,19 +106,18 @@ impl TableFunctionCallbacks for KvReader {
     fn exec(
         &self,
         _context: &Context,
-        bind_data: &Self::BindData,
+        input: TableExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
-        _global_state: Option<&Self::GlobalState>,
         output: &mut DataChunk<'_>,
-        column_info: ExecColumnInfo<'_>,
     ) -> Result<()> {
+        let bind_data = input.bind_data()?;
         // A batch is produced in one go; the empty chunk after it ends the batch.
         let Some(batch) = local_state.unwrap().take() else {
             return Ok(());
         };
 
-        for index in 0..column_info.count()? {
-            let column = column_info.get_column_index(index)?;
+        for index in 0..input.column_count()? {
+            let column = input.column_index(index)?;
             let mut vector = output.get_vector_at_mut::<i64>(index)?;
             vector.set_size(batch.len())?;
             for (row, values) in bind_data.rows[batch.clone()].iter().enumerate() {
@@ -138,16 +130,17 @@ impl TableFunctionCallbacks for KvReader {
 }
 
 impl TableGetBindInfoCallbacks for KvReader {
-    fn bind_info(&self, context: &Context, bind_data: &Self::BindData, api: BindInfoApi<'_>) -> Result<()> {
+    fn bind_info(&self, context: &Context, input: TableGetBindInfoInput<'_, Self>) -> Result<()> {
+        let bind_data = input.bind_data()?;
         self.bind_info_calls.fetch_add(1, Ordering::SeqCst);
 
         for (index, (_, field_id)) in bind_data.columns.iter().enumerate() {
-            api.set_column_identifier(index, &[], &field_id.value(context)?)?;
+            input.set_column_identifier(index, &[], &field_id.value(context)?)?;
         }
         if let Some((index, path)) = self.extra_identifier {
-            api.set_column_identifier(index, path, &"extra".value(context)?)?;
+            input.set_column_identifier(index, path, &"extra".value(context)?)?;
         }
-        api.set_option("row_count", &(bind_data.rows.len() as i64).value(context)?)
+        input.set_option("row_count", &(bind_data.rows.len() as i64).value(context)?)
     }
 }
 
@@ -155,10 +148,11 @@ impl TableClaimBatchCallbacks for KvReader {
     fn claim_batch(
         &self,
         _context: &Context,
-        bind_data: &Self::BindData,
+        input: TableClaimBatchInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
-        global_state: Option<&Self::GlobalState>,
     ) -> Result<bool> {
+        let bind_data = input.bind_data()?;
+        let global_state = input.global_state()?;
         let batch = global_state.unwrap().fetch_add(1, Ordering::SeqCst);
         if batch >= bind_data.batch_count() {
             return Ok(false);

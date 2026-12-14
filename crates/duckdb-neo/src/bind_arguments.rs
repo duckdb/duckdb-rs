@@ -188,7 +188,7 @@ mod tests {
         pragma_function::{PragmaFunctionBuilder, PragmaQueryCallbacks},
         scalar::{ScalarBindCallbacks, ScalarBindInput, ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
         signature::{FunctionParameter, FunctionParameterKind, SignatureBuilder},
-        table_function::{BindFunctionHandle, ExecColumnInfo, TableFunctionBuilder, TableFunctionCallbacks},
+        table_function::{TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks},
     };
 
     #[derive(Debug, PartialEq)]
@@ -319,25 +319,19 @@ mod tests {
         type GlobalState = ();
         type LocalState = ();
 
-        fn bind(
-            &self,
-            context: &Context,
-            arguments: BindArguments<'_>,
-            bind_handle: BindFunctionHandle<'_>,
-        ) -> Result<()> {
-            self.0.lock().unwrap().push(snapshot(&arguments)?);
-            bind_handle.add_result_column("x", &i32::logical_type(context)?)?;
+        fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<()> {
+            let arguments = input.arguments();
+            self.0.lock().unwrap().push(snapshot(arguments)?);
+            input.add_result_column("x", &i32::logical_type(context)?)?;
             Ok(())
         }
 
         fn exec(
             &self,
             _: &Context,
-            _: &(),
+            _input: TableExecInput<'_, Self>,
             _: Option<&mut ()>,
-            _: Option<&()>,
             _: &mut DataChunk<'_>,
-            _: ExecColumnInfo<'_>,
         ) -> Result<()> {
             Ok(())
         }

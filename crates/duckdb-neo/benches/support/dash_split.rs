@@ -5,12 +5,12 @@ use std::sync::Mutex;
 
 use duckdb_neo::{
     DuckDBType, Error, Parameters, Result,
-    bind_arguments::BindArguments,
     connection::{Connection, Context},
     data_chunk::DataChunk,
     signature::{FunctionParameter, SignatureBuilder},
     table_function::{
-        BindFunctionHandle, ExecColumnInfo, InitColumnData, TableFunctionBuilder, TableFunctionCallbacks,
+        TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks, TableInitGlobalInput,
+        TableInitLocalInput,
     },
     types::UncheckedString,
 };
@@ -33,12 +33,8 @@ impl TableFunctionCallbacks for DashSplit {
     /// Byte ranges of the parts in the current chunk.
     type LocalState = Vec<(usize, usize)>;
 
-    fn bind(
-        &self,
-        context: &Context,
-        arguments: BindArguments<'_>,
-        bind_handle: BindFunctionHandle<'_>,
-    ) -> Result<Self::BindData> {
+    fn bind(&self, context: &Context, info: TableBindInput<'_>) -> Result<Self::BindData> {
+        let arguments = info.arguments();
         let constant = |index: usize| {
             arguments
                 .arg(index)?
@@ -58,19 +54,19 @@ impl TableFunctionCallbacks for DashSplit {
             None => (String::new(), 0),
         };
 
-        bind_handle.add_result_column("idx", &i64::logical_type(context)?)?;
-        bind_handle.add_result_column("part", &String::logical_type(context)?)?;
+        info.add_result_column("idx", &i64::logical_type(context)?)?;
+        info.add_result_column("part", &String::logical_type(context)?)?;
         let parts = input.bytes().filter(|&byte| byte == b'-').count() + 1;
-        bind_handle.set_cardinality(parts.min(limit), true)?;
+        info.set_cardinality(parts.min(limit), true)?;
         Ok(SplitBind { input, limit })
     }
 
     fn init_global_state(
         &self,
         _context: &Context,
-        bind_data: &Self::BindData,
-        _column_data: InitColumnData<'_>,
+        input: TableInitGlobalInput<'_, Self>,
     ) -> Result<Option<Self::GlobalState>> {
+        let bind_data = input.bind_data()?;
         let cursor = (bind_data.limit > 0).then_some((0, 0));
         Ok(Some(SplitScan {
             cursor: Mutex::new(cursor),
@@ -80,9 +76,7 @@ impl TableFunctionCallbacks for DashSplit {
     fn init_local_state(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
-        _global_state: Option<&Self::GlobalState>,
-        _column_data: InitColumnData<'_>,
+        _input: TableInitLocalInput<'_, Self>,
     ) -> Result<Option<Self::LocalState>> {
         Ok(Some(Vec::new()))
     }
@@ -90,12 +84,12 @@ impl TableFunctionCallbacks for DashSplit {
     fn exec(
         &self,
         _context: &Context,
-        bind_data: &Self::BindData,
+        info: TableExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
-        global_state: Option<&Self::GlobalState>,
         output: &mut DataChunk<'_>,
-        column_info: ExecColumnInfo<'_>,
     ) -> Result<()> {
+        let bind_data = info.bind_data()?;
+        let global_state = info.global_state()?;
         let scan = global_state.expect("init_global_state sets the scan");
         let parts = local_state.expect("init_local_state sets the part buffer");
         let input = bind_data.input.as_str();
@@ -124,8 +118,8 @@ impl TableFunctionCallbacks for DashSplit {
             first_index
         };
 
-        for position in 0..column_info.count()? {
-            match column_info.get_column_index(position)? {
+        for position in 0..info.column_count()? {
+            match info.column_index(position)? {
                 0 => {
                     let mut vector = output.get_vector_at_mut::<i64>(position)?;
                     // SAFETY: the loop below writes every row.
