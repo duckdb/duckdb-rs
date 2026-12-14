@@ -64,6 +64,23 @@ not directly comparable, even when passed the same percentage.
 
 Divan's own options also apply, e.g. `-- --sample-count 20` or `DIVAN_MAX_TIME=2`.
 
+## Function API overhead
+
+A separate bench, [`unary.rs`](unary.rs), runs over 1,000,000 `DOUBLE` rows with 0% and 10% NULLs and
+compares DuckDB's builtin functions with the same function written against each duckdb-neo API:
+
+- `sum` as a builtin, an `AggregateCallbacks` aggregate and a `UnaryAggregate`, which all keep the same
+  state. Each runs ungrouped, grouped by 1,024 keys, as a streaming running window (an update and a
+  finalize call per row), and as a sliding window.
+- `x * 2` as a builtin, a `ScalarCallbacks` function and a `UnaryScalar`.
+
+The builtins are the target for the wrappers.
+
+```sh
+cargo bench -p duckdb-neo --bench unary
+cargo bench -p duckdb-neo --bench unary -- streaming_window
+```
+
 ## Comparing versions
 
 `scripts/neo_bench.py compare` benchmarks a base git ref against the working tree, uncommitted changes

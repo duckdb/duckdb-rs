@@ -181,7 +181,7 @@ fn update_callback<U: UnaryAggregate>(info: ffi::duckdb_v2_aggregate_function_up
     let (aggregate, bind_data) = (&user_data.0, data(bound));
     // SAFETY: as above; the bind data belongs to this call site.
     unsafe {
-        read_argument::<U::Input>(handle, rows, bound.map(|bound| &bound.site), |reader| {
+        read_argument::<U::Input>(handle, 0, rows, bound.map(|bound| &bound.site), |reader| {
             // SAFETY: init_callback initialized these states, which DuckDB exclusively lends here.
             update_rows(aggregate, bind_data, reader, states)
         })

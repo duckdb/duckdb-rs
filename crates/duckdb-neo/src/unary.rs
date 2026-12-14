@@ -4,7 +4,7 @@
 
 use std::{
     ptr::NonNull,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::atomic::{AtomicBool, AtomicU32, Ordering},
 };
 
 use crate::{
@@ -18,28 +18,40 @@ use crate::{
 /// What earlier calls learned about a call site, whose argument and result types never change.
 #[derive(Debug, Default)]
 pub(crate) struct CallSite {
-    /// The argument was validated as the input type.
-    input: AtomicBool,
+    /// Bit `i` is set once argument `i` was validated as its input type.
+    inputs: AtomicU32,
     /// The result was validated as the output type.
     output: AtomicBool,
-    /// An argument needed flattening, so its storage kind is asked for first.
-    flattens: AtomicBool,
+    /// Bit `i` is set once argument `i` needed flattening, so its storage kind is asked for first.
+    flattens: AtomicU32,
 }
 
-/// Read argument `handle`, holding `rows` rows, as `T`, validating it on the first call of its call site.
+impl CallSite {
+    fn has(bits: &AtomicU32, index: usize) -> bool {
+        bits.load(Ordering::Relaxed) & (1 << index) != 0
+    }
+
+    fn set(bits: &AtomicU32, index: usize) {
+        bits.fetch_or(1 << index, Ordering::Relaxed);
+    }
+}
+
+/// Read argument `index`, `handle`, holding `rows` rows, as `T`, validating it on the first call of its
+/// call site.
 ///
 /// # Safety
-/// The handle must be a live argument of the current callback holding `rows` rows, and `site` must
-/// belong to its call site.
+/// The handle must be a live argument of the current callback holding `rows` rows, `index` must be
+/// below 32, and `site` must belong to its call site.
 #[inline(always)]
 pub(crate) unsafe fn read_argument<T: WithReader>(
     handle: ffi::duckdb_v2_vector_handle,
+    index: usize,
     rows: usize,
     site: Option<&CallSite>,
     f: impl FnOnce(&T::Reader<'_>) -> Result<()>,
 ) -> Result<()> {
-    let checked = site.filter(|site| site.input.load(Ordering::Relaxed));
-    if let Some(site) = checked.filter(|site| !T::HAS_CHILDREN && !site.flattens.load(Ordering::Relaxed)) {
+    let checked = site.filter(|site| CallSite::has(&site.inputs, index));
+    if let Some(site) = checked.filter(|site| !T::HAS_CHILDREN && !CallSite::has(&site.flattens, index)) {
         // Leaf arguments that never need flattening are read without asking for their storage kind.
         match check_api_call!(ffi::duckdb_v2_vector_get_view, handle, RET) {
             Ok(view) => {
@@ -55,7 +67,7 @@ pub(crate) unsafe fn read_argument<T: WithReader>(
                 return f(&unsafe { T::row_reader_from_view(&input, view)? });
             }
             Err(error) if storage_kind(handle)? != StorageKind::Other => return Err(error),
-            Err(_) => site.flattens.store(true, Ordering::Relaxed),
+            Err(_) => CallSite::set(&site.flattens, index),
         }
     }
 
@@ -67,7 +79,7 @@ pub(crate) unsafe fn read_argument<T: WithReader>(
         None => {
             // SAFETY: the caller guarantees the argument holds `rows` rows.
             let input = unsafe { Vector::from_known_handle(&handle, Access::Exclusive, Some(rows), None)? };
-            site.inspect(|site| site.input.store(true, Ordering::Relaxed));
+            site.inspect(|site| CallSite::set(&site.inputs, index));
             input
         }
     };

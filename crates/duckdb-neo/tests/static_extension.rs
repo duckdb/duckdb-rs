@@ -10,19 +10,23 @@ use duckdb_neo::{
     data_chunk::DataChunk,
     environment::{Environment, StorageLocation},
     extension::{Extension, register_static_extension},
-    scalar::{ScalarFunctionBuilder, ScalarTarget, UnaryScalar},
+    scalar::{ScalarFunctionBuilder, ScalarTarget, UnaryScalarCallbacks},
 };
 
 /// Multiplies by a factor.
 struct Times(i32);
 
-impl UnaryScalar for Times {
+impl UnaryScalarCallbacks for Times {
     type Input = i32;
     type Output = i32;
+    type BindData = ();
+    type InitData = ();
 
     fn invoke(
         &self,
         _: &Context,
+        _: &(),
+        _: &mut (),
         value: Option<&i32>,
         target: &mut ScalarTarget<'_, '_, i32>,
     ) -> duckdb_neo::Result<()> {

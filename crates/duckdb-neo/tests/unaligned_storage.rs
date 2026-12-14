@@ -6,7 +6,7 @@ use duckdb_neo::{
     connection::{Connection, Context},
     data_chunk::VectorCollection,
     environment::{Environment, StorageLocation},
-    scalar::{ScalarCallbacks, ScalarFunctionBuilder, ScalarTarget, UnaryScalar},
+    scalar::{ScalarCallbacks, ScalarFunctionBuilder, ScalarTarget, UnaryScalarCallbacks},
     signature::{FunctionParameter, SignatureBuilder},
     types::{Decimal, UuidValueRaw},
     vector::{Unknown, Vector},
@@ -34,13 +34,17 @@ macro_rules! copy_values {
     ($name:ident, $type:ty) => {
         struct $name;
 
-        impl UnaryScalar for $name {
+        impl UnaryScalarCallbacks for $name {
             type Input = $type;
             type Output = $type;
+            type BindData = ();
+            type InitData = ();
 
             fn invoke(
                 &self,
                 _: &Context,
+                _: &(),
+                _: &mut (),
                 value: Option<&$type>,
                 target: &mut ScalarTarget<'_, '_, $type>,
             ) -> Result<()> {

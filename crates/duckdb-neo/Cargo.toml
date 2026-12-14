@@ -86,6 +86,10 @@ targets = []
 name = "functions"
 harness = false
 
+[[bench]]
+name = "unary"
+harness = false
+
 [[example]]
 name = "002-extension"
 crate-type = ["cdylib"]

@@ -203,16 +203,18 @@ mod sealed {
 ///     Parameters, Result,
 ///     connection::{Context, FunctionRegistrar},
 ///     environment::{Environment, StorageLocation},
-///     scalar::{ScalarFunctionBuilder, ScalarTarget, UnaryScalar},
+///     scalar::{ScalarFunctionBuilder, ScalarTarget, UnaryScalarCallbacks},
 /// };
 ///
 /// struct Negate;
 ///
-/// impl UnaryScalar for Negate {
+/// impl UnaryScalarCallbacks for Negate {
 ///     type Input = i32;
 ///     type Output = i32;
+///     type BindData = ();
+///     type InitData = ();
 ///
-///     fn invoke(&self, _: &Context, value: Option<&i32>, target: &mut ScalarTarget<'_, '_, i32>) -> Result<()> {
+///     fn invoke(&self, _: &Context, _: &(), _: &mut (), value: Option<&i32>, target: &mut ScalarTarget<'_, '_, i32>) -> Result<()> {
 ///         target.set_option(value.map(|value| -value).as_ref())
 ///     }
 /// }

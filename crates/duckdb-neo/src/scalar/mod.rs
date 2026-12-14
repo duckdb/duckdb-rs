@@ -1,7 +1,8 @@
 //! User-defined scalar functions.
 //!
-//! Implement [`UnaryScalar`] for functions of one argument evaluated row by row, registered with
-//! [`ScalarFunctionBuilder::unary`], or [`ScalarCallbacks`] to evaluate input chunks into an output vector.
+//! Implement [`UnaryScalarCallbacks`] through [`QuinaryScalarCallbacks`] for functions of one to five
+//! arguments evaluated row by row, registered with [`ScalarFunctionBuilder::unary`] through
+//! [`ScalarFunctionBuilder::quinary`], or [`ScalarCallbacks`] to evaluate input chunks into an output vector.
 //! Register with [`ScalarFunctionBuilder`]; opt into binding and worker-local
 //! state with [`ScalarBindCallbacks`] and [`ScalarInitCallbacks`]. Functions whose concrete
 //! result type depends on the arguments implement [`ScalarResolveTypesCallbacks`]
@@ -30,8 +31,12 @@ use crate::{
     raw::{FromRaw, RawExt},
 };
 
-mod unary;
-pub use unary::{InputRef, ScalarTarget, Unary, UnaryScalar};
+mod rows;
+pub use rows::{
+    ArgRef, Binary, BinaryArgs, BinaryScalarCallbacks, Quaternary, QuaternaryArgs, QuaternaryScalarCallbacks, Quinary,
+    QuinaryArgs, QuinaryScalarCallbacks, ScalarTarget, Ternary, TernaryArgs, TernaryScalarCallbacks, Unary,
+    UnaryScalarCallbacks,
+};
 
 #[cfg(test)]
 mod test_support;
