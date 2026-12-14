@@ -1,7 +1,7 @@
 use duckdb_loadable_macros::AsDuckDB;
 
 use crate::logical_type::LogicalTypeID;
-use crate::scalar::MicroScalar;
+use crate::scalar::TestScalar;
 use crate::types::Any;
 use crate::{
     Parameters, ToValue,
@@ -646,7 +646,7 @@ fn test_vector_read_write() -> crate::Result<()> {
         .expect("Failed to open in-memory database");
     let conn = instance.connect().expect("Failed to connect to database");
 
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "test",
         SignatureBuilder::new()
             .param(FunctionParameter::new::<i32>("input"))
@@ -690,7 +690,7 @@ fn test_vector_string() -> crate::Result<()> {
     let instance = env.open(StorageLocation::InMemory)?;
     let conn = instance.connect()?;
 
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "to_upper",
         SignatureBuilder::new()
             .param(FunctionParameter::new::<String>("IN"))
@@ -753,7 +753,7 @@ fn test_vector_list() -> crate::Result<()> {
 
     let list_logical_type = List::<i32>::logical_type(&conn)?;
 
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "list_mult",
         SignatureBuilder::new()
             .param(FunctionParameter::with_type("IN", list_logical_type.clone()))
@@ -923,7 +923,7 @@ pub fn vector_complex_write() -> crate::Result<()> {
 
     let ltype = Map::<i32, String>::logical_type(&conn)?;
 
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "to_map",
         SignatureBuilder::new()
             .param(FunctionParameter::new::<i32>("key"))
@@ -986,7 +986,7 @@ pub fn vector_nested_null_write() -> crate::Result<()> {
     let conn = instance.connect()?;
 
     let key = || FunctionParameter::new::<i32>("key");
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "to_struct_or_null",
         SignatureBuilder::new()
             .param(key())
@@ -994,7 +994,7 @@ pub fn vector_nested_null_write() -> crate::Result<()> {
         nullable_struct_scalar,
     )
     .register(&conn)?;
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "to_union_or_null",
         SignatureBuilder::new()
             .param(key())
@@ -1054,7 +1054,7 @@ pub fn vector_union_inactive_struct_member_is_null() -> crate::Result<()> {
     let instance = env.open(StorageLocation::InMemory)?;
     let conn = instance.connect()?;
 
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "to_union_struct",
         SignatureBuilder::new()
             .param(FunctionParameter::new::<i32>("key"))
@@ -1085,7 +1085,7 @@ pub fn vector_struct_unreadable_child() -> crate::Result<()> {
     let instance = env.open(StorageLocation::InMemory)?;
     let conn = instance.connect()?;
 
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "struct_key",
         SignatureBuilder::new()
             .param(FunctionParameter::new::<SequenceStruct>("s"))
@@ -1398,7 +1398,7 @@ pub fn test_vector_make_constant_and_sequence() -> crate::Result<()> {
         ("to_sequence", sequence_scalar, [42, 52, 62]),
     ];
     for (name, callback, expected) in cases {
-        MicroScalar::with_signature(
+        TestScalar::with_signature(
             name,
             SignatureBuilder::new()
                 .param(FunctionParameter::new::<i32>("in"))
@@ -1432,7 +1432,7 @@ pub fn test_vector_types() -> crate::Result<()> {
     let instance = env.open(StorageLocation::InMemory)?;
     let conn = instance.connect()?;
 
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "test",
         SignatureBuilder::new()
             .param(FunctionParameter::new::<String>("in"))
@@ -1519,7 +1519,7 @@ pub fn test_vector_set_value() -> crate::Result<()> {
 
     let rt = LogicalType::from_text(&conn, "VARIANT")?;
 
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "to_variant",
         SignatureBuilder::new()
             .param(FunctionParameter::new::<Any>("in"))
@@ -1571,7 +1571,7 @@ pub fn test_vector_reference_input() -> crate::Result<()> {
     let instance = env.open(StorageLocation::InMemory)?;
     let conn = instance.connect()?;
 
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "reference",
         SignatureBuilder::new()
             .param(FunctionParameter::new::<String>("in"))
@@ -1866,7 +1866,7 @@ fn test_flatten_rebuilds_children() -> crate::Result<()> {
     let instance = env.open(StorageLocation::InMemory)?;
     let conn = instance.connect()?;
 
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "flat_list",
         SignatureBuilder::new()
             .param(FunctionParameter::new::<i64>("row"))
@@ -1907,7 +1907,7 @@ fn test_slow_writes_reject_read_only_input() -> crate::Result<()> {
     let instance = env.open(StorageLocation::InMemory)?;
     let conn = instance.connect()?;
 
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "mutate",
         SignatureBuilder::new()
             .param(FunctionParameter::new::<i32>("in"))
@@ -1956,7 +1956,7 @@ fn test_array_reads_use_type_size() -> crate::Result<()> {
     let instance = env.open(StorageLocation::InMemory)?;
     let conn = instance.connect()?;
 
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "arr_sum",
         SignatureBuilder::new()
             .param(FunctionParameter::new::<i64>("row"))
@@ -2250,7 +2250,7 @@ fn test_vector_cast() -> crate::Result<()> {
     let instance = env.open(StorageLocation::InMemory)?;
     let conn = instance.connect()?;
 
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "copy_over",
         SignatureBuilder::new()
             .param(FunctionParameter::new::<String>("in"))
@@ -2294,7 +2294,7 @@ fn test_vector_cast_fails() -> crate::Result<()> {
     let instance = env.open(StorageLocation::InMemory)?;
     let conn = instance.connect()?;
 
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "copy_over_strict",
         SignatureBuilder::new()
             .param(FunctionParameter::new::<String>("in"))
@@ -2339,7 +2339,7 @@ fn test_list_output_child_starts_empty_in_every_callback() -> crate::Result<()> 
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
     conn.config()?
         .set_text("threads", "1", crate::connection::SettingScope::Default)?;
-    MicroScalar::with_signature(
+    TestScalar::with_signature(
         "pair",
         SignatureBuilder::new()
             .param(FunctionParameter::new::<i32>("x"))

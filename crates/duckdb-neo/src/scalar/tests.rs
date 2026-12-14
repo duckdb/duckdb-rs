@@ -217,7 +217,7 @@ fn test_invalid_scalar_function_registration() -> crate::Result<()> {
 }
 
 fn register_lower_collation(conn: &Connection, name: &str, combinable: Option<Value>) -> Result<()> {
-    let mut builder = MicroScalar::create(
+    let mut builder = TestScalar::create(
         name,
         |_ctx, input: Vector<'_, String>, mut output: Vector<'_, String>| {
             let mut writer = output.writer()?;
@@ -288,7 +288,7 @@ fn test_scalar_schema() -> crate::Result<()> {
         .expect_err("the function is not in the default schema");
     assert!(err.to_string().contains("neo_lower"), "{err}");
 
-    let err = MicroScalar::create("lost", |_ctx, _input: Vector<'_, i32>, _output: Vector<'_, i32>| Ok(()))
+    let err = TestScalar::create("lost", |_ctx, _input: Vector<'_, i32>, _output: Vector<'_, i32>| Ok(()))
         .set_schema("no_such_schema")
         .register(&conn)
         .expect_err("the schema must exist");

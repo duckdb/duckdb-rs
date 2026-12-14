@@ -506,7 +506,7 @@ mod test {
         DuckDBType, Parameters,
         environment::{Environment, StorageLocation},
         replacement_scan::{ReplacementScanBuilder, ReplacementScanCallbacks, ReplacementType},
-        scalar::MicroScalar,
+        scalar::TestScalar,
         signature::SignatureBuilder,
         vector::Vector,
     };
@@ -519,7 +519,7 @@ mod test {
         let instance = env.open(StorageLocation::InMemory)?;
         let conn = instance.connect()?;
 
-        MicroScalar::with_signature(
+        TestScalar::with_signature(
             "collection_is_empty",
             SignatureBuilder::new().return_type(bool::logical_type(&conn)?),
             |context, _input, mut output: Vector<'_, bool>| {

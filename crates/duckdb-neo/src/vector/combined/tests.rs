@@ -3,7 +3,7 @@ use crate::{
     Parameters, Result, ToValue,
     data_chunk::DataChunk,
     environment::{Environment, StorageLocation},
-    scalar::MicroScalar,
+    scalar::TestScalar,
     types::{DateValue, DuckDBType, Variant},
     value::Value,
     vector::{StorageKind, Vector, VectorReader},
@@ -290,7 +290,7 @@ fn flat_and_mixed_folds_preserve_nulls_and_indices() -> Result<()> {
 fn combined_iterator_handles_native_dictionary_layouts() -> Result<()> {
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    MicroScalar::create(
+    TestScalar::create(
         "combined_probe",
         |ctx, mut vector: Vector<'_, i32>, mut output: Vector<'_, i32>| {
             if vector.storage_kind() == StorageKind::Other {

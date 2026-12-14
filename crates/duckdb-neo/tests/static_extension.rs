@@ -16,11 +16,27 @@ use duckdb_neo::{
     },
     environment::{Environment, StorageLocation},
     extension::{Extension, register_static_extension},
-    scalar::MicroScalar,
+    scalar::{ScalarFunctionBuilder, ScalarTarget, UnaryScalar},
     signature::{FunctionParameter, SignatureBuilder},
     table_function::{TableBindInput, TableFunctionCallbacks},
-    vector::Vector,
 };
+
+/// Multiplies by a factor.
+struct Times(i32);
+
+impl UnaryScalar for Times {
+    type Input = i32;
+    type Output = i32;
+
+    fn invoke(
+        &self,
+        _: &Context,
+        value: Option<&i32>,
+        target: &mut ScalarTarget<'_, '_, i32>,
+    ) -> duckdb_neo::Result<()> {
+        target.set_option(value.map(|value| value * self.0).as_ref())
+    }
+}
 
 #[duckdb_entrypoint_c_api_v2(extension_name = "neo_static_demo", api_version = "v2.0.1")]
 fn entrypoint(extension: &Extension) -> duckdb_neo::Result<()> {
@@ -34,17 +50,7 @@ fn entrypoint(extension: &Extension) -> duckdb_neo::Result<()> {
         .get(0)?
         .expect("factor was written");
 
-    MicroScalar::create(
-        "neo_static_times_ten",
-        move |_ctx, input: Vector<'_, i32>, mut output: Vector<'_, i32>| {
-            let mut writer = output.writer()?;
-            for (i, item) in input.reader()?.iter().enumerate() {
-                writer.set_option(i, item.map(|value| value * factor).as_ref())?;
-            }
-            Ok(())
-        },
-    )
-    .register(extension)?;
+    ScalarFunctionBuilder::unary("neo_static_times_ten", Times(factor)).register(extension)?;
 
     CopyFunctionBuilder::with_from(
         "neo_static_rows",
@@ -109,14 +115,7 @@ impl TableFunctionCallbacks for SingleRow {
 }
 
 fn register_negate(link: &impl FunctionRegistrar, name: &str) -> duckdb_neo::Result<()> {
-    MicroScalar::create(name, |_ctx, input: Vector<'_, i32>, mut output: Vector<'_, i32>| {
-        let mut writer = output.writer()?;
-        for (i, item) in input.reader()?.iter().enumerate() {
-            writer.set_option(i, item.map(|value| -value).as_ref())?;
-        }
-        Ok(())
-    })
-    .register(link)
+    ScalarFunctionBuilder::unary(name, Times(-1)).register(link)
 }
 
 fn connect() -> duckdb_neo::Result<Connection> {

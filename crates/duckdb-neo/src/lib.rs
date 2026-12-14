@@ -41,6 +41,7 @@ mod bound;
 mod builder_helpers;
 mod handles;
 mod links;
+mod unary;
 
 pub(crate) mod bytes;
 pub(crate) mod ffi_str;

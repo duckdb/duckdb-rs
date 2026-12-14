@@ -1,7 +1,7 @@
 //! User-defined scalar functions.
 //!
-//! Use [`MicroScalar`] for typed unary closures, or implement [`ScalarCallbacks`]
-//! to evaluate input chunks into an output vector.
+//! Implement [`UnaryScalar`] for functions of one argument evaluated row by row, registered with
+//! [`ScalarFunctionBuilder::unary`], or [`ScalarCallbacks`] to evaluate input chunks into an output vector.
 //! Register with [`ScalarFunctionBuilder`]; opt into binding and worker-local
 //! state with [`ScalarBindCallbacks`] and [`ScalarInitCallbacks`]. Functions whose concrete
 //! result type depends on the arguments implement [`ScalarResolveTypesCallbacks`]
@@ -11,9 +11,11 @@ mod bind;
 mod builder;
 mod exec;
 mod init;
-mod micro;
 mod resolve_types;
 mod stats;
+#[cfg(test)]
+mod test_support;
+mod unary;
 
 use std::any::Any;
 
@@ -21,9 +23,11 @@ pub use bind::{ScalarBindCallbacks, ScalarBindInput};
 pub use builder::ScalarFunctionBuilder;
 pub use exec::ScalarExecInput;
 pub use init::{ScalarInitCallbacks, ScalarInitInput};
-pub use micro::MicroScalar;
 pub use resolve_types::{ScalarResolveTypesCallbacks, ScalarResolveTypesInput};
 pub use stats::{ScalarStatsCallbacks, ScalarStatsInput};
+#[cfg(test)]
+pub(crate) use test_support::TestScalar;
+pub use unary::{InputRef, ScalarTarget, Unary, UnaryScalar};
 
 use crate::{
     Result,
