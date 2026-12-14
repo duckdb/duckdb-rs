@@ -229,7 +229,7 @@ mod tests {
 
     use crate::{
         DuckDBType, Parameters,
-        cast::{CastExecInput, CastFunctionBuilder, CastFunctionCallbacks, CastMode},
+        cast::{CastExecInput, CastFunctionBuilder, CastFunctionCallbacks},
         custom_type,
         environment::Environment,
         environment::StorageLocation,
