@@ -4,7 +4,7 @@
 //! appending state or borrowed for scanning. Appended chunks are copied into
 //! storage owned by the collection.
 
-use std::marker::PhantomData;
+use std::{marker::PhantomData, sync::Arc};
 
 use crate::column_data_collection::ColumnParameter::{Named, Positional};
 use crate::connection::HasFactory;
@@ -181,7 +181,7 @@ impl<S: Into<String> + Clone, const N: usize> From<&[(LogicalType, S); N]> for C
 #[drop_handle(ffi::duckdb_v2_column_data_collection_destroy)]
 pub struct ColumnDataCollection<'conn> {
     pub(crate) handle: ffi::duckdb_v2_column_data_collection_handle,
-    pub(crate) logical_types: Vec<LogicalType>,
+    pub(crate) logical_types: Arc<[LogicalType]>,
     pub(crate) column_names: Option<Vec<String>>,
     pub(crate) origin: Option<ffi::duckdb_v2_connection_handle>,
     pub(crate) _marker: PhantomData<&'conn ()>,
@@ -217,7 +217,7 @@ impl<'conn> ColumnDataCollection<'conn> {
         )
         .map(|handle| ColumnDataCollection {
             handle,
-            logical_types,
+            logical_types: logical_types.into(),
             column_names: names,
             origin: link.connection_origin(),
             _marker: PhantomData,

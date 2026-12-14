@@ -37,6 +37,7 @@ struct ReadmeDoctests;
 // Lets the raw handle derives name `::duckdb_neo` inside this crate.
 extern crate self as duckdb_neo;
 
+mod bound;
 mod builder_helpers;
 mod handles;
 mod links;

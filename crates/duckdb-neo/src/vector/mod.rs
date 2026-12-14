@@ -304,15 +304,6 @@ impl<'a, T: NativeElement> Vector<'a, T> {
         self.refresh_buffers()
     }
 
-    /// Replace the row count of a vector whose handle does not carry it, e.g. a nested child.
-    ///
-    /// # Safety
-    /// The vector's storage must hold `len` initialized rows.
-    pub(crate) unsafe fn with_len_unchecked(mut self, len: usize) -> Self {
-        self.len = len;
-        self
-    }
-
     #[inline]
     pub(crate) fn cast_unchecked<U: NativeElement>(self) -> Vector<'a, U> {
         Vector {

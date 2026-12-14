@@ -2428,6 +2428,29 @@ fn set_size_initializes_new_rows() -> crate::Result<()> {
 }
 
 #[test]
+fn set_size_and_fill_null_use_a_known_type_id() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    let mut chunk = DataChunk::create(&conn, &[i64::logical_type(&conn)?], true)?;
+    let handle = chunk.get_vector_at_mut::<i64>(0)?.handle;
+    // SAFETY: the chunk's only vector is an empty BIGINT vector.
+    let mut vector = unsafe {
+        Vector::<i64>::from_known_handle(&handle, super::Access::Writable, Some(0), Some(LogicalTypeID::BigInt))
+    }?;
+    // Debug builds check the known id against the logical type.
+    vector.logical_type.take();
+
+    vector.set_size(3)?;
+    assert!(vector.logical_type.get().is_none());
+    assert_eq!(vector.reader()?.iter().collect::<Vec<_>>(), [Some(&0); 3]);
+
+    vector.writer()?.fill_null()?;
+    assert!(vector.logical_type.get().is_none());
+    assert_eq!(vector.reader()?.iter().collect::<Vec<_>>(), [None; 3]);
+    Ok(())
+}
+
+#[test]
 fn set_size_reinitializes_rows_after_shrinking() -> crate::Result<()> {
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;

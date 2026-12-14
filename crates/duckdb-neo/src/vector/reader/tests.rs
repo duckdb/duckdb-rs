@@ -8,7 +8,7 @@ use crate::{
     scalar::MicroScalar,
     types::{DuckDBType, List},
     value::Value,
-    vector::{RowReader, RowWriter, Selection, StorageKind, Unknown, Vector},
+    vector::{Access, RowReader, RowWriter, Selection, StorageKind, Unknown, Vector},
 };
 
 fn assert_physical_reads(reader: &VectorReader<'_, i32>) -> Result<()> {
@@ -297,7 +297,7 @@ fn reader_lengths_follow_the_wrapper_row_count() -> Result<()> {
     let mut vector = chunk.get_vector_at_mut::<i32>(0)?;
     vector.set_size(3)?;
     // SAFETY: the storage holds three initialized rows.
-    let vector = unsafe { vector.with_len_unchecked(2) };
+    let vector = unsafe { Vector::<i32>::from_known_handle(&vector.handle, Access::Exclusive, Some(2), None) }?;
     let reader = vector.reader()?;
     assert_eq!(reader.len(), 2);
     // SAFETY: set_size zeroed every slot.
@@ -310,7 +310,9 @@ fn reader_lengths_follow_the_wrapper_row_count() -> Result<()> {
             let len = vector.len();
             if vector.storage_kind() == StorageKind::Dictionary && len > 1 {
                 // SAFETY: the storage holds more rows than the shortened wrapper.
-                let vector = unsafe { vector.with_len_unchecked(len - 1) };
+                let vector = unsafe {
+                    Vector::<i32>::from_known_handle(&vector.handle, Access::Exclusive, Some(len - 1), None)
+                }?;
                 let reader = vector.reader()?;
                 let Selection::Dictionary(selection) = reader.selection() else {
                     panic!("dictionary reader must expose its selection");

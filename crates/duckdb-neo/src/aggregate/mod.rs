@@ -11,14 +11,14 @@ use std::{
     collections::HashMap,
     ops::{Index, IndexMut},
     panic::AssertUnwindSafe,
-    sync::OnceLock,
 };
 
 use crate::{
+    bound::Bound,
     builder_helpers::{ArgCount, callback_trampoline},
     ffi,
     handles::AggregateFunctionBuilderHandle,
-    logical_type::{LogicalType, LogicalTypeID},
+    logical_type::LogicalType,
     stats::Stats,
 };
 
@@ -34,7 +34,7 @@ use crate::{
     enums::AggregateFunctionProperty,
     raw::{FromRaw, RawExt},
     signature::SignatureBuilder,
-    vector::{Access, Unknown, Vector, vector_type_id},
+    vector::{Access, Unknown, Vector},
 };
 
 /// Callback-scoped control over an aggregate function's resolved result type.
@@ -150,45 +150,7 @@ impl<'s, T> IntoIterator for &'s States<'_, T> {
     }
 }
 
-/// The bind data of one call site, with facts its callbacks would otherwise ask DuckDB on every call.
-///
-/// The argument and result types of a call site never change, so the first update and finalize
-/// fetch their ids.
-struct Bound<B> {
-    data: B,
-    arg_count: usize,
-    arg_type_ids: OnceLock<Box<[LogicalTypeID]>>,
-    result_type_id: OnceLock<LogicalTypeID>,
-}
-
-// DuckDB compares the bind data of two aggregates whose functions and arguments already match, to
-// find duplicates. The rest of `Bound` follows from those, or is a cache that may be filled in one only.
-impl<B: PartialEq> PartialEq for Bound<B> {
-    fn eq(&self, other: &Self) -> bool {
-        self.data == other.data
-    }
-}
-
-impl<B> Bound<B> {
-    fn arg_type_ids(&self, info: ffi::duckdb_v2_aggregate_function_update_info_handle) -> Result<&[LogicalTypeID]> {
-        if let Some(type_ids) = self.arg_type_ids.get() {
-            return Ok(type_ids);
-        }
-        let type_ids = (0..self.arg_count)
-            .map(|index| vector_type_id(update_arg(info.cast(), index)?))
-            .collect::<Result<Box<[_]>>>()?;
-        Ok(self.arg_type_ids.get_or_init(|| type_ids))
-    }
-
-    fn result_type_id(&self, result: ffi::duckdb_v2_vector_handle) -> Result<LogicalTypeID> {
-        if let Some(type_id) = self.result_type_id.get() {
-            return Ok(*type_id);
-        }
-        let type_id = vector_type_id(result)?;
-        Ok(*self.result_type_id.get_or_init(|| type_id))
-    }
-}
-
+#[inline]
 unsafe fn state_slice<'a, T>(ptr: *const T, count: usize) -> &'a [T] {
     if count == 0 || ptr.is_null() {
         &[]
@@ -209,17 +171,11 @@ fn bind_callback<T: AggregateCallbacks>(
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
 
     let data = T::bind(user_data, context, arguments, ReturnTypeHandle { handle: &result })?;
-    let bound = Bound {
-        data,
-        arg_count,
-        arg_type_ids: OnceLock::new(),
-        result_type_id: OnceLock::new(),
-    };
 
     check_api_call!(
         ffi::duckdb_v2_function_bind_set_bind_data,
         info,
-        &mut into_opaque_eq(bound)
+        &mut into_opaque_eq(Bound::new(data, arg_count))
     )
 }
 
@@ -315,7 +271,7 @@ fn update_callback<T: AggregateCallbacks>(info: ffi::duckdb_v2_aggregate_functio
 
     let row_count = check_api_call!(ffi::duckdb_v2_aggregate_function_update_get_row_count, info, RET)? as usize;
 
-    let update_arg_count = || {
+    let arg_count = Bound::arg_count(bound, || {
         ArgCount::from_func(|pf, pv, nf, nv| {
             check_api_call!(
                 ffi::duckdb_v2_aggregate_function_update_get_arg_count,
@@ -327,15 +283,10 @@ fn update_callback<T: AggregateCallbacks>(info: ffi::duckdb_v2_aggregate_functio
             )
         })
         .map(|counts| counts.total())
-    };
-    let arg_count = match bound {
-        Some(bound) => {
-            debug_assert_eq!(update_arg_count().ok(), Some(bound.arg_count));
-            bound.arg_count
-        }
-        None => update_arg_count()?,
-    };
-    let type_ids = bound.map(|bound| bound.arg_type_ids(info)).transpose()?;
+    })?;
+    let type_ids = bound
+        .map(|bound| bound.arg_type_ids(info.cast(), update_arg))
+        .transpose()?;
     let bind_data = bound.map(|bound| &bound.data);
 
     // SAFETY: DuckDB keeps the update info and its arguments alive until this callback returns,

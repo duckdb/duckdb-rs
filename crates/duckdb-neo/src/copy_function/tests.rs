@@ -13,6 +13,7 @@ use crate::{
     file::{File, FileBuilder, FileSystem},
     logical_type::LogicalTypeID,
     types::FromValue,
+    vector::Unknown,
 };
 
 struct RapidCopy {
@@ -494,6 +495,97 @@ fn test_copy_from_callback_errors() -> crate::Result<()> {
             .unwrap_err();
         assert_eq!(error.code, crate::error::DuckDBError::InputInvalid);
         assert!(error.message.contains(message), "{error}");
+    }
+    Ok(())
+}
+
+/// Writes three batches into its target columns, failing when a column is cast to another type.
+struct TypeProbeSource;
+
+impl CopyFromFunctionCallbacks for TypeProbeSource {
+    type BindData = ();
+    type LocalState = usize;
+    type GlobalState = ();
+
+    fn bind(&self, _context: &Context, _file_path: &str, _bind_info: &super::CopyFromBindInfo) -> crate::Result<()> {
+        Ok(())
+    }
+
+    fn init_local_state(
+        &self,
+        _context: &Context,
+        _bind_data: &(),
+        _global_state: Option<&()>,
+    ) -> crate::Result<Option<usize>> {
+        Ok(Some(0))
+    }
+
+    fn exec(
+        &self,
+        _context: &Context,
+        _bind_data: &(),
+        local_state: Option<&mut usize>,
+        _global_state: Option<&()>,
+        output: &mut DataChunk<'_>,
+    ) -> crate::Result<()> {
+        let batches = local_state.expect("local state must be set");
+        let rows = if *batches < 3 { 1000 } else { 0 };
+        *batches += 1;
+        for column in 0..output.col_count() {
+            let accepted = match output.get_vector_at::<Unknown>(column)?.logical_type().id()? {
+                LogicalTypeID::Integer => {
+                    output.get_vector_at::<i64>(column).is_ok() || output.get_vector_at_mut::<String>(column).is_ok()
+                }
+                LogicalTypeID::Varchar => {
+                    output.get_vector_at::<i32>(column).is_ok() || output.get_vector_at_mut::<i64>(column).is_ok()
+                }
+                other => return Err(crate::Error::invalid_input(format!("unexpected type {other:?}"))),
+            };
+            if accepted {
+                return Err(crate::Error::invalid_input("a column was cast to another type"));
+            }
+            if output.get_vector_at::<Unknown>(column)?.logical_type().id()? == LogicalTypeID::Integer {
+                let mut vector = output.get_vector_at_mut::<i32>(column)?;
+                vector.set_size(rows)?;
+                let mut writer = vector.writer()?;
+                for row in 0..rows {
+                    writer.set(row, &(row as i32))?;
+                }
+            } else {
+                let mut vector = output.get_vector_at_mut::<String>(column)?;
+                vector.set_size(rows)?;
+                let mut writer = vector.writer()?;
+                for row in 0..rows {
+                    writer.set(row, row.to_string().as_str())?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn test_copy_from_cached_types_reject_other_casts() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    CopyFunctionBuilder::new("type_probe", TypeProbeSource).register_from(&conn)?;
+    conn.execute("CREATE TABLE t(i INTEGER, s VARCHAR)", Parameters::None)?;
+
+    // The target columns, and so the output chunk, follow the column list.
+    for columns in ["", "(s, i)", "(s)"] {
+        conn.execute("DELETE FROM t", Parameters::None)?;
+        let sql = format!("COPY t{columns} FROM 'unused.txt' (FORMAT type_probe)");
+        conn.execute(sql.as_str(), Parameters::None)?;
+        let mut result = conn.query(
+            "SELECT count(*)::BIGINT, count(i)::BIGINT, sum(s::INTEGER)::BIGINT FROM t",
+            Parameters::None,
+        )?;
+        let chunk = result.next_chunk()?.expect("one row");
+        let counts = (0..3)
+            .map(|column| Ok(*chunk.get_vector_at::<i64>(column)?.reader()?.get(0)?.unwrap()))
+            .collect::<crate::Result<Vec<_>>>()?;
+        let expected_i = if columns == "(s)" { 0 } else { 3000 };
+        assert_eq!(counts, [3000, expected_i, 3 * 999 * 1000 / 2], "{columns}");
     }
     Ok(())
 }

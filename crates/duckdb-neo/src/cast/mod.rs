@@ -27,22 +27,23 @@ fn exec_callback<T: CastFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_cast_function_exec_info_handle,
 ) -> Result<()> {
-    let user_data = get_callback_data!(&T, ffi::duckdb_v2_cast_function_exec_get_user_data, info)?;
+    let cast = get_callback_data!(&Cast<T>, ffi::duckdb_v2_cast_function_exec_get_user_data, info)?;
     // Vectors of nested casts, e.g. a LIST child, do not carry their row count.
     let row_count = check_api_call!(ffi::duckdb_v2_cast_function_exec_get_row_count, info, RET)? as usize;
 
-    let input = Vector::<T::InputType>::from_handle(
-        &check_api_call!(ffi::duckdb_v2_cast_function_exec_get_input, info, RET)?,
-        Access::Exclusive,
-    )?;
-    // SAFETY: DuckDB hands the cast an input holding `row_count` rows.
-    let input = unsafe { input.with_len_unchecked(row_count) };
+    let input_handle = check_api_call!(ffi::duckdb_v2_cast_function_exec_get_input, info, RET)?;
+    // SAFETY: DuckDB hands the cast an input holding `row_count` rows, and only runs a cast on
+    // vectors of the type ids it was registered for.
+    let input = unsafe {
+        Vector::<T::InputType>::from_known_handle(&input_handle, Access::Exclusive, Some(row_count), cast.input_type_id)
+    }?;
 
     let mode = check_api_call!(ffi::duckdb_v2_cast_function_exec_get_mode, info, RET)?.try_into()?;
-    let mut output = Vector::<T::OutputType>::from_handle(
-        &check_api_call!(ffi::duckdb_v2_cast_function_exec_get_output, info, RET)?,
-        Access::Writable,
-    )?;
+    let output_handle = check_api_call!(ffi::duckdb_v2_cast_function_exec_get_output, info, RET)?;
+    // SAFETY: likewise for the output.
+    let mut output = unsafe {
+        Vector::<T::OutputType>::from_known_handle(&output_handle, Access::Writable, None, cast.output_type_id)
+    }?;
     if output.is_writable() {
         if output.len() != row_count {
             output.set_size(row_count)?;
@@ -53,7 +54,22 @@ fn exec_callback<T: CastFunctionCallbacks>(
         }
     }
 
-    T::exec(user_data, context, mode, input, output)
+    T::exec(&cast.implementation, context, mode, input, output)
+}
+
+/// A cast implementation with the type ids of the vectors DuckDB runs it on.
+#[derive(Debug)]
+struct Cast<T> {
+    implementation: T,
+    input_type_id: Option<LogicalTypeID>,
+    output_type_id: Option<LogicalTypeID>,
+}
+
+/// The type id of every vector a cast registered for `logical_type` runs on, if DuckDB guarantees one.
+///
+/// DuckDB looks up a cast by the type id of its source and target, falling back to casts registered for `ANY`.
+fn cast_type_id(logical_type: &LogicalType) -> Option<LogicalTypeID> {
+    logical_type.id().ok().filter(|type_id| *type_id != LogicalTypeID::Any)
 }
 
 fn validate_cast_type<T: NativeElement>(logical_type: &LogicalType) -> Result<()> {
@@ -83,17 +99,22 @@ pub struct CastFunctionBuilder<T: CastFunctionCallbacks> {
     source_type: LogicalType,
     target_type: LogicalType,
     implicit_cast_cost: i64,
-    user_data: OpaqueHandle<T>,
+    user_data: OpaqueHandle<Cast<T>>,
 }
 
 impl<T: CastFunctionCallbacks> CastFunctionBuilder<T> {
     /// Create an explicit-only cast builder for a source and target type.
     pub fn new(source_type: LogicalType, target_type: LogicalType, implementation: T) -> Self {
+        let cast = Cast {
+            implementation,
+            input_type_id: cast_type_id(&source_type),
+            output_type_id: cast_type_id(&target_type),
+        };
         Self {
             source_type,
             target_type,
             implicit_cast_cost: -1,
-            user_data: OpaqueHandle::new(implementation),
+            user_data: OpaqueHandle::new(cast),
         }
     }
 
@@ -176,6 +197,11 @@ pub trait CastFunctionCallbacks: Send + Sync + 'static {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
     use crate::{
         DuckDBType, Parameters,
         cast::{CastFunctionBuilder, CastFunctionCallbacks, CastMode},
@@ -435,6 +461,64 @@ mod tests {
             }
             Ok(())
         }
+    }
+
+    /// Parses temperatures without a typed signature, failing when a vector is cast to another type.
+    struct UntypedCast {
+        calls: Arc<AtomicUsize>,
+    }
+
+    impl CastFunctionCallbacks for UntypedCast {
+        type InputType = crate::vector::Unknown;
+        type OutputType = crate::vector::Unknown;
+
+        fn exec(
+            &self,
+            _context: &crate::connection::Context,
+            _mode: CastMode,
+            input: crate::vector::Vector<'_, Self::InputType>,
+            output: crate::vector::Vector<'_, Self::OutputType>,
+        ) -> crate::Result<()> {
+            self.calls.fetch_add(1, Ordering::Relaxed);
+            if input.cast_ref::<i32>().is_ok() || output.cast_ref::<f64>().is_ok() || output.cast_ref::<i32>().is_ok() {
+                return Err(crate::Error::invalid_input("a vector was cast to another type"));
+            }
+            let reader = input.cast_ref::<String>()?.reader()?;
+            let mut output = output.cast::<f32>()?;
+            let mut writer = output.writer()?;
+            for i in 0..reader.len() {
+                match reader.get(i)? {
+                    Some(value) => writer.set(i, &value.parse::<f32>().unwrap())?,
+                    None => writer.set_null(i)?,
+                }
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn test_cast_cached_types_reject_other_casts() -> crate::Result<()> {
+        let env = Environment::new()?;
+        let conn = env.open(StorageLocation::InMemory)?.connect()?;
+        custom_type::CustomType::new("TEMPERATURE", f32::logical_type(&conn)?).register(&conn)?;
+        let calls = Arc::new(AtomicUsize::new(0));
+        CastFunctionBuilder::new(
+            String::logical_type(&conn)?,
+            f32::logical_type(&conn)?.with_alias(&conn, "TEMPERATURE")?,
+            UntypedCast { calls: calls.clone() },
+        )
+        .register(&conn)?;
+
+        // Several chunks, and LIST children, so the cast runs on many vectors.
+        let rows = query_strings(
+            &conn,
+            "SELECT sum(i::VARCHAR::TEMPERATURE::FLOAT)::VARCHAR FROM range(5000) t(i)",
+        )?;
+        assert_eq!(rows, [Some("12497500.0".to_string())]);
+        let rows = query_strings(&conn, "SELECT ['1', NULL, '2']::TEMPERATURE[]::VARCHAR")?;
+        assert_eq!(rows, [Some("[1.0, NULL, 2.0]".to_string())]);
+        assert!(calls.load(Ordering::Relaxed) > 2);
+        Ok(())
     }
 
     #[test]

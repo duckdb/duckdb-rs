@@ -14,6 +14,7 @@ use crate::ffi;
 
 use crate::bind_arguments::ArgumentCounts;
 use crate::bind_arguments::BindArguments;
+use crate::bound::Bound;
 use crate::builder_helpers::{
     ArgCount, OpaqueHandle, callback_trampoline, get_callback_data, into_opaque, into_opaque_eq, register_callback,
 };
@@ -56,12 +57,13 @@ fn bind_callback<T: ScalarBindCallbacks>(
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
     let arguments = BindArguments::new(&info);
+    let arg_count = arguments.len()?;
     let data = T::bind(user_data, context, arguments)?;
 
     check_api_call!(
         ffi::duckdb_v2_scalar_function_bind_set_bind_data,
         result,
-        &mut into_opaque_eq(data)
+        &mut into_opaque_eq(Bound::new(data, arg_count))
     )
 }
 
@@ -71,10 +73,11 @@ fn init_callback<T: ScalarInitCallbacks>(
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_scalar_function_init_get_user_data, info)?;
     let bind_data = get_callback_data!(
-        Option<&T::BindData>,
+        Option<&Bound<T::BindData>>,
         ffi::duckdb_v2_scalar_function_init_get_bind_data,
         info
-    )?;
+    )?
+    .map(|bound| &bound.data);
     let result = T::init(user_data, context, bind_data)?;
 
     check_api_call!(
@@ -98,8 +101,8 @@ fn exec_callback<T: ScalarCallbacks>(
     info: ffi::duckdb_v2_scalar_function_exec_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_scalar_function_exec_get_user_data, info)?;
-    let bind_data = get_callback_data!(
-        Option<&T::BindData>,
+    let bound = get_callback_data!(
+        Option<&Bound<T::BindData>>,
         ffi::duckdb_v2_scalar_function_exec_get_bind_data,
         info
     )?;
@@ -110,20 +113,30 @@ fn exec_callback<T: ScalarCallbacks>(
     )?;
 
     let result_handle = check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_result, info, RET)?;
-    let result_vec = Vector::from_handle(&result_handle, Access::Writable)?;
+    let result_type_id = bound.map(|bound| bound.result_type_id(result_handle)).transpose()?;
+    // SAFETY: the result type of a call site never changes.
+    let result_vec = unsafe { Vector::from_known_handle(&result_handle, Access::Writable, None, result_type_id) }?;
 
-    let arg_count = ArgCount::from_func(|pf, pv, nf, nv| {
-        check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_arg_count, info, pf, pv, nf, nv)
+    let arg_count = Bound::arg_count(bound, || {
+        ArgCount::from_func(|pf, pv, nf, nv| {
+            check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_arg_count, info, pf, pv, nf, nv)
+        })
+        .map(|counts| counts.total())
     })?;
+    let type_ids = bound
+        .map(|bound| bound.arg_type_ids(info.cast(), exec_arg))
+        .transpose()?;
+    let bind_data = bound.map(|bound| &bound.data);
     let row_count = check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_row_count, info, RET)? as usize;
 
-    // SAFETY: DuckDB keeps the exec info and its arguments alive until this callback returns.
+    // SAFETY: DuckDB keeps the exec info and its arguments alive until this callback returns,
+    // and the call site's bind data keeps its argument types.
     let mut collection = unsafe {
         VectorCollection::arguments(
             info.cast(),
-            arg_count.total(),
+            arg_count,
             exec_arg,
-            None,
+            type_ids,
             Access::Exclusive,
             RowCount::Fixed(row_count),
         )
@@ -140,10 +153,11 @@ fn stats_callback<T: ScalarStatsCallbacks>(
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_scalar_function_stats_get_user_data, info)?;
     let bind_data = get_callback_data!(
-        Option<&T::BindData>,
+        Option<&Bound<T::BindData>>,
         ffi::duckdb_v2_scalar_function_stats_get_bind_data,
         info
-    )?;
+    )?
+    .map(|bound| &bound.data);
 
     let mut stats = check_api_call!(ffi::duckdb_v2_scalar_function_stats_get_result_stats, info, RET)
         // SAFETY: DuckDB keeps the result statistics alive until this callback returns.
