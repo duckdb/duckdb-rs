@@ -159,6 +159,12 @@ fn statistics_callback<T: CopyToStatisticsCallbacks>(
     Ok(())
 }
 
+fn file_size_callback<T: CopyToFileSizeCallbacks>(info: ffi::duckdb_v2_copy_to_statistics_info_handle) -> Result<()> {
+    let size = T::file_size()?;
+
+    check_api_call!(ffi::duckdb_v2_copy_to_statistics_set_file_size, info, size as u64)
+}
+
 fn flush_to_callback<T: CopyToFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_copy_to_flush_info_handle,
@@ -218,6 +224,7 @@ pub struct CopyFunctionBuilder<T> {
     name: String,
     fallback_file_extension: Option<String>,
     statistics_callback: ffi::duckdb_v2_copy_to_statistics_callback_fn,
+    file_size_callback: ffi::duckdb_v2_copy_to_file_size_callback_fn,
 }
 
 impl<T> CopyFunctionBuilder<T> {
@@ -275,6 +282,21 @@ impl<T: CopyToStatisticsCallbacks> CopyFunctionBuilder<T> {
             T = CopyToStatisticsCallbacks,
             args = (info: ffi::duckdb_v2_copy_to_statistics_info_handle),
             exec = statistics_callback,
+        };
+        self
+    }
+}
+
+impl<T: CopyToFileSizeCallbacks> CopyFunctionBuilder<T> {
+    /// Report the statistics of each written file through [`CopyToStatisticsCallbacks`].
+    ///
+    /// Without this DuckDB rejects `COPY ... TO` statements that ask for `RETURN_STATS`.
+    pub fn with_file_size(mut self) -> Self {
+        self.file_size_callback = callback_trampoline! {
+            T = CopyToFileSizeCallbacks,
+            context = none,
+            args = (info: ffi::duckdb_v2_copy_to_statistics_info_handle),
+            exec = file_size_callback,
         };
         self
     }
@@ -709,6 +731,10 @@ pub trait CopyToFunctionCallbacks: Send + Sync + 'static {
 
     /// **Finalize:** finish and close the output after all batches are flushed.
     fn finalize(&self, context: &Context, bind_data: &Self::BindData, init_data: &Self::InitData) -> Result<()>;
+}
+
+pub trait CopyToFileSizeCallbacks: CopyToFunctionCallbacks {
+    fn file_size() -> Result<usize>;
 }
 
 /// Reports the statistics of each file a `COPY ... TO` format writes.

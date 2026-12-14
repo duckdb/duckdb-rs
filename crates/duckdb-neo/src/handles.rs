@@ -143,6 +143,12 @@ define_handle! {
     },
 }
 
+impl TableFunctionBuilderHandle {
+    pub(crate) fn create<F: HasFactory + ?Sized>(link: &F) -> crate::Result<Self> {
+        check_api_call!(ffi::duckdb_v2_table_function_create, link.factory()?.raw(), RET).map(Self)
+    }
+}
+
 define_handle! {
     name: CustomOptionBuilderHandle,
     link: CustomOptionBuilderLink,
@@ -269,6 +275,20 @@ define_handle! {
     registerers: {
         Connection => ffi::duckdb_v2_connection_register_multi_file_function,
         Extension => ffi::duckdb_v2_extension_register_multi_file_function,
+    },
+}
+
+define_handle! {
+    name: VirtualCatalogFunctionHandle,
+    link: VirtualCatalogFunctionLink,
+    create: create_vcatalog_handle,
+    register: register_vcatalog_handle,
+    handle: ffi::duckdb_v2_vcatalog_handle,
+    destroy: ffi::duckdb_v2_vcatalog_destroy,
+    factory: ffi::duckdb_v2_vcatalog_create,
+    registerers: {
+        Connection => ffi::duckdb_v2_connection_register_vcatalog,
+        Extension => ffi::duckdb_v2_extension_register_vcatalog,
     },
 }
 

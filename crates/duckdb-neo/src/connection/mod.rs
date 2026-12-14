@@ -240,6 +240,7 @@ mod sealed {
         + MultiFileFunctionLink
         + ReplacementScanBuilderLink
         + ConnectionOrigin
+        + VirtualCatalogFunctionLink
     {
     }
 
