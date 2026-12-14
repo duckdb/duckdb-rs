@@ -112,6 +112,26 @@ pub trait RowWriter {
     /// Make a row SQL NULL, along with the descendants DuckDB requires to be NULL.
     fn set_null(&mut self, row: usize) -> Result<()>;
 
+    /// [`Self::set`] without checking `row`; leaf writers skip the check.
+    ///
+    /// # Safety
+    /// `row` must be less than [`Self::len`].
+    #[doc(hidden)]
+    #[inline(always)]
+    unsafe fn set_unchecked(&mut self, row: usize, value: &Self::Value) -> Result<()> {
+        self.set(row, value)
+    }
+
+    /// [`Self::set_null`] without checking `row`; leaf writers skip the check.
+    ///
+    /// # Safety
+    /// `row` must be less than [`Self::len`].
+    #[doc(hidden)]
+    #[inline(always)]
+    unsafe fn set_null_unchecked(&mut self, row: usize) -> Result<()> {
+        self.set_null(row)
+    }
+
     /// Write a row; `None` writes SQL NULL.
     #[inline]
     fn set_option(&mut self, row: usize, value: Option<&Self::Value>) -> Result<()> {
@@ -267,6 +287,18 @@ impl<T: WritableNativeElement> RowWriter for VectorWriter<'_, T> {
     #[inline(always)]
     fn set_option(&mut self, row: usize, value: Option<&T::Write>) -> Result<()> {
         VectorWriter::set_option(self, row, value)
+    }
+
+    #[inline(always)]
+    unsafe fn set_unchecked(&mut self, row: usize, value: &T::Write) -> Result<()> {
+        // SAFETY: the caller guarantees bounds.
+        unsafe { VectorWriter::set_unchecked(self, row, value) }
+    }
+
+    #[inline(always)]
+    unsafe fn set_null_unchecked(&mut self, row: usize) -> Result<()> {
+        // SAFETY: the caller guarantees bounds.
+        unsafe { VectorWriter::set_null_unchecked(self, row) }
     }
 
     unsafe fn resize_rows(&mut self, len: usize) -> Result<()> {

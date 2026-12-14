@@ -307,7 +307,7 @@ mod test {
     use crate::connection::{Connection, Context};
     use crate::data_chunk::VectorCollection;
     use crate::environment::{Environment, StorageLocation};
-    use crate::scalar::MicroScalar;
+    use crate::scalar::TestScalar;
     use crate::vector::Vector;
 
     use super::*;
@@ -348,7 +348,7 @@ mod test {
             ))
             .param(FunctionParameter::with_default("param3", 42_i32))
             .return_type(u64::logical_type(&conn)?);
-        MicroScalar::with_signature("typed", sig, default_parameter).register(&conn)?;
+        TestScalar::with_signature("typed", sig, default_parameter).register(&conn)?;
 
         let mut result = conn.query(
             "SELECT parameter_types::VARCHAR, return_type FROM duckdb_functions() WHERE function_name = 'typed'",
@@ -377,7 +377,7 @@ mod test {
                 ..SignatureBuilder::new()
             }
             .return_type(u64::logical_type(&conn)?);
-            MicroScalar::with_signature(name, signature, vararg).register(&conn)?;
+            TestScalar::with_signature(name, signature, vararg).register(&conn)?;
             assert_eq!(query_u64(&conn, &format!("SELECT {name}()"))?, Some(0));
         }
         Ok(())
@@ -399,7 +399,7 @@ mod test {
         };
         let env = Environment::new()?;
         let conn = env.open(StorageLocation::InMemory)?.connect()?;
-        let error = MicroScalar::with_signature("invalid_return", signature, vararg)
+        let error = TestScalar::with_signature("invalid_return", signature, vararg)
             .register(&conn)
             .expect_err("logical type errors must propagate");
         assert_eq!(error.message, "invalid return type");
@@ -418,7 +418,7 @@ mod test {
             .param(FunctionParameter::with_default("param3", 42_i32))
             .return_type(u64::logical_type(&conn)?);
 
-        MicroScalar::with_signature("test", sig, default_parameter).register(&conn)?;
+        TestScalar::with_signature("test", sig, default_parameter).register(&conn)?;
 
         assert_eq!(query_u64(&conn, "SELECT test(10, 'AA')")?, Some(45));
         assert_eq!(query_u64(&conn, "SELECT test(10, 'AA', 7)")?, Some(10));
@@ -438,7 +438,7 @@ mod test {
             .param(FunctionParameter::with_default("param3", 42_i32).kind(FunctionParameterKind::Named))
             .return_type(u64::logical_type(&conn)?);
 
-        MicroScalar::with_signature("test", sig, default_parameter).register(&conn)?;
+        TestScalar::with_signature("test", sig, default_parameter).register(&conn)?;
 
         assert_eq!(query_u64(&conn, "SELECT test(10, 'AA')")?, Some(45));
         assert_eq!(query_u64(&conn, "SELECT test(10, 'AA', param3 := 7)")?, Some(10));
@@ -459,7 +459,7 @@ mod test {
             .param(FunctionParameter::vararg::<i32>("param3"))
             .return_type(u64::logical_type(&conn)?);
 
-        MicroScalar::with_signature("test", sig, vararg).register(&conn)?;
+        TestScalar::with_signature("test", sig, vararg).register(&conn)?;
 
         assert_eq!(
             query_u64(&conn, "SELECT test(10, 'AA', 1, 2, 3, 4, 5, 6, 7, 8, 9)")?,
@@ -484,7 +484,7 @@ mod test {
         let signature = SignatureBuilder::new()
             .param(FunctionParameter::with_type("x", LogicalType::from_text(&conn, "INTEGER")?).default_value(42_i64))
             .return_type(i32::logical_type(&conn)?);
-        MicroScalar::with_signature("typed_default", signature, identity).register(&conn)?;
+        TestScalar::with_signature("typed_default", signature, identity).register(&conn)?;
 
         assert_eq!(query_u64(&conn, "SELECT typed_default()::UBIGINT")?, Some(42));
         assert_eq!(query_u64(&conn, "SELECT typed_default(7)::UBIGINT")?, Some(7));
@@ -498,7 +498,7 @@ mod test {
         if let Some(docs) = docs {
             signature = signature.documentation(docs);
         }
-        MicroScalar::with_signature(name, signature, identity).register(conn)
+        TestScalar::with_signature(name, signature, identity).register(conn)
     }
 
     /// Returns `description`, `examples` and `categories` from `duckdb_functions()` as text.

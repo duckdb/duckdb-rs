@@ -3,11 +3,13 @@
 
 use duckdb_neo::{
     Parameters, Result,
-    connection::Connection,
+    connection::{Connection, Context},
+    data_chunk::VectorCollection,
     environment::{Environment, StorageLocation},
-    scalar::MicroScalar,
+    scalar::{ScalarCallbacks, ScalarFunctionBuilder, ScalarTarget, UnaryScalar},
+    signature::{FunctionParameter, SignatureBuilder},
     types::{Decimal, UuidValueRaw},
-    vector::{ReadableNativeElement, Vector, WritableNativeElement},
+    vector::{Unknown, Vector},
 };
 
 fn execute(conn: &Connection, sql: &str) -> Result<Vec<i64>> {
@@ -27,39 +29,65 @@ fn execute(conn: &Connection, sql: &str) -> Result<Vec<i64>> {
     Ok(rows)
 }
 
-fn register_copy<T>(conn: &Connection, name: &str) -> Result<()>
-where
-    T: duckdb_neo::DuckDBType + ReadableNativeElement + WritableNativeElement<Write = T> + 'static,
-    for<'a> T::Ref<'a>: std::ops::Deref<Target = T>,
-{
-    MicroScalar::create(name, |_ctx, input: Vector<'_, T>, mut output: Vector<'_, T>| {
-        let reader = input.reader()?;
-        let mut writer = output.writer()?;
-        for (row, value) in reader.iter().enumerate() {
-            writer.set_option(row, value.as_deref())?;
+/// Copies values through the typed reader and writer.
+macro_rules! copy_values {
+    ($name:ident, $type:ty) => {
+        struct $name;
+
+        impl UnaryScalar for $name {
+            type Input = $type;
+            type Output = $type;
+
+            fn invoke(
+                &self,
+                _: &Context,
+                value: Option<&$type>,
+                target: &mut ScalarTarget<'_, '_, $type>,
+            ) -> Result<()> {
+                target.set_option(value)
+            }
         }
-        Ok(())
-    })
-    .register(conn)
+    };
 }
 
+copy_values!(CopyUuid, UuidValueRaw);
+copy_values!(CopyDecimal, Decimal<38, 2>);
+
 /// Copies wide decimals through their physical slots, which DuckDB aligns to 8 bytes only.
+struct CopySlots;
+
+impl ScalarCallbacks for CopySlots {
+    type BindData = ();
+    type InitData = ();
+
+    fn exec(
+        &self,
+        _: &Context,
+        _: Option<&()>,
+        _: Option<&mut ()>,
+        input: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
+    ) -> Result<()> {
+        let input = input.get_vector_at::<Decimal<38, 2>>(0)?;
+        let reader = input.reader()?;
+        // SAFETY: the scanned column has no NULLs, so every slot is initialized.
+        let slots: &[Decimal<38, 2>] = unsafe { reader.as_slice() }.expect("DECIMAL exposes its slots");
+        let selection = reader.selection();
+        let mut output = output.cast::<Decimal<38, 2>>()?;
+        output.set_size(reader.len())?;
+        let mut writer = output.writer()?;
+        for row in 0..reader.len() {
+            writer.set(row, &slots[selection.index(row)])?;
+        }
+        Ok(())
+    }
+}
+
 fn register_slot_copy(conn: &Connection) -> Result<()> {
-    MicroScalar::create(
-        "copy_decimal_slots",
-        |_ctx, input: Vector<'_, Decimal<38, 2>>, mut output: Vector<'_, Decimal<38, 2>>| {
-            let reader = input.reader()?;
-            // SAFETY: the scanned column has no NULLs, so every slot is initialized.
-            let slots: &[Decimal<38, 2>] = unsafe { reader.as_slice() }.expect("DECIMAL exposes its slots");
-            let selection = reader.selection();
-            let mut writer = output.writer()?;
-            for row in 0..reader.len() {
-                writer.set(row, &slots[selection.index(row)])?;
-            }
-            Ok(())
-        },
-    )
-    .register(conn)
+    let signature = SignatureBuilder::new()
+        .param(FunctionParameter::new::<Decimal<38, 2>>("input"))
+        .return_type(<Decimal<38, 2> as duckdb_neo::DuckDBType>::logical_type(conn)?);
+    ScalarFunctionBuilder::new("copy_decimal_slots", signature, CopySlots).register(conn)
 }
 
 #[test]
@@ -75,8 +103,8 @@ fn scans_of_uncompressed_wide_values_round_trip() -> Result<()> {
         "CREATE TABLE t AS SELECT uuid() AS u, (i * 1000000007)::DECIMAL(38, 2) AS d FROM range(100000) t(i)",
     )?;
     execute(&conn, "CHECKPOINT")?;
-    register_copy::<UuidValueRaw>(&conn, "copy_uuid")?;
-    register_copy::<Decimal<38, 2>>(&conn, "copy_decimal")?;
+    ScalarFunctionBuilder::unary("copy_uuid", CopyUuid).register(&conn)?;
+    ScalarFunctionBuilder::unary("copy_decimal", CopyDecimal).register(&conn)?;
     register_slot_copy(&conn)?;
     let counts = execute(
         &conn,

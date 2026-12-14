@@ -1,7 +1,7 @@
 //! User-defined scalar functions.
 //!
-//! Use [`MicroScalar`] for typed unary closures, or implement [`ScalarCallbacks`]
-//! to evaluate input chunks into an output vector.
+//! Implement [`UnaryScalar`] for functions of one argument evaluated row by row, registered with
+//! [`ScalarFunctionBuilder::unary`], or [`ScalarCallbacks`] to evaluate input chunks into an output vector.
 //! Register with [`ScalarFunctionBuilder`]; opt into binding and worker-local
 //! state with [`ScalarBindCallbacks`] and [`ScalarInitCallbacks`]. Functions whose concrete
 //! result type depends on the arguments implement [`ScalarResolveTypesCallbacks`]
@@ -15,7 +15,7 @@ use crate::ffi;
 use crate::bind_arguments::ArgumentCounts;
 use crate::bind_arguments::BindArguments;
 use crate::builder_helpers::{
-    ArgCount, OpaqueHandle, callback_trampoline, get_callback_data, into_opaque, into_opaque_eq, register_callback,
+    ArgCount, OpaqueHandle, callback_trampoline, get_callback_data, into_opaque, into_opaque_eq,
 };
 use crate::data_chunk::{RowCount, VectorCollection};
 use crate::enums::FunctionProperty;
@@ -30,8 +30,13 @@ use crate::{
     raw::{FromRaw, RawExt},
 };
 
-mod micro;
-pub use micro::MicroScalar;
+mod unary;
+pub use unary::{InputRef, ScalarTarget, Unary, UnaryScalar};
+
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::TestScalar;
 
 fn resolve_types_callback<T: ScalarResolveTypesCallbacks>(
     context: &Context,
@@ -174,6 +179,7 @@ pub struct ScalarFunctionBuilder<T: ScalarCallbacks> {
     signature: SignatureBuilder,
     properties: HashMap<ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY, ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE>,
     user_data: OpaqueHandle<T>,
+    exec_callback: ffi::duckdb_v2_scalar_function_exec_callback_fn,
     bind_callback: ffi::duckdb_v2_scalar_function_bind_callback_fn,
     init_callback: ffi::duckdb_v2_scalar_function_init_callback_fn,
     resolve_types_callback: ffi::duckdb_v2_scalar_function_resolve_types_callback_fn,
@@ -245,6 +251,11 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
             signature,
             properties: HashMap::new(),
             user_data: OpaqueHandle::new(implementation),
+            exec_callback: callback_trampoline! {
+                T = ScalarCallbacks,
+                args = (info: ffi::duckdb_v2_scalar_function_exec_info_handle),
+                exec = exec_callback,
+            },
             bind_callback: None,
             init_callback: None,
             resolve_types_callback: None,
@@ -297,13 +308,11 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
             )?;
         }
 
-        register_callback! {
-            T = ScalarCallbacks,
-            cb = ffi::duckdb_v2_scalar_function_set_exec_callback,
-            handle = handle.raw(),
-            args = (info: ffi::duckdb_v2_scalar_function_exec_info_handle),
-            exec = exec_callback,
-        }?;
+        check_api_call!(
+            ffi::duckdb_v2_scalar_function_set_exec_callback,
+            handle.raw(),
+            self.exec_callback
+        )?;
 
         // Only registered through `with_resolve_types`, so that DuckDB rejects
         // an ANY return type no callback resolves.

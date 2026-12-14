@@ -442,7 +442,7 @@ mod tests {
         connection::HasFactory,
         environment::{Environment, StorageLocation},
         error::DuckDBError,
-        scalar::MicroScalar,
+        scalar::TestScalar,
         signature::{FunctionParameter, SignatureBuilder},
         types::{BigNumValue, DuckDBType, List},
         value::ValueInput,
@@ -486,7 +486,7 @@ mod tests {
         assert_length_mismatches_rejected(&conn)?;
 
         // The same check through a callback context.
-        MicroScalar::with_signature(
+        TestScalar::with_signature(
             "length_check",
             SignatureBuilder::new()
                 .param(FunctionParameter::new::<i32>("x"))

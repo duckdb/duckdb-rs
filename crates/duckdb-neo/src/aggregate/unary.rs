@@ -6,12 +6,7 @@
 //! of 64 valid or NULL rows skip per-row validity checks, an update whose rows all share one state
 //! keeps it in registers, and the result vector is not zero-filled before every row is written.
 
-use std::{
-    any::Any,
-    borrow::Borrow,
-    ptr::NonNull,
-    sync::atomic::{AtomicBool, Ordering},
-};
+use std::{any::Any, ptr::NonNull};
 
 use super::{AggregateCallbacks, AggregateFunctionBuilder, Bound, ReturnTypeHandle, States, state_slice, update_arg};
 use crate::{
@@ -24,11 +19,8 @@ use crate::{
     error::Error,
     ffi,
     signature::{FunctionParameter, SignatureBuilder, TypeDeclaration},
-    types::{List, Map},
-    vector::{
-        Access, CONSTANT_SELECTION_LEN, NativeElement, RowReader, RowWriter, StorageKind, Unknown, Vector, WithReader,
-        WithWriter, storage_kind, vector_len,
-    },
+    unary::{read_argument, with_reader, write_result},
+    vector::{RowReader, RowTarget, RowWriter, Unknown, Vector, WithReader, WithWriter},
 };
 
 /// The value of one non-NULL input row of a [`UnaryAggregate`], to name in [`UnaryAggregate::update`].
@@ -38,101 +30,18 @@ use crate::{
 pub type InputRef<'a, U> = <<<U as UnaryAggregate>::Input as WithReader>::Reader<'a> as RowReader>::Item<'a>;
 
 /// The result row of one group, written by [`UnaryAggregate::finalize`].
-pub struct AggregateTarget<'a, 'w, T: WithWriter + 'w> {
-    writer: &'a mut T::Writer<'w>,
-    row: usize,
-    written: bool,
-}
-
-impl<'w, T: WithWriter + 'w> AggregateTarget<'_, 'w, T> {
-    /// Write the group's result.
-    #[inline(always)]
-    pub fn set(&mut self, value: &<T::Writer<'w> as RowWriter>::Value) -> Result<()> {
-        self.writer.set(self.row, value)?;
-        self.written = true;
-        Ok(())
-    }
-
-    /// Make the group's result NULL.
-    #[inline(always)]
-    pub fn set_null(&mut self) -> Result<()> {
-        self.writer.set_null(self.row)?;
-        self.written = true;
-        Ok(())
-    }
-
-    /// Write the group's result; `None` writes NULL.
-    #[inline(always)]
-    pub fn set_option(&mut self, value: Option<&<T::Writer<'w> as RowWriter>::Value>) -> Result<()> {
-        match value {
-            Some(value) => self.set(value),
-            None => self.set_null(),
-        }
-    }
-}
-
-impl<'w, T> AggregateTarget<'_, 'w, List<T>>
-where
-    T: WithWriter + for<'x> Borrow<<T::Writer<'x> as RowWriter>::Value> + 'w,
-{
-    /// Write the group's result as a `LIST` of `values`, without collecting them first; `None` is a NULL element.
-    #[inline]
-    pub fn set_elements<'v, I>(&mut self, values: I) -> Result<()>
-    where
-        I: IntoIterator<Item = Option<&'v <T::Writer<'w> as RowWriter>::Value>>,
-        <T::Writer<'w> as RowWriter>::Value: 'v,
-    {
-        self.writer.set_elements(self.row, values)?;
-        self.written = true;
-        Ok(())
-    }
-}
-
-impl<'w, K, V> AggregateTarget<'_, 'w, Map<K, V>>
-where
-    K: WithWriter + for<'x> Borrow<<K::Writer<'x> as RowWriter>::Value> + 'w,
-    V: WithWriter + for<'x> Borrow<<V::Writer<'x> as RowWriter>::Value> + 'w,
-{
-    /// Write the group's result as a `MAP` of `entries`, without collecting them first; `None` is a NULL value.
-    #[inline]
-    pub fn set_entries<'v, I>(&mut self, entries: I) -> Result<()>
-    where
-        I: IntoIterator<
-            Item = (
-                &'v <K::Writer<'w> as RowWriter>::Value,
-                Option<&'v <V::Writer<'w> as RowWriter>::Value>,
-            ),
-        >,
-        <K::Writer<'w> as RowWriter>::Value: 'v,
-        <V::Writer<'w> as RowWriter>::Value: 'v,
-    {
-        self.writer.set_entries(self.row, entries)?;
-        self.written = true;
-        Ok(())
-    }
-}
-
-impl<'w, T: WithWriter + 'w> std::fmt::Debug for AggregateTarget<'_, 'w, T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AggregateTarget").field("row", &self.row).finish()
-    }
-}
+pub type AggregateTarget<'a, 'w, T> = RowTarget<'a, 'w, T>;
 
 /// Adapts a [`UnaryAggregate`] to [`AggregateCallbacks`]; created by [`AggregateFunctionBuilder::unary`].
 #[derive(Debug)]
 pub struct Unary<U>(U);
 
 mod checked {
-    use std::sync::atomic::AtomicBool;
-
-    /// The bind data of a call site, whether a callback validated its argument and result types,
-    /// which never change, and whether an argument needed flattening.
+    /// The bind data of a call site, and what earlier calls learned about it.
     #[derive(Debug)]
     pub struct Checked<B> {
         pub(super) data: B,
-        pub(super) input: AtomicBool,
-        pub(super) output: AtomicBool,
-        pub(super) flattens: AtomicBool,
+        pub(super) site: crate::unary::CallSite,
     }
 
     impl<B: PartialEq> PartialEq for Checked<B> {
@@ -145,46 +54,6 @@ use checked::Checked;
 
 fn data<B>(bound: Option<&Checked<B>>) -> Option<&B> {
     bound.map(|bound| &bound.data)
-}
-
-/// Flatten storage that readers cannot read, keeping the argument's `rows` rows.
-#[inline(always)]
-fn readable<T: NativeElement>(mut input: Vector<'_, T>, rows: usize) -> Result<Vector<'_, T>> {
-    if input.storage_kind() == StorageKind::Other {
-        input.flatten()?;
-        // SAFETY: flattening keeps the argument's rows.
-        input = unsafe { input.with_len_unchecked(rows) };
-    }
-    Ok(input)
-}
-
-/// Read `input` through its row reader, flattening descendants it cannot read, such as an FSST child.
-#[inline(always)]
-fn with_reader<T: WithReader>(
-    mut input: Vector<'_, T>,
-    rows: usize,
-    f: impl FnOnce(&T::Reader<'_>) -> Result<()>,
-) -> Result<()> {
-    input = readable(input, rows)?;
-    if T::HAS_CHILDREN {
-        if let Ok(reader) = T::row_reader(&input) {
-            return f(&reader);
-        }
-        flatten_descendants(&mut input)?;
-    }
-    f(&T::row_reader(&input)?)
-}
-
-#[cold]
-#[inline(never)]
-fn flatten_descendants<T: NativeElement>(vector: &mut Vector<'_, T>) -> Result<()> {
-    if let Some(children) = vector.children_collection_mut() {
-        for child in children.cached_iter_mut()? {
-            child.flatten()?;
-            flatten_descendants(child)?;
-        }
-    }
-    Ok(())
 }
 
 /// Return the state every row updates, if they share one, as in ungrouped aggregates.
@@ -278,35 +147,15 @@ fn finalize_rows<'w, U: UnaryAggregate>(
         )));
     }
     for (row, state) in (offset..end).zip(states) {
-        let mut target = AggregateTarget::<U::Output> {
-            writer: &mut *writer,
-            row,
-            written: false,
-        };
+        // SAFETY: the rows were checked against the writer above.
+        let mut target = unsafe { AggregateTarget::<U::Output>::new(&mut *writer, row) };
         aggregate.finalize(bind_data, state, &mut target)?;
-        if !target.written {
-            writer.set_null(row)?;
+        if !target.written() {
+            // SAFETY: as above.
+            unsafe { writer.set_null_unchecked(row)? };
         }
     }
     Ok(())
-}
-
-/// Return the view of a result vector, flattened first if needed, as DuckDB's own aggregates do.
-#[inline(always)]
-fn flat_view(handle: ffi::duckdb_v2_vector_handle) -> Result<ffi::duckdb_v2_vector_view> {
-    match check_api_call!(ffi::duckdb_v2_vector_get_view, handle, RET) {
-        Ok(view) if view.sel.is_null() => Ok(view),
-        _ => flatten_view(handle),
-    }
-}
-
-#[cold]
-#[inline(never)]
-fn flatten_view(handle: ffi::duckdb_v2_vector_handle) -> Result<ffi::duckdb_v2_vector_view> {
-    check_api_call!(ffi::duckdb_v2_vector_flatten, handle)?;
-    let view = check_api_call!(ffi::duckdb_v2_vector_get_view, handle, RET)?;
-    debug_assert!(view.sel.is_null());
-    Ok(view)
 }
 
 fn update_callback<U: UnaryAggregate>(info: ffi::duckdb_v2_aggregate_function_update_info_handle) -> Result<()> {
@@ -330,47 +179,13 @@ fn update_callback<U: UnaryAggregate>(info: ffi::duckdb_v2_aggregate_function_up
     // Binding checked there is one argument, which DuckDB lends for this callback with a row per state.
     let handle = update_arg(info.cast(), 0)?;
     let (aggregate, bind_data) = (&user_data.0, data(bound));
-    let checked = bound.filter(|bound| bound.input.load(Ordering::Relaxed));
-    if let Some(bound) = checked.filter(|bound| !U::Input::HAS_CHILDREN && !bound.flattens.load(Ordering::Relaxed)) {
-        // Leaf arguments that never need flattening are read without asking for their storage kind.
-        match check_api_call!(ffi::duckdb_v2_vector_get_view, handle, RET) {
-            Ok(view) => {
-                let kind = match view.sel.is_null() {
-                    true => StorageKind::Flat,
-                    // A constant reads through DuckDB's zero selection like a dictionary, as far as it reaches.
-                    false if rows <= CONSTANT_SELECTION_LEN => StorageKind::Dictionary,
-                    false => storage_kind(handle)?,
-                };
-                // SAFETY: an earlier update validated the argument of this call site, whose type never changes.
-                let input = unsafe { Vector::<U::Input>::from_validated_handle(handle, Access::Exclusive, kind, rows) };
-                // SAFETY: the view is current, and `kind` reads it like its own storage kind.
-                let reader = unsafe { U::Input::row_reader_from_view(&input, view)? };
-                // SAFETY: init_callback initialized these states, which DuckDB exclusively lends here.
-                return unsafe { update_rows(aggregate, bind_data, &reader, states) };
-            }
-            Err(error) if storage_kind(handle)? != StorageKind::Other => return Err(error),
-            Err(_) => bound.flattens.store(true, Ordering::Relaxed),
-        }
+    // SAFETY: as above; the bind data belongs to this call site.
+    unsafe {
+        read_argument::<U::Input>(handle, rows, bound.map(|bound| &bound.site), |reader| {
+            // SAFETY: init_callback initialized these states, which DuckDB exclusively lends here.
+            update_rows(aggregate, bind_data, reader, states)
+        })
     }
-
-    let input = match checked {
-        // SAFETY: as above.
-        Some(_) => unsafe {
-            Vector::<U::Input>::from_validated_handle(handle, Access::Exclusive, storage_kind(handle)?, rows)
-        },
-        None => {
-            // SAFETY: the argument holds a row per state.
-            let input = unsafe { Vector::from_known_handle(&handle, Access::Exclusive, Some(rows), None)? };
-            if let Some(bound) = bound {
-                bound.input.store(true, Ordering::Relaxed);
-            }
-            input
-        }
-    };
-    // SAFETY: as above.
-    with_reader(input, rows, |reader| unsafe {
-        update_rows(aggregate, bind_data, reader, states)
-    })
 }
 
 fn finalize_callback<U: UnaryAggregate>(info: ffi::duckdb_v2_aggregate_function_finalize_info_handle) -> Result<()> {
@@ -395,50 +210,12 @@ fn finalize_callback<U: UnaryAggregate>(info: ffi::duckdb_v2_aggregate_function_
     let handle = check_api_call!(ffi::duckdb_v2_aggregate_function_finalize_get_result, info, RET)?;
     let offset =
         check_api_call!(ffi::duckdb_v2_aggregate_function_finalize_get_result_offset, info, RET).map(|x| x as usize)?;
-    let view = flat_view(handle)?;
-    let end = offset + count;
-    let checked = bound.is_some_and(|bound| bound.output.load(Ordering::Relaxed));
-
-    if !U::Output::HAS_CHILDREN {
-        // Like DuckDB's own aggregates, write rows `offset..end` regardless of the result's size: window
-        // operators set it only after finalizing, and DuckDB allocates every row it finalizes.
-        let mut result = match checked {
-            // SAFETY: an earlier finalize validated the result of this call site, whose type never changes.
-            true => unsafe {
-                Vector::<U::Output>::from_validated_handle(handle, Access::Writable, StorageKind::Flat, end)
-            },
-            // SAFETY: as above, the result's storage covers every finalized row.
-            false => {
-                let result = unsafe { Vector::from_known_handle(&handle, Access::Writable, Some(end), None)? };
-                bound.inspect(|bound| bound.output.store(true, Ordering::Relaxed));
-                result
-            }
-        };
-        // SAFETY: `result` is flat writable output, and nothing changed it since `view` was taken.
-        let mut writer = unsafe { U::Output::row_writer_from_view(NonNull::from(&mut result), view)? };
-        return finalize_rows(&user_data.0, data(bound), states, &mut writer, offset);
+    // SAFETY: DuckDB allocates every row it finalizes, and the bind data belongs to this call site.
+    unsafe {
+        write_result::<U::Output>(handle, offset + count, bound.map(|bound| &bound.site), |mut writer| {
+            finalize_rows(&user_data.0, data(bound), states, &mut writer, offset)
+        })
     }
-
-    // Nested writers check rows against their children's sizes, so the result must cover every row.
-    let mut result = match checked {
-        // SAFETY: as above; the result is flat since `flat_view`.
-        true => unsafe {
-            Vector::<U::Output>::from_validated_handle(handle, Access::Writable, StorageKind::Flat, vector_len(handle)?)
-        },
-        // SAFETY: the result is a live vector of this callback.
-        false => {
-            let result = unsafe { Vector::from_known_handle(&handle, Access::Writable, None, None)? };
-            bound.inspect(|bound| bound.output.store(true, Ordering::Relaxed));
-            result
-        }
-    };
-    if result.len() < end {
-        result.set_size(end)?;
-    }
-    // SAFETY: `result` is exclusively borrowed writable output, validated as `U::Output`. Earlier finalize
-    // calls may have filled `LIST` and `MAP` children, so this writer appends after their elements.
-    let mut writer = unsafe { U::Output::row_writer_appending(NonNull::from(&mut result))? };
-    finalize_rows(&user_data.0, data(bound), states, &mut writer, offset)
 }
 
 impl<U: UnaryAggregate> AggregateFunctionBuilder<Unary<U>> {
@@ -494,9 +271,7 @@ impl<U: UnaryAggregate> AggregateCallbacks for Unary<U> {
         }
         Ok(Checked {
             data: self.0.bind(context, arguments, result_type_handle)?,
-            input: AtomicBool::new(false),
-            output: AtomicBool::new(false),
-            flattens: AtomicBool::new(false),
+            site: Default::default(),
         })
     }
 

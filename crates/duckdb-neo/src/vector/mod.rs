@@ -89,6 +89,7 @@ mod map_writer;
 mod nested_reader;
 mod reader;
 mod rows;
+mod target;
 mod union_writer;
 mod writer;
 
@@ -107,6 +108,7 @@ pub use combined::VectorReaderTuple;
 pub use combined::{CombinedVectorIterator, EnumeratedCombinedVectorIterator};
 pub use reader::{EnumeratedVectorReaderIter, Selection, VectorReader, VectorReaderIter};
 pub use rows::{RowIter, RowReader, RowWriter, WithReader, WithWriter};
+pub use target::RowTarget;
 pub use writer::VectorWriter;
 
 /// The length of DuckDB's shared constant-vector selection, `STANDARD_VECTOR_SIZE`.
@@ -825,6 +827,8 @@ pub(crate) fn other_not_readable() -> Error {
     Error::invalid_input("OTHER vectors must be flattened before reading")
 }
 
+#[cold]
+#[inline(never)]
 fn out_of_bounds(index: usize, len: usize) -> Error {
     Error::invalid_parameter(format!("Vector index {} is out of bounds for length {}", index, len))
 }

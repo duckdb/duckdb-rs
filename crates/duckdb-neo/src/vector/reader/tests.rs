@@ -5,7 +5,7 @@ use crate::{
     Parameters, Result, ToValue,
     data_chunk::DataChunk,
     environment::{Environment, StorageLocation},
-    scalar::MicroScalar,
+    scalar::TestScalar,
     types::{DuckDBType, List},
     value::Value,
     vector::{RowReader, RowWriter, Selection, StorageKind, Unknown, Vector},
@@ -87,7 +87,7 @@ fn for_each_row_reads_every_storage_kind() -> Result<()> {
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
     static KINDS: std::sync::Mutex<Vec<StorageKind>> = std::sync::Mutex::new(Vec::new());
-    MicroScalar::create(
+    TestScalar::create(
         "rows_probe",
         |_ctx, mut input: Vector<'_, i64>, mut output: Vector<'_, i64>| {
             if input.storage_kind() == StorageKind::Other {
@@ -390,7 +390,7 @@ fn reader_lengths_follow_the_wrapper_row_count() -> Result<()> {
     assert_eq!(unsafe { reader.as_slice() }.map(<[i32]>::len), Some(2));
 
     static PROBED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    MicroScalar::create(
+    TestScalar::create(
         "reader_len_probe",
         |_ctx, vector: Vector<'_, i32>, mut output: Vector<'_, i32>| {
             let len = vector.len();
@@ -437,7 +437,7 @@ fn reader_rejects_other_storage_until_explicitly_flattened() -> Result<()> {
 fn reader_handles_native_storage_layouts() -> Result<()> {
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    MicroScalar::create(
+    TestScalar::create(
         "reader_probe",
         |_ctx, mut vector: Vector<'_, i32>, mut output: Vector<'_, i32>| {
             if vector.storage_kind() == StorageKind::Other {
