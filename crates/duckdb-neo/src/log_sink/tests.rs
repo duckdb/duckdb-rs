@@ -31,22 +31,22 @@ static FLUSHES: AtomicUsize = AtomicUsize::new(0);
 struct GlobalSink;
 
 impl LogSinkCallbacks for GlobalSink {
-    fn flush(&self) -> Result<()> {
+    fn flush(&self, _input: LogSinkFlushInput<'_>) -> Result<()> {
         FLUSHES.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 
-    fn write(&self, data: LogWriteData<'_>, metadata: LogMetadata<'_>) -> Result<()> {
+    fn write(&self, input: LogSinkWriteInput<'_>) -> Result<()> {
         // DuckDB logs records of its own too.
-        if data.log_type != LOG_TYPE {
+        if input.log_type()? != LOG_TYPE {
             return Ok(());
         }
         COLLECTED.lock().unwrap().push(Collected {
-            message: data.message.into(),
-            level: data.log_level,
-            scope: data.log_scope,
-            has_connection_id: metadata.connection_id()?.is_some(),
-            timestamp: data.timestamp,
+            message: input.message()?.into(),
+            level: input.log_level()?,
+            scope: input.log_scope()?,
+            has_connection_id: input.connection_id()?.is_some(),
+            timestamp: input.timestamp(),
         });
         Ok(())
     }

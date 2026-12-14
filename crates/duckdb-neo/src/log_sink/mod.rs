@@ -14,17 +14,23 @@ use crate::{
     handles::{LogSinkBuilderHandle, LogSinkBuilderLink},
 };
 
-/// The ids attached to one log record, valid only during [`LogSinkCallbacks::write`].
+/// What [`LogSinkCallbacks::write`] works with: one log entry and the ids attached to it.
+/// Valid only for the callback.
 ///
 /// ```compile_fail
-/// # use duckdb_neo::log_sink::LogMetadata;
-/// fn keep(metadata: LogMetadata<'_>) -> LogMetadata<'static> {
-///     metadata
+/// # use duckdb_neo::log_sink::LogSinkWriteInput;
+/// fn keep(input: LogSinkWriteInput<'_>) -> LogSinkWriteInput<'static> {
+///     input
 /// }
 /// ```
 #[derive(Debug, AsRaw)]
-pub struct LogMetadata<'a> {
+pub struct LogSinkWriteInput<'a> {
     handle: ffi::duckdb_v2_log_sink_write_info_handle,
+    timestamp: i64,
+    level: ffi::DUCKDB_V2_LOG_LEVEL,
+    scope: ffi::DUCKDB_V2_LOG_SCOPE,
+    log_type: *const ffi::duckdb_v2_str,
+    message: *const ffi::duckdb_v2_str,
     _callback: PhantomData<&'a ()>,
 }
 
@@ -35,7 +41,30 @@ type IdGetter = unsafe extern "C" fn(
     *mut ffi::duckdb_v2_error_info_handle,
 ) -> ffi::DUCKDB_V2_ERROR;
 
-impl LogMetadata<'_> {
+impl<'a> LogSinkWriteInput<'a> {
+    /// Microseconds since the Unix epoch (UTC).
+    pub fn timestamp(&self) -> i64 {
+        self.timestamp
+    }
+
+    pub fn log_level(&self) -> Result<LogLevel> {
+        self.level.try_into()
+    }
+
+    pub fn log_scope(&self) -> Result<LogScope> {
+        self.scope.try_into()
+    }
+
+    pub fn log_type(&self) -> Result<&'a str> {
+        // SAFETY: DuckDB keeps the string alive for the duration of the callback.
+        unsafe { entry_str(self.log_type, "log type") }
+    }
+
+    pub fn message(&self) -> Result<&'a str> {
+        // SAFETY: DuckDB keeps the string alive for the duration of the callback.
+        unsafe { entry_str(self.message, "log message") }
+    }
+
     pub fn connection_id(&self) -> Result<Option<u64>> {
         self.optional_id(ffi::duckdb_v2_log_sink_write_info_get_connection_id)
     }
@@ -62,15 +91,10 @@ impl LogMetadata<'_> {
     }
 }
 
-/// One log entry passed to [`LogSinkCallbacks::write`]; `timestamp` is microseconds since the epoch.
+/// What [`LogSinkCallbacks::flush`] works with, valid only for the callback.
 #[derive(Debug)]
-pub struct LogWriteData<'a> {
-    /// Microseconds since the Unix epoch (UTC).
-    pub timestamp: i64,
-    pub log_level: LogLevel,
-    pub log_scope: LogScope,
-    pub log_type: &'a str,
-    pub message: &'a str,
+pub struct LogSinkFlushInput<'a> {
+    _callback: PhantomData<&'a ()>,
 }
 
 fn flush_callback<T: LogSinkCallbacks>(
@@ -79,7 +103,7 @@ fn flush_callback<T: LogSinkCallbacks>(
 ) -> Result<()> {
     let user_data = unsafe { &*(user_data as *const T) };
 
-    T::flush(user_data)
+    T::flush(user_data, LogSinkFlushInput { _callback: PhantomData })
 }
 
 unsafe fn entry_str<'a>(text: *const ffi::duckdb_v2_str, what: &str) -> Result<&'a str> {
@@ -102,21 +126,15 @@ fn write_callback<T: LogSinkCallbacks>(
 ) -> Result<()> {
     let user_data = unsafe { &*(user_data as *const T) };
 
-    // SAFETY: DuckDB keeps both strings alive for the duration of the callback.
-    let log_type = unsafe { entry_str(type_, "log type") }?;
-    let message = unsafe { entry_str(message, "log message") }?;
-
     T::write(
         user_data,
-        LogWriteData {
-            timestamp,
-            log_level: level.try_into()?,
-            log_scope: scope.try_into()?,
-            log_type,
-            message,
-        },
-        LogMetadata {
+        LogSinkWriteInput {
             handle: info,
+            timestamp,
+            level,
+            scope,
+            log_type: type_,
+            message,
             _callback: PhantomData,
         },
     )
@@ -191,13 +209,13 @@ impl<T: LogSinkCallbacks> LogSinkBuilder<T> {
 /// They must not log or change the logging configuration: DuckDB holds its log lock, so that deadlocks.
 pub trait LogSinkCallbacks: Send + Sync + 'static {
     /// DuckDB decides when to flush, e.g. after a query; the default does nothing. Errors and panics are dropped.
-    fn flush(&self) -> Result<()> {
+    fn flush(&self, _input: LogSinkFlushInput<'_>) -> Result<()> {
         Ok(())
     }
 
     /// Called for each entry the logging configuration routes to the sink.
     /// Errors and panics are dropped along with the entry.
-    fn write(&self, data: LogWriteData<'_>, metadata: LogMetadata<'_>) -> Result<()>;
+    fn write(&self, input: LogSinkWriteInput<'_>) -> Result<()>;
 }
 
 #[cfg(test)]
