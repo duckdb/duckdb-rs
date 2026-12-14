@@ -10,7 +10,7 @@ use duckdb_neo::{
     scalar::{ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
     signature::{FunctionParameter, SignatureBuilder},
     types::{Decimal, Map, Struct, UncheckedString, Union},
-    vector::{ChildVector, ReadableNativeElement, RowReader, Vector, WritableNativeElement},
+    vector::{ChildVector, ReadableNativeElement, RowReader, Unknown, Vector, WritableNativeElement},
 };
 
 use super::{nulls::Nulls, readable};
@@ -36,9 +36,10 @@ impl ScalarCallbacks for MergeStruct {
     fn exec(
         &self,
         _context: &Context,
-        mut input: ScalarExecInput<'_, Self>,
+        _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut ()>,
         vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
     ) -> Result<()> {
         let rows = vectors.row_count()?;
         let [ints, strings, maps, unions, amounts] = vectors.get_vector_array_mut([0, 1, 2, 3, 4])?;
@@ -48,7 +49,7 @@ impl ScalarCallbacks for MergeStruct {
         let unions = readable::<UnionInput<UncheckedString>>(unions)?;
         let amounts = readable::<Amount>(amounts)?;
 
-        let output = input.output()?.cast_mut::<Struct>()?;
+        let mut output = output.cast::<Struct>()?;
         // SAFETY: every field of every row is written below.
         unsafe {
             output.set_size_uninit(rows)?;

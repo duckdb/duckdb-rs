@@ -21,6 +21,7 @@ use crate::{
     logical_type::LogicalType,
     signature::{FunctionParameter, SignatureBuilder},
     stats::Stats,
+    vector::{Unknown, Vector},
 };
 
 #[test]
@@ -119,10 +120,15 @@ impl<T: Display + Send + Sync + 'static> AggregateCallbacks for BasicAggregate<T
         Ok(())
     }
 
-    fn finalize(&self, mut input: AggregateFinalizeInput<'_, Self>, states: &[&Self::StateItem]) -> crate::Result<()> {
+    fn finalize(
+        &self,
+        input: AggregateFinalizeInput<'_, Self>,
+        states: &[&Self::StateItem],
+        result: Vector<'_, Unknown>,
+    ) -> crate::Result<()> {
         let bind_data = input.bind_data()?;
-        let result_offset = input.result_offset()?;
-        let result = input.output()?.cast_mut::<String>()?;
+        let result_offset = input.result_offset();
+        let mut result = result.cast::<String>()?;
 
         for (index, state) in states.iter().enumerate() {
             let mut to_write = state.iter().map(|value| value.to_string()).collect::<String>();
@@ -291,7 +297,12 @@ impl AggregateCallbacks for UndersizedState {
         Ok(())
     }
 
-    fn finalize(&self, _input: AggregateFinalizeInput<'_, Self>, _states: &[&Self::StateItem]) -> crate::Result<()> {
+    fn finalize(
+        &self,
+        _input: AggregateFinalizeInput<'_, Self>,
+        _states: &[&Self::StateItem],
+        _result: Vector<'_, Unknown>,
+    ) -> crate::Result<()> {
         Ok(())
     }
 }
@@ -368,9 +379,14 @@ impl AggregateCallbacks for PaddedSum {
         Ok(())
     }
 
-    fn finalize(&self, mut input: AggregateFinalizeInput<'_, Self>, states: &[&Self::StateItem]) -> crate::Result<()> {
-        let result_offset = input.result_offset()?;
-        let result = input.output()?.cast_mut::<i64>()?;
+    fn finalize(
+        &self,
+        input: AggregateFinalizeInput<'_, Self>,
+        states: &[&Self::StateItem],
+        result: Vector<'_, Unknown>,
+    ) -> crate::Result<()> {
+        let result_offset = input.result_offset();
+        let mut result = result.cast::<i64>()?;
         for (index, state) in states.iter().enumerate() {
             result.writer()?.set(result_offset + index, *state)?;
         }
@@ -465,12 +481,17 @@ impl AggregateCallbacks for CastProbe {
         Ok(())
     }
 
-    fn finalize(&self, mut input: AggregateFinalizeInput<'_, Self>, states: &[&u64]) -> crate::Result<()> {
-        let result_offset = input.result_offset()?;
-        if input.output()?.cast_ref::<i64>().is_ok() {
+    fn finalize(
+        &self,
+        input: AggregateFinalizeInput<'_, Self>,
+        states: &[&u64],
+        result: Vector<'_, Unknown>,
+    ) -> crate::Result<()> {
+        let result_offset = input.result_offset();
+        if result.cast_ref::<i64>().is_ok() {
             return Err(crate::Error::invalid_input("a UBIGINT result was cast to BIGINT"));
         }
-        let result = input.output()?.cast_mut::<u64>()?;
+        let mut result = result.cast::<u64>()?;
         let mut writer = result.writer()?;
         for (index, state) in states.iter().enumerate() {
             writer.set(result_offset + index, state)?;
@@ -561,10 +582,15 @@ impl AggregateCallbacks for StatsSum {
         Ok(())
     }
 
-    fn finalize(&self, mut input: AggregateFinalizeInput<'_, Self>, states: &[&Self::StateItem]) -> crate::Result<()> {
+    fn finalize(
+        &self,
+        input: AggregateFinalizeInput<'_, Self>,
+        states: &[&Self::StateItem],
+        result: Vector<'_, Unknown>,
+    ) -> crate::Result<()> {
         assert_eq!(input.bind_data()?, Some(&7));
-        let result_offset = input.result_offset()?;
-        let result = input.output()?.cast_mut::<i64>()?;
+        let result_offset = input.result_offset();
+        let mut result = result.cast::<i64>()?;
         for (index, state) in states.iter().enumerate() {
             result.writer()?.set(result_offset + index, *state)?;
         }
@@ -756,9 +782,14 @@ impl AggregateCallbacks for TrackedSum {
         Ok(())
     }
 
-    fn finalize(&self, mut input: AggregateFinalizeInput<'_, Self>, states: &[&Self::StateItem]) -> crate::Result<()> {
-        let result_offset = input.result_offset()?;
-        let result = input.output()?.cast_mut::<i64>()?;
+    fn finalize(
+        &self,
+        input: AggregateFinalizeInput<'_, Self>,
+        states: &[&Self::StateItem],
+        result: Vector<'_, Unknown>,
+    ) -> crate::Result<()> {
+        let result_offset = input.result_offset();
+        let mut result = result.cast::<i64>()?;
         for (index, state) in states.iter().enumerate() {
             result.writer()?.set(result_offset + index, &state.sum)?;
         }

@@ -49,12 +49,13 @@ impl ScalarCallbacks for ScalarWithData {
     fn exec(
         &self,
         _context: &Context,
-        mut input: ScalarExecInput<'_, Self>,
+        input: ScalarExecInput<'_, Self>,
         init_data: Option<&mut Self::InitData>,
         vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
     ) -> Result<()> {
         let bind_data = input.bind_data()?;
-        let output = input.output()?.cast_mut::<i32>()?;
+        let mut output = output.cast::<i32>()?;
 
         let in_vector = vectors.get_vector_at::<i32>(0)?;
         let in_data = in_vector
@@ -87,11 +88,12 @@ impl ScalarCallbacks for BasicScalarFunction {
     fn exec(
         &self,
         _context: &Context,
-        mut input: ScalarExecInput<'_, Self>,
+        _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
         _vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
     ) -> Result<()> {
-        let output = input.output()?.cast_mut::<i32>()?;
+        let mut output = output.cast::<i32>()?;
 
         output.set_size(1)?;
         output.writer()?.set(0, &42)?;
@@ -111,6 +113,7 @@ impl ScalarCallbacks for BasicScalarPanicFunction {
         _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
         _vectors: &mut VectorCollection,
+        _output: Vector<'_, Unknown>,
     ) -> Result<()> {
         panic!("This function panics");
     }
@@ -220,12 +223,13 @@ impl ScalarCallbacks for Identity {
     fn exec(
         &self,
         _context: &Context,
-        mut input: ScalarExecInput<'_, Self>,
+        _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
         vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
     ) -> Result<()> {
         let values = vectors.get_vector_at::<i32>(0)?;
-        let output = input.output()?.cast_mut::<i32>()?;
+        let mut output = output.cast::<i32>()?;
         output.set_size(values.len())?;
         for (i, value) in values.reader()?.iter().enumerate() {
             output.writer()?.set_option(i, value)?;
@@ -280,15 +284,16 @@ impl ScalarCallbacks for DynamicResolve {
     fn exec(
         &self,
         _context: &Context,
-        input: ScalarExecInput<'_, Self>,
+        _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
         vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
     ) -> Result<()> {
         let vec = vectors.get_untyped_vector_at(0)?;
 
         // SAFETY: the resolver selects the input type, and DuckDB retains both vectors for this batch.
         unsafe {
-            input.into_output()?.reference(vec)?;
+            output.reference(vec)?;
         }
 
         Ok(())
@@ -372,9 +377,9 @@ impl ScalarCallbacks for CachedTypeProbe {
         input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
         vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
     ) -> Result<()> {
         assert!(input.bind_data()?.is_some());
-        let output = input.into_output()?;
         let input_mismatch = match output.logical_type().id()? {
             LogicalTypeID::Integer => {
                 vectors.get_vector_at::<i64>(0).is_ok()
@@ -477,14 +482,15 @@ impl ScalarCallbacks for OptionalLifecycle {
     fn exec(
         &self,
         _context: &Context,
-        mut input: ScalarExecInput<'_, Self>,
+        input: ScalarExecInput<'_, Self>,
         init_data: Option<&mut Self::InitData>,
         vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
     ) -> Result<()> {
         let bind_data = input.bind_data()?;
         assert_eq!(bind_data.map(|data| data.0), self.bind.then_some(10));
         assert_eq!(init_data.map(|data| data.0), self.init.then_some(20));
-        let output = input.output()?.cast_mut::<i32>()?;
+        let mut output = output.cast::<i32>()?;
         output.set_size(vectors.row_count()?)?;
         for i in 0..vectors.row_count()? {
             output.writer()?.set(i, &42)?;
@@ -545,11 +551,12 @@ impl ScalarCallbacks for ScalarStatsCheck {
     fn exec(
         &self,
         context: &Context,
-        input: ScalarExecInput<'_, Self>,
+        _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
         vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
     ) -> Result<()> {
-        input.into_output()?.make_constant(
+        output.make_constant(
             Value::null(context, &i64::logical_type(context)?)?,
             vectors.row_count()?,
         )?;
@@ -618,12 +625,13 @@ impl ScalarCallbacks for GrowVariant {
     fn exec(
         &self,
         context: &Context,
-        mut input: ScalarExecInput<'_, Self>,
+        _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
         vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
     ) -> Result<()> {
         let rows = vectors.row_count()?;
-        let output = input.output()?.cast_mut::<crate::types::Variant>()?;
+        let mut output = output.cast::<crate::types::Variant>()?;
         output.set_size(rows)?;
         let mut writer = output.writer()?;
         for row in (0..rows).step_by(2) {

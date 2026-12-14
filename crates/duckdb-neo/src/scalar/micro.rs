@@ -6,7 +6,7 @@ use crate::{
     connection::Context,
     data_chunk::VectorCollection,
     signature::{FunctionParameter, SignatureBuilder, TypeDeclaration},
-    vector::{NativeElement, Vector, WritableNativeElement},
+    vector::{NativeElement, Unknown, Vector, WritableNativeElement},
 };
 
 /// Creates scalar functions from vector closures.
@@ -106,11 +106,12 @@ where
     fn exec(
         &self,
         context: &Context,
-        input: ScalarExecInput<'_, Self>,
+        _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
         vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
     ) -> Result<()> {
-        let mut output = input.into_output()?.cast::<O>()?;
+        let mut output = output.cast::<O>()?;
         output.set_size(vectors.row_count()?)?;
         (self.function)(context, vectors, output)
     }

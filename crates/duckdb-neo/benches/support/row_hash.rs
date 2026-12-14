@@ -15,7 +15,7 @@ use duckdb_neo::{
     enums::AggregateFunctionProperty,
     signature::{FunctionParameter, SignatureBuilder},
     types::UncheckedString,
-    vector::CombinedVectorIterator,
+    vector::{CombinedVectorIterator, Unknown, Vector},
 };
 
 use super::{nulls::Nulls, readable};
@@ -104,9 +104,14 @@ impl AggregateCallbacks for RowHash {
         Ok(())
     }
 
-    fn finalize(&self, mut input: AggregateFinalizeInput<'_, Self>, states: &[&HashState]) -> Result<()> {
-        let result_offset = input.result_offset()?;
-        let result = input.output()?.cast_mut::<u64>()?;
+    fn finalize(
+        &self,
+        input: AggregateFinalizeInput<'_, Self>,
+        states: &[&HashState],
+        result: Vector<'_, Unknown>,
+    ) -> Result<()> {
+        let result_offset = input.result_offset();
+        let mut result = result.cast::<u64>()?;
         let mut writer = result.writer()?;
         for (index, state) in states.iter().enumerate() {
             writer.set_option(result_offset + index, (state.rows > 0).then_some(&state.hash))?;

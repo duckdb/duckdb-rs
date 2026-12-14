@@ -142,11 +142,8 @@ impl<'a, T: AggregateCallbacks + ?Sized> AggregateCombineInput<'a, T> {
 /// What [`AggregateCallbacks::finalize`] works with, valid for the callback.
 #[derive(Debug)]
 pub struct AggregateFinalizeInput<'a, T: AggregateCallbacks + ?Sized> {
-    info: ffi::duckdb_v2_aggregate_function_finalize_info_handle,
     bound: Option<&'a Bound<T::BindData>>,
-    state_count: usize,
-    result_offset: OnceCell<usize>,
-    output: Option<Vector<'a, Unknown>>,
+    result_offset: usize,
 }
 
 impl<'a, T: AggregateCallbacks + ?Sized> AggregateFinalizeInput<'a, T> {
@@ -155,49 +152,9 @@ impl<'a, T: AggregateCallbacks + ?Sized> AggregateFinalizeInput<'a, T> {
         Ok(self.bound.map(|bound| &bound.data))
     }
 
-    /// The row of [`Self::output`] that state 0 belongs in; state `i` goes to row `result_offset + i`.
-    pub fn result_offset(&self) -> Result<usize> {
-        if let Some(offset) = self.result_offset.get() {
-            return Ok(*offset);
-        }
-        let offset = check_api_call!(
-            ffi::duckdb_v2_aggregate_function_finalize_get_result_offset,
-            self.info,
-            RET
-        )? as usize;
-        Ok(*self.result_offset.get_or_init(|| offset))
-    }
-
-    /// The result vector, covering at least `result_offset + states.len()` rows.
-    pub fn output(&mut self) -> Result<&mut Vector<'a, Unknown>> {
-        let output = match self.output.take() {
-            Some(output) => output,
-            None => self.fetch_output()?,
-        };
-        Ok(self.output.insert(output))
-    }
-
-    /// The result vector by value, for operations that consume it such as [`Vector::cast`].
-    pub fn into_output(mut self) -> Result<Vector<'a, Unknown>> {
-        match self.output.take() {
-            Some(output) => Ok(output),
-            None => self.fetch_output(),
-        }
-    }
-
-    fn fetch_output(&self) -> Result<Vector<'a, Unknown>> {
-        let handle = check_api_call!(ffi::duckdb_v2_aggregate_function_finalize_get_result, self.info, RET)?;
-        let type_id = self.bound.map(|bound| bound.result_type_id(handle)).transpose()?;
-        // SAFETY: the result type of a call site never changes.
-        let mut output = unsafe { Vector::from_known_handle(&handle, Access::Writable, None, type_id) }?;
-
-        // Window operators finalize into a result vector whose size they set
-        // only afterwards, so grow it to cover the rows written here.
-        let required_len = self.result_offset()? + self.state_count;
-        if output.len() < required_len {
-            output.set_size(required_len)?;
-        }
-        Ok(output)
+    /// The result row of state 0; state `i` belongs in row `result_offset + i`.
+    pub fn result_offset(&self) -> usize {
+        self.result_offset
     }
 }
 
@@ -585,14 +542,27 @@ fn finalize_callback<T: AggregateCallbacks>(
     // SAFETY: DuckDB lends count initialized, aligned states for shared access during finalization.
     let states: &[&T::StateItem] = unsafe { state_slice(states_ptr as *const &T::StateItem, count as usize) };
 
-    let input = AggregateFinalizeInput::<T> {
-        info,
-        bound,
-        state_count: states.len(),
-        result_offset: OnceCell::new(),
-        output: None,
-    };
-    T::finalize(user_data, input, states)
+    let result_vector_handle = check_api_call!(ffi::duckdb_v2_aggregate_function_finalize_get_result, info, RET)?;
+
+    let type_id = bound
+        .map(|bound| bound.result_type_id(result_vector_handle))
+        .transpose()?;
+    // SAFETY: the result type of a call site never changes.
+    let mut result_vector =
+        unsafe { Vector::from_known_handle(&result_vector_handle, Access::Writable, None, type_id) }?;
+
+    let result_offset =
+        check_api_call!(ffi::duckdb_v2_aggregate_function_finalize_get_result_offset, info, RET)? as usize;
+
+    // Window operators finalize into a result vector whose size they set
+    // only afterwards, so grow it to cover the rows written here.
+    let required_len = result_offset + states.len();
+    if result_vector.len() < required_len {
+        result_vector.set_size(required_len)?;
+    }
+
+    let input = AggregateFinalizeInput::<T> { bound, result_offset };
+    T::finalize(user_data, input, states, result_vector)
 }
 
 fn drop_states<T>(states: &States<'_, T>) {
@@ -901,10 +871,16 @@ pub trait AggregateCallbacks: Send + Sync + 'static {
         target: States<'_, Self::StateItem>,
     ) -> Result<()>;
 
-    /// **Finalize:** write aggregate states to [`AggregateFinalizeInput::output`].
+    /// **Finalize:** write aggregate states to the result vector.
     ///
-    /// State `i` belongs in row [`AggregateFinalizeInput::result_offset`] `+ i`.
-    fn finalize(&self, input: AggregateFinalizeInput<'_, Self>, states: &[&Self::StateItem]) -> Result<()>;
+    /// State `i` belongs in row [`AggregateFinalizeInput::result_offset`] `+ i`; the result
+    /// vector always covers `result_offset + states.len()` rows.
+    fn finalize(
+        &self,
+        input: AggregateFinalizeInput<'_, Self>,
+        states: &[&Self::StateItem],
+        result: Vector<'_, Unknown>,
+    ) -> Result<()>;
 }
 
 /// Customizes how DuckDB releases an aggregate function's states.

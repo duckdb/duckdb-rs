@@ -12,7 +12,7 @@ use duckdb_neo::{
     scalar::{ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
     signature::{FunctionParameter, SignatureBuilder},
     types::{BitValue, List},
-    vector::{RowReader as _, RowWriter as _, StorageKind, Unknown},
+    vector::{RowReader as _, RowWriter as _, StorageKind, Unknown, Vector},
 };
 
 #[derive(Debug, Clone, PartialEq, AsDuckDBUnion)]
@@ -773,9 +773,10 @@ impl ScalarCallbacks for InputProbe {
     fn exec(
         &self,
         _context: &Context,
-        mut input: ScalarExecInput<'_, Self>,
+        _input: ScalarExecInput<'_, Self>,
         _init: Option<&mut ()>,
         vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
     ) -> Result<()> {
         let vector = vectors.get_vector_at::<Input>(0)?;
         self.0.fetch_or(storage_flag(vector.storage_kind()), Ordering::Relaxed);
@@ -783,7 +784,7 @@ impl ScalarCallbacks for InputProbe {
             let child = vector.children().unwrap().get_untyped_vector_at(index)?;
             self.0.fetch_or(storage_flag(child.storage_kind()), Ordering::Relaxed);
         }
-        let output = input.output()?.cast_mut::<String>()?;
+        let mut output = output.cast::<String>()?;
         output.set_size(vector.len())?;
         let mut writer = output.row_writer()?;
         for (index, row) in vector.row_reader()?.iter().enumerate() {
@@ -807,12 +808,13 @@ impl ScalarCallbacks for ToInput {
     fn exec(
         &self,
         _context: &Context,
-        mut input: ScalarExecInput<'_, Self>,
+        _input: ScalarExecInput<'_, Self>,
         _init: Option<&mut ()>,
         vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
     ) -> Result<()> {
         let keys = vectors.get_vector_at::<i32>(0)?;
-        let output = input.output()?.cast_mut::<Shape>()?;
+        let mut output = output.cast::<Shape>()?;
         output.set_size(keys.len())?;
         let mut writer = output.row_writer()?;
         for (index, key) in keys.row_reader()?.iter().enumerate() {

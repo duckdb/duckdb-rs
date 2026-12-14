@@ -113,6 +113,11 @@ fn exec_callback<T: ScalarCallbacks>(
         info
     )?;
 
+    let result_handle = check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_result, info, RET)?;
+    let result_type_id = bound.map(|bound| bound.result_type_id(result_handle)).transpose()?;
+    // SAFETY: the result type of a call site never changes.
+    let result_vec = unsafe { Vector::from_known_handle(&result_handle, Access::Writable, None, result_type_id) }?;
+
     let arg_count = Bound::arg_count(bound, || {
         ArgCount::from_func(|pf, pv, nf, nv| {
             check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_arg_count, info, pf, pv, nf, nv)
@@ -137,12 +142,8 @@ fn exec_callback<T: ScalarCallbacks>(
         )
     };
 
-    let input = ScalarExecInput {
-        info,
-        bound,
-        output: None,
-    };
-    T::exec(user_data, context, input, init_data, &mut collection)
+    let input = ScalarExecInput { bound };
+    T::exec(user_data, context, input, init_data, &mut collection, result_vec)
 }
 
 fn stats_callback<T: ScalarStatsCallbacks>(
@@ -212,36 +213,10 @@ impl<'a, T: ScalarCallbacks + ?Sized> ScalarInitInput<'a, T> {
 /// What [`ScalarCallbacks::exec`] works with, valid for the callback.
 #[derive(Debug)]
 pub struct ScalarExecInput<'a, T: ScalarCallbacks + ?Sized> {
-    info: ffi::duckdb_v2_scalar_function_exec_info_handle,
     bound: Option<&'a Bound<T::BindData>>,
-    output: Option<Vector<'a, Unknown>>,
 }
 
 impl<'a, T: ScalarCallbacks + ?Sized> ScalarExecInput<'a, T> {
-    /// The result vector to write.
-    pub fn output(&mut self) -> Result<&mut Vector<'a, Unknown>> {
-        let output = match self.output.take() {
-            Some(output) => output,
-            None => self.fetch_output()?,
-        };
-        Ok(self.output.insert(output))
-    }
-
-    /// The result vector by value, for operations that consume it such as [`Vector::cast`].
-    pub fn into_output(mut self) -> Result<Vector<'a, Unknown>> {
-        match self.output.take() {
-            Some(output) => Ok(output),
-            None => self.fetch_output(),
-        }
-    }
-
-    fn fetch_output(&self) -> Result<Vector<'a, Unknown>> {
-        let handle = check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_result, self.info, RET)?;
-        let type_id = self.bound.map(|bound| bound.result_type_id(handle)).transpose()?;
-        // SAFETY: the result type of a call site never changes.
-        unsafe { Vector::from_known_handle(&handle, Access::Writable, None, type_id) }
-    }
-
     /// The call site's bind data; `None` without [`ScalarFunctionBuilder::with_bind`].
     pub fn bind_data(&self) -> Result<Option<&'a T::BindData>> {
         Ok(self.bound.map(|bound| &bound.data))
@@ -472,14 +447,15 @@ pub trait ScalarCallbacks: Send + Sync + 'static {
     /// Worker-local data shared across execution batches.
     type InitData: Any + Send;
 
-    /// Write exactly `vectors.row_count()?` rows to [`ScalarExecInput::output`], possibly one
-    /// for all-constant inputs. `init_data` is `None` without [`ScalarFunctionBuilder::with_init`].
+    /// Write exactly `vectors.row_count()?` rows, possibly one for all-constant inputs.
+    /// `init_data` is `None` without [`ScalarFunctionBuilder::with_init`].
     fn exec(
         &self,
         context: &Context,
         input: ScalarExecInput<'_, Self>,
         init_data: Option<&mut Self::InitData>,
         vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
     ) -> Result<()>;
 }
 

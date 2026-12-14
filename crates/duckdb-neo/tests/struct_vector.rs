@@ -8,7 +8,7 @@ use duckdb_neo::{
     scalar::{ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
     signature::{FunctionParameter, SignatureBuilder},
     types::{Array, List, Struct},
-    vector::{RowReader as _, RowWriter as _, StorageKind, Unknown},
+    vector::{RowReader as _, RowWriter as _, StorageKind, Unknown, Vector},
 };
 
 #[derive(Debug, PartialEq, AsDuckDB)]
@@ -203,9 +203,10 @@ impl ScalarCallbacks for RowProbe {
     fn exec(
         &self,
         _context: &Context,
-        mut input: ScalarExecInput<'_, Self>,
+        _input: ScalarExecInput<'_, Self>,
         _init: Option<&mut ()>,
         vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
     ) -> Result<()> {
         let mut vector = vectors.get_vector_at_mut::<Row>(0)?;
         let flag = match vector.storage_kind() {
@@ -233,7 +234,7 @@ impl ScalarCallbacks for RowProbe {
                 }
             }
         }
-        let output = input.output()?.cast_mut::<i32>()?;
+        let mut output = output.cast::<i32>()?;
         output.set_size(vector.len())?;
         let mut writer = output.row_writer()?;
         for (index, row) in vector.row_reader()?.iter().enumerate() {

@@ -65,7 +65,6 @@ use crate::{
 /// # }
 /// ```
 #[derive(Debug)]
-#[repr(transparent)]
 pub struct ChildVector<'a, T: NativeElement>(pub(crate) Vector<'a, T>);
 
 impl<'a, T: NativeElement> Deref for ChildVector<'a, T> {
@@ -112,13 +111,6 @@ impl<'a> ChildVector<'a, Unknown> {
     /// See [`Vector::cast`].
     pub fn cast<T: NativeElement>(self) -> Result<ChildVector<'a, T>> {
         self.0.cast().map(ChildVector)
-    }
-
-    /// See [`Vector::cast_mut`].
-    pub fn cast_mut<T: NativeElement>(&mut self) -> Result<&mut ChildVector<'a, T>> {
-        let vector = self.0.cast_mut::<T>()?;
-        // SAFETY: ChildVector is a transparent wrapper around Vector.
-        Ok(unsafe { &mut *(vector as *mut Vector<'a, T> as *mut ChildVector<'a, T>) })
     }
 }
 

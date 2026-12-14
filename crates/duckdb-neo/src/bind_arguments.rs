@@ -189,6 +189,7 @@ mod tests {
         scalar::{ScalarBindCallbacks, ScalarBindInput, ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
         signature::{FunctionParameter, FunctionParameterKind, SignatureBuilder},
         table_function::{TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks},
+        vector::{Unknown, Vector},
     };
 
     #[derive(Debug, PartialEq)]
@@ -360,12 +361,13 @@ mod tests {
         fn exec(
             &self,
             _context: &Context,
-            mut input: ScalarExecInput<'_, Self>,
+            _input: ScalarExecInput<'_, Self>,
             _init_data: Option<&mut ()>,
             vectors: &mut VectorCollection,
+            output: Vector<'_, Unknown>,
         ) -> Result<()> {
             let values = vectors.get_vector_at::<i32>(0)?;
-            let output = input.output()?.cast_mut::<i32>()?;
+            let mut output = output.cast::<i32>()?;
             output.set_size(values.len())?;
             for (row, value) in values.reader()?.iter().enumerate() {
                 output.writer()?.set_option(row, value)?;

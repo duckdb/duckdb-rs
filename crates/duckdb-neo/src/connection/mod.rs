@@ -413,6 +413,7 @@ mod tests {
             data_chunk::VectorCollection,
             scalar::{ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
             signature::SignatureBuilder,
+            vector::{Unknown, Vector},
         };
 
         struct ReadThreads;
@@ -423,12 +424,13 @@ mod tests {
             fn exec(
                 &self,
                 context: &Context,
-                mut input: ScalarExecInput<'_, Self>,
+                _input: ScalarExecInput<'_, Self>,
                 _init_data: Option<&mut ()>,
                 _vectors: &mut VectorCollection,
+                output: Vector<'_, Unknown>,
             ) -> crate::Result<()> {
                 let (value, _) = context.config()?.get_value("threads")?;
-                let output = input.output()?.cast_mut::<i64>()?;
+                let mut output = output.cast::<i64>()?;
                 output.set_size(1)?;
                 output.writer()?.set_option(0, i64::from_value(&value)?.as_ref())
             }
