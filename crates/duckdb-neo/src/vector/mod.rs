@@ -248,6 +248,13 @@ impl<'a> Vector<'a, Unknown> {
         Ok(unsafe { self.cast_ref_unchecked() })
     }
 
+    /// Validate and attach a logical element type to a mutably borrowed vector.
+    pub fn cast_mut<T: NativeElement>(&mut self) -> Result<&mut Vector<'a, T>> {
+        self.validate_as::<T>()?;
+        // SAFETY: T was validated above, and both repr(C) wrappers differ only in markers.
+        Ok(unsafe { &mut *(self as *mut Vector<'a, Unknown> as *mut Vector<'a, T>) })
+    }
+
     /// # Safety
     /// This vector must have been validated as `T`.
     pub(crate) unsafe fn cast_ref_unchecked<T: NativeElement>(&self) -> &Vector<'a, T> {

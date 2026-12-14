@@ -1,12 +1,12 @@
 use std::marker::PhantomData;
 
-use super::{ScalarCallbacks, ScalarFunctionBuilder};
+use super::{ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder};
 use crate::{
     DuckDBType, Result,
     connection::Context,
     data_chunk::VectorCollection,
     signature::{FunctionParameter, SignatureBuilder, TypeDeclaration},
-    vector::{NativeElement, Unknown, Vector, WritableNativeElement},
+    vector::{NativeElement, Vector, WritableNativeElement},
 };
 
 /// Creates scalar functions from vector closures.
@@ -106,14 +106,13 @@ where
     fn exec(
         &self,
         context: &Context,
-        _bind_data: Option<&Self::BindData>,
+        input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
-        input: &mut VectorCollection,
-        output: Vector<'_, Unknown>,
+        vectors: &mut VectorCollection,
     ) -> Result<()> {
-        let mut output = output.cast::<O>()?;
-        output.set_size(input.row_count()?)?;
-        (self.function)(context, input, output)
+        let mut output = input.into_output()?.cast::<O>()?;
+        output.set_size(vectors.row_count()?)?;
+        (self.function)(context, vectors, output)
     }
 }
 

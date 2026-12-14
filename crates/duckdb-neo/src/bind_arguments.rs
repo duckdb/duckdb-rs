@@ -186,10 +186,9 @@ mod tests {
         environment::{Environment, StorageLocation},
         logical_type::LogicalTypeID,
         pragma_function::{PragmaFunctionBuilder, PragmaQueryCallbacks},
-        scalar::{ScalarBindCallbacks, ScalarCallbacks, ScalarFunctionBuilder},
+        scalar::{ScalarBindCallbacks, ScalarBindInput, ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
         signature::{FunctionParameter, FunctionParameterKind, SignatureBuilder},
         table_function::{BindFunctionHandle, ExecColumnInfo, TableFunctionBuilder, TableFunctionCallbacks},
-        vector::{Unknown, Vector},
     };
 
     #[derive(Debug, PartialEq)]
@@ -351,8 +350,9 @@ mod tests {
     }
 
     impl ScalarBindCallbacks for ScalarProbe {
-        fn bind(&self, _context: &Context, arguments: BindArguments<'_>) -> Result<()> {
-            self.snapshots.lock().unwrap().push(snapshot(&arguments)?);
+        fn bind(&self, _context: &Context, input: ScalarBindInput<'_>) -> Result<()> {
+            let arguments = input.arguments();
+            self.snapshots.lock().unwrap().push(snapshot(arguments)?);
             let constant = arguments.arg(0)?.resolved_value::<i32>()?;
             self.constants.lock().unwrap().push(constant);
             Ok(())
@@ -366,15 +366,14 @@ mod tests {
         fn exec(
             &self,
             _context: &Context,
-            _bind_data: Option<&()>,
+            mut input: ScalarExecInput<'_, Self>,
             _init_data: Option<&mut ()>,
-            input: &mut VectorCollection,
-            output: Vector<'_, Unknown>,
+            vectors: &mut VectorCollection,
         ) -> Result<()> {
-            let input = input.get_vector_at::<i32>(0)?;
-            let mut output = output.cast::<i32>()?;
-            output.set_size(input.len())?;
-            for (row, value) in input.reader()?.iter().enumerate() {
+            let values = vectors.get_vector_at::<i32>(0)?;
+            let output = input.output()?.cast_mut::<i32>()?;
+            output.set_size(values.len())?;
+            for (row, value) in values.reader()?.iter().enumerate() {
                 output.writer()?.set_option(row, value)?;
             }
             Ok(())

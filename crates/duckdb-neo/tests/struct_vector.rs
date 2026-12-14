@@ -5,10 +5,10 @@ use duckdb_neo::{
     data_chunk::{DataChunk, VectorCollection},
     environment::{Environment, StorageLocation},
     logical_type::LogicalType,
-    scalar::{ScalarCallbacks, ScalarFunctionBuilder},
+    scalar::{ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
     signature::{FunctionParameter, SignatureBuilder},
     types::{Array, List, Struct},
-    vector::{RowReader as _, RowWriter as _, StorageKind, Unknown, Vector},
+    vector::{RowReader as _, RowWriter as _, StorageKind, Unknown},
 };
 
 #[derive(Debug, PartialEq, AsDuckDB)]
@@ -203,12 +203,11 @@ impl ScalarCallbacks for RowProbe {
     fn exec(
         &self,
         _context: &Context,
-        _bind: Option<&()>,
+        mut input: ScalarExecInput<'_, Self>,
         _init: Option<&mut ()>,
-        input: &mut VectorCollection,
-        output: Vector<'_, Unknown>,
+        vectors: &mut VectorCollection,
     ) -> Result<()> {
-        let mut vector = input.get_vector_at_mut::<Row>(0)?;
+        let mut vector = vectors.get_vector_at_mut::<Row>(0)?;
         let flag = match vector.storage_kind() {
             StorageKind::Flat => 1,
             StorageKind::Constant => 2,
@@ -234,7 +233,7 @@ impl ScalarCallbacks for RowProbe {
                 }
             }
         }
-        let mut output = output.cast::<i32>()?;
+        let output = input.output()?.cast_mut::<i32>()?;
         output.set_size(vector.len())?;
         let mut writer = output.row_writer()?;
         for (index, row) in vector.row_reader()?.iter().enumerate() {

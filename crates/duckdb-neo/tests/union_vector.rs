@@ -9,10 +9,10 @@ use duckdb_neo::{
     data_chunk::{DataChunk, VectorCollection},
     environment::{Environment, StorageLocation},
     logical_type::{LogicalType, LogicalTypeID},
-    scalar::{ScalarCallbacks, ScalarFunctionBuilder},
+    scalar::{ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
     signature::{FunctionParameter, SignatureBuilder},
     types::{BitValue, List},
-    vector::{RowReader as _, RowWriter as _, StorageKind, Unknown, Vector},
+    vector::{RowReader as _, RowWriter as _, StorageKind, Unknown},
 };
 
 #[derive(Debug, Clone, PartialEq, AsDuckDBUnion)]
@@ -773,18 +773,17 @@ impl ScalarCallbacks for InputProbe {
     fn exec(
         &self,
         _context: &Context,
-        _bind: Option<&()>,
+        mut input: ScalarExecInput<'_, Self>,
         _init: Option<&mut ()>,
-        input: &mut VectorCollection,
-        output: Vector<'_, Unknown>,
+        vectors: &mut VectorCollection,
     ) -> Result<()> {
-        let vector = input.get_vector_at::<Input>(0)?;
+        let vector = vectors.get_vector_at::<Input>(0)?;
         self.0.fetch_or(storage_flag(vector.storage_kind()), Ordering::Relaxed);
         for index in 0..vector.children().map_or(0, VectorCollection::col_count) {
             let child = vector.children().unwrap().get_untyped_vector_at(index)?;
             self.0.fetch_or(storage_flag(child.storage_kind()), Ordering::Relaxed);
         }
-        let mut output = output.cast::<String>()?;
+        let output = input.output()?.cast_mut::<String>()?;
         output.set_size(vector.len())?;
         let mut writer = output.row_writer()?;
         for (index, row) in vector.row_reader()?.iter().enumerate() {
@@ -808,13 +807,12 @@ impl ScalarCallbacks for ToInput {
     fn exec(
         &self,
         _context: &Context,
-        _bind: Option<&()>,
+        mut input: ScalarExecInput<'_, Self>,
         _init: Option<&mut ()>,
-        input: &mut VectorCollection,
-        output: Vector<'_, Unknown>,
+        vectors: &mut VectorCollection,
     ) -> Result<()> {
-        let keys = input.get_vector_at::<i32>(0)?;
-        let mut output = output.cast::<Shape>()?;
+        let keys = vectors.get_vector_at::<i32>(0)?;
+        let output = input.output()?.cast_mut::<Shape>()?;
         output.set_size(keys.len())?;
         let mut writer = output.row_writer()?;
         for (index, key) in keys.row_reader()?.iter().enumerate() {

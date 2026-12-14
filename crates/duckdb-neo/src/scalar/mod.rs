@@ -9,11 +9,11 @@
 
 use std::any::Any;
 use std::collections::HashMap;
+use std::marker::PhantomData;
 
 use crate::ffi;
 
-use crate::bind_arguments::ArgumentCounts;
-use crate::bind_arguments::BindArguments;
+use crate::bind_arguments::{ArgumentCounts, BindArguments};
 use crate::bound::Bound;
 use crate::builder_helpers::{
     ArgCount, OpaqueHandle, callback_trampoline, get_callback_data, into_opaque, into_opaque_eq, register_callback,
@@ -40,8 +40,10 @@ fn resolve_types_callback<T: ScalarResolveTypesCallbacks>(
     result: ffi::duckdb_v2_scalar_function_resolve_types_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
-    let arguments = BindArguments::new(&info);
-    let return_type = T::resolve_types(user_data, context, arguments)?;
+    let input = ScalarResolveTypesInput {
+        arguments: BindArguments::new(&info),
+    };
+    let return_type = T::resolve_types(user_data, context, input)?;
 
     check_api_call!(
         ffi::duckdb_v2_scalar_function_resolve_types_set_return_type,
@@ -58,7 +60,7 @@ fn bind_callback<T: ScalarBindCallbacks>(
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
     let arguments = BindArguments::new(&info);
     let arg_count = arguments.len()?;
-    let data = T::bind(user_data, context, arguments)?;
+    let data = T::bind(user_data, context, ScalarBindInput { arguments })?;
 
     check_api_call!(
         ffi::duckdb_v2_scalar_function_bind_set_bind_data,
@@ -72,13 +74,12 @@ fn init_callback<T: ScalarInitCallbacks>(
     info: ffi::duckdb_v2_scalar_function_init_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_scalar_function_init_get_user_data, info)?;
-    let bind_data = get_callback_data!(
-        Option<&Bound<T::BindData>>,
-        ffi::duckdb_v2_scalar_function_init_get_bind_data,
-        info
-    )?
-    .map(|bound| &bound.data);
-    let result = T::init(user_data, context, bind_data)?;
+    let input = ScalarInitInput {
+        info,
+        lifetime: PhantomData,
+        callbacks: PhantomData,
+    };
+    let result = T::init(user_data, context, input)?;
 
     check_api_call!(
         ffi::duckdb_v2_scalar_function_init_set_init_data,
@@ -112,11 +113,6 @@ fn exec_callback<T: ScalarCallbacks>(
         info
     )?;
 
-    let result_handle = check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_result, info, RET)?;
-    let result_type_id = bound.map(|bound| bound.result_type_id(result_handle)).transpose()?;
-    // SAFETY: the result type of a call site never changes.
-    let result_vec = unsafe { Vector::from_known_handle(&result_handle, Access::Writable, None, result_type_id) }?;
-
     let arg_count = Bound::arg_count(bound, || {
         ArgCount::from_func(|pf, pv, nf, nv| {
             check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_arg_count, info, pf, pv, nf, nv)
@@ -126,7 +122,6 @@ fn exec_callback<T: ScalarCallbacks>(
     let type_ids = bound
         .map(|bound| bound.arg_type_ids(info.cast(), exec_arg))
         .transpose()?;
-    let bind_data = bound.map(|bound| &bound.data);
     let row_count = check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_row_count, info, RET)? as usize;
 
     // SAFETY: DuckDB keeps the exec info and its arguments alive until this callback returns,
@@ -142,9 +137,12 @@ fn exec_callback<T: ScalarCallbacks>(
         )
     };
 
-    T::exec(user_data, context, bind_data, init_data, &mut collection, result_vec)?;
-
-    Ok(())
+    let input = ScalarExecInput {
+        info,
+        bound,
+        output: None,
+    };
+    T::exec(user_data, context, input, init_data, &mut collection)
 }
 
 fn stats_callback<T: ScalarStatsCallbacks>(
@@ -152,33 +150,148 @@ fn stats_callback<T: ScalarStatsCallbacks>(
     info: ffi::duckdb_v2_scalar_function_stats_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_scalar_function_stats_get_user_data, info)?;
-    let bind_data = get_callback_data!(
-        Option<&Bound<T::BindData>>,
-        ffi::duckdb_v2_scalar_function_stats_get_bind_data,
-        info
-    )?
-    .map(|bound| &bound.data);
 
     let mut stats = check_api_call!(ffi::duckdb_v2_scalar_function_stats_get_result_stats, info, RET)
         // SAFETY: DuckDB keeps the result statistics alive until this callback returns.
         .map(|handle| unsafe { Stats::from_raw(handle) })?;
 
-    let arg_counts = ArgumentCounts::from_func(|pf, pv, nf, nv| {
-        check_api_call!(ffi::duckdb_v2_scalar_function_stats_get_arg_count, info, pf, pv, nf, nv)
-    })?;
+    let input = ScalarStatsInput {
+        info,
+        lifetime: PhantomData,
+        callbacks: PhantomData,
+    };
+    T::stats(user_data, context, input, &mut stats)
+}
 
-    let arg_col_stats_fn = |index: usize| {
+/// What [`ScalarResolveTypesCallbacks::resolve_types`] works with, valid for the callback.
+#[derive(Debug)]
+pub struct ScalarResolveTypesInput<'a> {
+    arguments: BindArguments<'a>,
+}
+
+impl<'a> ScalarResolveTypesInput<'a> {
+    /// The arguments as the caller passed them, before they are cast to the parameter types.
+    pub fn arguments(&self) -> &BindArguments<'a> {
+        &self.arguments
+    }
+}
+
+/// What [`ScalarBindCallbacks::bind`] works with, valid for the callback.
+#[derive(Debug)]
+pub struct ScalarBindInput<'a> {
+    arguments: BindArguments<'a>,
+}
+
+impl<'a> ScalarBindInput<'a> {
+    /// The arguments, cast to the parameter types.
+    pub fn arguments(&self) -> &BindArguments<'a> {
+        &self.arguments
+    }
+}
+
+/// What [`ScalarInitCallbacks::init`] works with, valid for the callback.
+#[derive(Debug)]
+pub struct ScalarInitInput<'a, T: ?Sized> {
+    info: ffi::duckdb_v2_scalar_function_init_info_handle,
+    lifetime: PhantomData<&'a ()>,
+    callbacks: PhantomData<fn(&T)>,
+}
+
+impl<'a, T: ScalarCallbacks + ?Sized> ScalarInitInput<'a, T> {
+    /// The call site's bind data; `None` without [`ScalarFunctionBuilder::with_bind`].
+    pub fn bind_data(&self) -> Result<Option<&'a T::BindData>> {
+        get_callback_data!(
+            Option<&'a Bound<T::BindData>>,
+            ffi::duckdb_v2_scalar_function_init_get_bind_data,
+            self.info
+        )
+        .map(|bound| bound.map(|bound| &bound.data))
+    }
+}
+
+/// What [`ScalarCallbacks::exec`] works with, valid for the callback.
+#[derive(Debug)]
+pub struct ScalarExecInput<'a, T: ScalarCallbacks + ?Sized> {
+    info: ffi::duckdb_v2_scalar_function_exec_info_handle,
+    bound: Option<&'a Bound<T::BindData>>,
+    output: Option<Vector<'a, Unknown>>,
+}
+
+impl<'a, T: ScalarCallbacks + ?Sized> ScalarExecInput<'a, T> {
+    /// The result vector to write.
+    pub fn output(&mut self) -> Result<&mut Vector<'a, Unknown>> {
+        let output = match self.output.take() {
+            Some(output) => output,
+            None => self.fetch_output()?,
+        };
+        Ok(self.output.insert(output))
+    }
+
+    /// The result vector by value, for operations that consume it such as [`Vector::cast`].
+    pub fn into_output(mut self) -> Result<Vector<'a, Unknown>> {
+        match self.output.take() {
+            Some(output) => Ok(output),
+            None => self.fetch_output(),
+        }
+    }
+
+    fn fetch_output(&self) -> Result<Vector<'a, Unknown>> {
+        let handle = check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_result, self.info, RET)?;
+        let type_id = self.bound.map(|bound| bound.result_type_id(handle)).transpose()?;
+        // SAFETY: the result type of a call site never changes.
+        unsafe { Vector::from_known_handle(&handle, Access::Writable, None, type_id) }
+    }
+
+    /// The call site's bind data; `None` without [`ScalarFunctionBuilder::with_bind`].
+    pub fn bind_data(&self) -> Result<Option<&'a T::BindData>> {
+        Ok(self.bound.map(|bound| &bound.data))
+    }
+}
+
+/// What [`ScalarStatsCallbacks::stats`] works with, valid for the callback.
+#[derive(Debug)]
+pub struct ScalarStatsInput<'a, T: ?Sized> {
+    info: ffi::duckdb_v2_scalar_function_stats_info_handle,
+    lifetime: PhantomData<&'a ()>,
+    callbacks: PhantomData<fn(&T)>,
+}
+
+impl<'a, T: ScalarCallbacks + ?Sized> ScalarStatsInput<'a, T> {
+    /// The call site's bind data; `None` without [`ScalarFunctionBuilder::with_bind`].
+    pub fn bind_data(&self) -> Result<Option<&'a T::BindData>> {
+        get_callback_data!(
+            Option<&'a Bound<T::BindData>>,
+            ffi::duckdb_v2_scalar_function_stats_get_bind_data,
+            self.info
+        )
+        .map(|bound| bound.map(|bound| &bound.data))
+    }
+
+    /// The sizes of the four parts of the argument list.
+    pub fn argument_counts(&self) -> Result<ArgumentCounts> {
+        ArgumentCounts::from_func(|pf, pv, nf, nv| {
+            check_api_call!(
+                ffi::duckdb_v2_scalar_function_stats_get_arg_count,
+                self.info,
+                pf,
+                pv,
+                nf,
+                nv
+            )
+        })
+    }
+
+    /// The read-only statistics of the argument at `index < argument_counts()?.total()`.
+    pub fn argument_stats(&self, index: usize) -> Result<Stats<'a>> {
         check_api_call!(
             ffi::duckdb_v2_scalar_function_stats_get_arg_stats,
-            info,
+            self.info,
             index as u64,
             RET
         )
-        // SAFETY: valid until the callback returns; `T::stats`'s generic lifetime keeps them from escaping.
+        // SAFETY: valid until the callback returns, which `'a` cannot outlive.
         .map(|handle| unsafe { Stats::from_raw(handle) })
-    };
-
-    T::stats(user_data, context, bind_data, &mut stats, arg_counts, arg_col_stats_fn)
+    }
 }
 
 /// Builds and registers a user-defined scalar function.
@@ -359,28 +472,27 @@ pub trait ScalarCallbacks: Send + Sync + 'static {
     /// Worker-local data shared across execution batches.
     type InitData: Any + Send;
 
-    /// Write exactly `vectors.row_count()?` rows, possibly one for all-constant inputs.
-    /// Data is `None` when its bind or init callback was not enabled.
+    /// Write exactly `vectors.row_count()?` rows to [`ScalarExecInput::output`], possibly one
+    /// for all-constant inputs. `init_data` is `None` without [`ScalarFunctionBuilder::with_init`].
     fn exec(
         &self,
         context: &Context,
-        bind_data: Option<&Self::BindData>,
+        input: ScalarExecInput<'_, Self>,
         init_data: Option<&mut Self::InitData>,
         vectors: &mut VectorCollection,
-        output: Vector<'_, Unknown>,
     ) -> Result<()>;
 }
 
 /// Creates call-site data when enabled with [`ScalarFunctionBuilder::with_bind`].
 pub trait ScalarBindCallbacks: ScalarCallbacks {
     /// **Bind:** validate a call site and create data shared by later phases.
-    fn bind(&self, context: &Context, arguments: BindArguments<'_>) -> Result<Self::BindData>;
+    fn bind(&self, context: &Context, input: ScalarBindInput<'_>) -> Result<Self::BindData>;
 }
 
 /// Creates worker-local data when enabled with [`ScalarFunctionBuilder::with_init`].
 pub trait ScalarInitCallbacks: ScalarCallbacks {
-    /// **Initialize:** create worker-local data; bind data is `None` without `with_bind`.
-    fn init(&self, context: &Context, bind_data: Option<&Self::BindData>) -> Result<Self::InitData>;
+    /// **Initialize:** create worker-local data.
+    fn init(&self, context: &Context, input: ScalarInitInput<'_, Self>) -> Result<Self::InitData>;
 }
 
 /// Chooses the return type of each call site of a scalar function.
@@ -397,7 +509,7 @@ pub trait ScalarResolveTypesCallbacks: ScalarCallbacks {
     /// [`BindArgument::logical_type`](crate::bind_arguments::BindArgument::logical_type)
     /// reports the types the caller passed.
     /// The returned type replaces the one declared in the signature.
-    fn resolve_types(&self, context: &Context, arguments: BindArguments<'_>) -> Result<LogicalType>;
+    fn resolve_types(&self, context: &Context, input: ScalarResolveTypesInput<'_>) -> Result<LogicalType>;
 }
 
 /// Narrows the statistics of a scalar function's result during query optimization.
@@ -410,16 +522,8 @@ pub trait ScalarResolveTypesCallbacks: ScalarCallbacks {
 /// The result statistics start out unknown. Narrowing them is a guarantee DuckDB
 /// uses to simplify the query: a result that breaks it produces wrong query results.
 pub trait ScalarStatsCallbacks: ScalarCallbacks {
-    /// **Stats:** narrow `stats` using `column_stats(i)` for argument `i < arguments.total()`.
-    /// Argument statistics are read-only; bind data is `None` without `with_bind`.
-    fn stats<'a>(
-        &self,
-        context: &Context,
-        bind_data: Option<&Self::BindData>,
-        stats: &mut Stats<'a>,
-        arguments: ArgCount,
-        column_stats: impl Fn(usize) -> Result<Stats<'a>>,
-    ) -> Result<()>;
+    /// **Stats:** narrow the result `stats` using [`ScalarStatsInput::argument_stats`].
+    fn stats(&self, context: &Context, input: ScalarStatsInput<'_, Self>, stats: &mut Stats<'_>) -> Result<()>;
 }
 
 #[cfg(test)]

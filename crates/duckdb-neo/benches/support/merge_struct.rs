@@ -7,10 +7,10 @@ use duckdb_neo::{
     data_chunk::VectorCollection,
     enums::FunctionProperty,
     logical_type::LogicalType,
-    scalar::{ScalarCallbacks, ScalarFunctionBuilder},
+    scalar::{ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
     signature::{FunctionParameter, SignatureBuilder},
     types::{Decimal, Map, Struct, UncheckedString, Union},
-    vector::{ChildVector, ReadableNativeElement, RowReader, Unknown, Vector, WritableNativeElement},
+    vector::{ChildVector, ReadableNativeElement, RowReader, Vector, WritableNativeElement},
 };
 
 use super::{nulls::Nulls, readable};
@@ -36,20 +36,19 @@ impl ScalarCallbacks for MergeStruct {
     fn exec(
         &self,
         _context: &Context,
-        _bind_data: Option<&()>,
+        mut input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut ()>,
-        input: &mut VectorCollection,
-        output: Vector<'_, Unknown>,
+        vectors: &mut VectorCollection,
     ) -> Result<()> {
-        let rows = input.row_count()?;
-        let [ints, strings, maps, unions, amounts] = input.get_vector_array_mut([0, 1, 2, 3, 4])?;
+        let rows = vectors.row_count()?;
+        let [ints, strings, maps, unions, amounts] = vectors.get_vector_array_mut([0, 1, 2, 3, 4])?;
         let ints = readable::<i32>(ints)?;
         let strings = readable::<UncheckedString>(strings)?;
         let maps = readable::<Map<UncheckedString, i32>>(maps)?;
         let unions = readable::<UnionInput<UncheckedString>>(unions)?;
         let amounts = readable::<Amount>(amounts)?;
 
-        let mut output = output.cast::<Struct>()?;
+        let output = input.output()?.cast_mut::<Struct>()?;
         // SAFETY: every field of every row is written below.
         unsafe {
             output.set_size_uninit(rows)?;

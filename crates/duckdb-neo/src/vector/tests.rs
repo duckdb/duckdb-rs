@@ -420,6 +420,33 @@ fn vector_unknown_reads_nullness_of_scalar_and_nested_types() -> crate::Result<(
     Ok(())
 }
 
+#[test]
+fn vector_cast_mut_validates_and_writes_through() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    let mut chunk = DataChunk::create(&conn, &[TestStruct::logical_type(&conn)?], true)?;
+    let mut vector = chunk.get_vector_at_mut::<crate::vector::Unknown>(0)?;
+    assert!(vector.cast_mut::<i32>().is_err());
+    let typed = vector.cast_mut::<TestStruct>()?;
+    typed.set_size(1)?;
+    typed.row_writer()?.set(
+        0,
+        &TestStruct {
+            key: 1,
+            value: "one".into(),
+        },
+    )?;
+
+    let mut children = vector.children_mut().unwrap();
+    let mut key = children.get_untyped_vector_at_mut(0)?;
+    assert!(key.cast_mut::<String>().is_err());
+    key.cast_mut::<i32>()?.writer()?.set(0, &2)?;
+
+    let row = chunk.get_vector_at::<TestStruct>(0)?.row_reader()?.get(0)?.unwrap();
+    assert_eq!((row.key, row.value), (Some(&2), Some("one")));
+    Ok(())
+}
+
 #[derive(Debug, crate::AsDuckDB)]
 #[duckdb(reader, writer)]
 struct TestStruct {
