@@ -207,8 +207,7 @@ impl<'a, T: NativeElement> Vector<'a, T> {
             Some(len) => len,
             None => vector_len(*handle)?,
         };
-        let kind =
-            check_api_call!(ffi::duckdb_v2_vector_get_vector_type, *handle, RET).map(StorageKind::try_from)??;
+        let kind = storage_kind(*handle)?;
         let access = access.for_kind(kind);
 
         let children = match T::HAS_CHILDREN {
@@ -230,6 +229,34 @@ impl<'a, T: NativeElement> Vector<'a, T> {
         };
         vector.validate_as::<T>()?;
         Ok(vector)
+    }
+}
+
+impl<'a, T: NativeElement> Vector<'a, T> {
+    /// Wrap a vector already validated as `T`, without asking DuckDB anything; children load on first access.
+    ///
+    /// # Safety
+    /// The vector must have storage `kind`, hold `len` rows and have a logical type `T` accepts.
+    #[inline(always)]
+    pub(crate) unsafe fn from_validated_handle(
+        handle: ffi::duckdb_v2_vector_handle,
+        access: Access,
+        kind: StorageKind,
+        len: usize,
+    ) -> Self {
+        Self {
+            handle,
+            logical_type: OnceCell::new(),
+            kind,
+            type_id: None,
+            len,
+            access: access.for_kind(kind),
+            heap: None,
+            children: OnceCell::new(),
+            details: OnceCell::new(),
+            _chunk: PhantomData,
+            _type: PhantomData,
+        }
     }
 }
 
@@ -739,6 +766,10 @@ impl<T: NativeElement> Vector<'_, T> {
     pub fn get_value_slow(&self, index: usize) -> Result<Value> {
         check_api_call!(ffi::duckdb_v2_vector_get_value, self.handle, index as u64, RET).map(|handle| Value { handle })
     }
+}
+
+pub(crate) fn storage_kind(handle: ffi::duckdb_v2_vector_handle) -> Result<StorageKind> {
+    check_api_call!(ffi::duckdb_v2_vector_get_vector_type, handle, RET).map(StorageKind::try_from)?
 }
 
 fn vector_len(handle: ffi::duckdb_v2_vector_handle) -> Result<usize> {
