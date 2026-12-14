@@ -2,6 +2,10 @@ use crate::{Connection, Result};
 use std::ops::Deref;
 
 /// Options for how a Transaction should behave when it is dropped.
+///
+/// The behavior only applies if the transaction has not already been ended by a
+/// successful [`Transaction::commit`], [`Transaction::rollback`] or
+/// [`Transaction::finish`]. It still applies if one of these fails.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DropBehavior {
@@ -14,7 +18,8 @@ pub enum DropBehavior {
     /// Do not commit or roll back changes - this will leave the transaction open, so should be used with care.
     Ignore,
 
-    /// Panic. Used to enforce intentional behavior during development.
+    /// Panic. Used to enforce intentional behavior during development. A failed
+    /// `commit` or `rollback` also panics, so the error is not returned.
     Panic,
 }
 
@@ -80,7 +85,7 @@ impl Transaction<'_> {
     }
 
     /// Configure the transaction to perform the specified action when it is
-    /// dropped.
+    /// dropped without being committed or rolled back. See [`DropBehavior`].
     #[inline]
     pub fn set_drop_behavior(&mut self, drop_behavior: DropBehavior) {
         self.drop_behavior = drop_behavior
