@@ -81,7 +81,7 @@ pub(super) fn update_callback<T: AggregateCallbacks>(
     )
 }
 
-fn update_arg(info: *mut std::ffi::c_void, index: usize) -> Result<ffi::duckdb_v2_vector_handle> {
+pub(super) fn update_arg(info: *mut std::ffi::c_void, index: usize) -> Result<ffi::duckdb_v2_vector_handle> {
     check_api_call!(
         ffi::duckdb_v2_aggregate_function_update_get_arg,
         info.cast(),

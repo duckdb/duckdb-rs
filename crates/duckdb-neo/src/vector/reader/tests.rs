@@ -31,6 +31,92 @@ fn assert_physical_reads(reader: &VectorReader<'_, i32>) -> Result<()> {
     Ok(())
 }
 
+fn rows_of(reader: &VectorReader<'_, i64>) -> Vec<(usize, Option<i64>)> {
+    let mut rows = Vec::new();
+    reader
+        .for_each_row(|row, value| {
+            rows.push((row, value.copied()));
+            Ok(())
+        })
+        .unwrap();
+    rows
+}
+
+#[test]
+fn for_each_row_reads_every_validity_word() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    // Valid, NULL and mixed words, and tails of every kind.
+    let is_null = |row: usize| match row {
+        64..128 => true,
+        128..192 => row.is_multiple_of(3),
+        _ => (200..210).contains(&row) || row == 233 || row >= 250,
+    };
+    for len in [0, 1, 63, 64, 65, 127, 128, 129, 200, 205, 233, 234, 251, 256] {
+        let mut chunk = DataChunk::create(&conn, &[i64::logical_type(&conn)?], true)?;
+        let mut vector = chunk.get_vector_at_mut::<i64>(0)?;
+        vector.set_size(len)?;
+        let mut writer = vector.writer()?;
+        for row in 0..len {
+            writer.set_option(row, (!is_null(row)).then_some(&(row as i64)))?;
+        }
+        let expected = (0..len)
+            .map(|row| (row, (!is_null(row)).then_some(row as i64)))
+            .collect::<Vec<_>>();
+        assert_eq!(rows_of(&vector.reader()?), expected, "len {len}");
+    }
+
+    let mut chunk = DataChunk::create(&conn, &[i64::logical_type(&conn)?], true)?;
+    let mut vector = chunk.get_vector_at_mut::<i64>(0)?;
+    vector.set_size(10)?;
+    let mut visited = 0;
+    let stopped = vector.reader()?.for_each_row(|row, _| {
+        visited += 1;
+        if row == 3 {
+            Err(crate::Error::invalid_input("stop"))
+        } else {
+            Ok(())
+        }
+    });
+    assert_eq!((stopped.is_err(), visited), (true, 4));
+    Ok(())
+}
+
+#[test]
+fn for_each_row_reads_every_storage_kind() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    static KINDS: std::sync::Mutex<Vec<StorageKind>> = std::sync::Mutex::new(Vec::new());
+    MicroScalar::create(
+        "rows_probe",
+        |_ctx, mut input: Vector<'_, i64>, mut output: Vector<'_, i64>| {
+            if input.storage_kind() == StorageKind::Other {
+                input.flatten()?;
+            }
+            KINDS.lock().unwrap().push(input.storage_kind());
+            let reader = input.reader()?;
+            let expected = reader
+                .iter()
+                .map(|value| value.copied())
+                .enumerate()
+                .collect::<Vec<_>>();
+            assert_eq!(rows_of(&reader), expected);
+            output.writer()?.fill_null()
+        },
+    )
+    .register(&conn)?;
+    conn.query(
+        "SELECT rows_probe(test_vector) FROM test_vector_types(NULL::BIGINT)",
+        Parameters::None,
+    )?
+    .drain()?;
+    let kinds = KINDS.lock().unwrap();
+    for kind in [StorageKind::Flat, StorageKind::Constant, StorageKind::Dictionary] {
+        assert!(kinds.contains(&kind), "{kind:?} not covered: {kinds:?}");
+    }
+    Ok(())
+}
+
 #[test]
 fn selection_maps_logical_to_physical_indices() {
     assert_eq!(Selection::Identity.index(123), 123);

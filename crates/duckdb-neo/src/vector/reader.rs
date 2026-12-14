@@ -157,6 +157,17 @@ impl<'vec, T: NativeElement> VectorReader<'vec, T> {
         Ok(Self { vector, cached })
     }
 
+    /// Prepare a reader from the vector's current view, without asking DuckDB again.
+    ///
+    /// # Safety
+    /// `view` must be the current view of `vector`, whose storage is not [`StorageKind::Other`].
+    #[inline(always)]
+    pub(crate) unsafe fn from_view(vector: &'vec Vector<'vec, T>, view: ffi::duckdb_v2_vector_view) -> Self {
+        // SAFETY: the caller guarantees the view is current.
+        let cached = unsafe { CachedReader::new(view, vector.kind, vector.len) };
+        Self { vector, cached }
+    }
+
     #[inline(always)]
     fn cached(&self) -> &CachedReader {
         &self.cached
@@ -330,6 +341,65 @@ impl<'vec, T: ReadableNativeElement> VectorReader<'vec, T> {
                 })
             }
         }
+    }
+
+    /// Call `f` on every row in order, with `None` for NULL.
+    /// Flat rows are checked 64 at a time, so all-valid and all-NULL words skip per-row validity checks.
+    #[inline(always)]
+    pub(super) fn for_each_row(&self, mut f: impl FnMut(usize, Option<T::Ref<'vec>>) -> Result<()>) -> Result<()> {
+        // A local copy, which writes through `f` cannot alias, keeps the view in registers.
+        let reader = self.clone();
+        let (view, len) = (reader.view(), reader.len());
+        // SAFETY: callers only ask for physical slots of the view, which its mask covers.
+        let valid = |physical: usize| {
+            view.validity.is_null() || unsafe { *view.validity.add(physical / 64) } & (1 << (physical % 64)) != 0
+        };
+        // SAFETY: every row is below `len`, the selection maps it to a physical slot, and only valid
+        // slots are read.
+        unsafe {
+            match reader.selection() {
+                Selection::Identity if view.validity.is_null() => {
+                    for row in 0..len {
+                        f(row, Some(T::get(&reader, row, row)))?;
+                    }
+                }
+                Selection::Identity => {
+                    for word in 0..len.div_ceil(64) {
+                        let start = word * 64;
+                        let end = len.min(start + 64);
+                        let mask = u64::MAX >> (64 - (end - start));
+                        let bits = *view.validity.add(word) & mask;
+                        if bits == mask {
+                            for row in start..end {
+                                f(row, Some(T::get(&reader, row, row)))?;
+                            }
+                        } else if bits == 0 {
+                            for row in start..end {
+                                f(row, None)?;
+                            }
+                        } else {
+                            for row in start..end {
+                                let valid = bits & (1 << (row - start)) != 0;
+                                f(row, valid.then(|| T::get(&reader, row, row)))?;
+                            }
+                        }
+                    }
+                }
+                Selection::Dictionary(selection) => {
+                    for row in 0..len {
+                        let physical = *selection.get_unchecked(row) as usize;
+                        f(row, valid(physical).then(|| T::get(&reader, physical, row)))?;
+                    }
+                }
+                Selection::Constant => {
+                    let constant = len != 0 && valid(0);
+                    for row in 0..len {
+                        f(row, constant.then(|| T::get(&reader, 0, row)))?;
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     #[inline(always)]

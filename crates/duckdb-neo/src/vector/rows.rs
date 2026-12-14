@@ -6,7 +6,7 @@ use std::ptr::NonNull;
 use super::{
     NativeElement, ReadableNativeElement, Vector, VectorReader, VectorWriter, WritableNativeElement, out_of_bounds,
 };
-use crate::Result;
+use crate::{Result, ffi};
 
 /// Reads the rows of one vector, with the readers of any children prepared up front.
 pub trait RowReader {
@@ -40,6 +40,20 @@ pub trait RowReader {
     /// `row` must be less than [`Self::len`].
     #[doc(hidden)]
     unsafe fn get_unchecked(&self, row: usize) -> Option<Self::Item<'_>>;
+
+    /// Call `f` on every row in order, with `None` for SQL NULL; leaf readers override it with a faster loop.
+    #[doc(hidden)]
+    #[inline(always)]
+    fn try_for_each_row<'r>(&'r self, mut f: impl FnMut(usize, Option<Self::Item<'r>>) -> Result<()>) -> Result<()>
+    where
+        Self: Sized,
+    {
+        for row in 0..self.len() {
+            // SAFETY: the row is in bounds.
+            f(row, unsafe { self.get_unchecked(row) })?;
+        }
+        Ok(())
+    }
 
     /// Iterate over the rows; `None` items are SQL NULL.
     fn iter(&self) -> RowIter<'_, Self>
@@ -129,6 +143,20 @@ pub trait WithReader: NativeElement {
 
     /// Prepare a reader for `vector`.
     fn row_reader<'a>(vector: &'a Vector<'a, Self>) -> Result<Self::Reader<'a>>;
+
+    /// Prepare a reader for `vector` from its current view; leaf readers spare asking DuckDB for it again.
+    ///
+    /// # Safety
+    /// `view` must be the current view of `vector`, whose storage is not [`StorageKind::Other`](super::StorageKind::Other).
+    #[doc(hidden)]
+    #[inline(always)]
+    unsafe fn row_reader_from_view<'a>(
+        vector: &'a Vector<'a, Self>,
+        view: ffi::duckdb_v2_vector_view,
+    ) -> Result<Self::Reader<'a>> {
+        let _ = view;
+        Self::row_reader(vector)
+    }
 }
 
 /// Element types with a [`RowWriter`], e.g. a [`ListWriter`](super::ListWriter) for `LIST`.
@@ -186,6 +214,11 @@ impl<'a, T: ReadableNativeElement + 'a> RowReader for VectorReader<'a, T> {
         // SAFETY: the caller guarantees bounds.
         unsafe { VectorReader::get_unchecked(self, row) }
     }
+
+    #[inline(always)]
+    fn try_for_each_row<'r>(&'r self, f: impl FnMut(usize, Option<Self::Item<'r>>) -> Result<()>) -> Result<()> {
+        self.for_each_row(f)
+    }
 }
 
 impl<T: WritableNativeElement> RowWriter for VectorWriter<'_, T> {
@@ -230,6 +263,18 @@ macro_rules! leaf_rows {
 
             fn row_reader<'a>(vector: &'a Vector<'a, Self>) -> Result<Self::Reader<'a>> {
                 vector.reader()
+            }
+
+            #[inline(always)]
+            unsafe fn row_reader_from_view<'a>(
+                vector: &'a Vector<'a, Self>,
+                view: $crate::ffi::duckdb_v2_vector_view,
+            ) -> Result<Self::Reader<'a>> {
+                if vector.storage_kind() == super::StorageKind::Other {
+                    return Err(super::other_not_readable());
+                }
+                // SAFETY: the caller guarantees the view is current.
+                Ok(unsafe { VectorReader::from_view(vector, view) })
             }
         }
 
