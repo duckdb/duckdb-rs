@@ -2,6 +2,10 @@ use crate::{Connection, Result};
 use std::ops::Deref;
 
 /// Options for how a Transaction should behave when it is dropped.
+///
+/// The behavior only applies if the transaction has not already been ended by a
+/// successful [`Transaction::commit`], [`Transaction::rollback`] or
+/// [`Transaction::finish`]. It still applies if one of these fails.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DropBehavior {
@@ -14,7 +18,8 @@ pub enum DropBehavior {
     /// Do not commit or roll back changes - this will leave the transaction open, so should be used with care.
     Ignore,
 
-    /// Panic. Used to enforce intentional behavior during development.
+    /// Panic. Used to enforce intentional behavior during development. A failed
+    /// `commit` or `rollback` also panics, so the error is not returned.
     Panic,
 }
 
@@ -80,7 +85,7 @@ impl Transaction<'_> {
     }
 
     /// Configure the transaction to perform the specified action when it is
-    /// dropped.
+    /// dropped without being committed or rolled back. See [`DropBehavior`].
     #[inline]
     pub fn set_drop_behavior(&mut self, drop_behavior: DropBehavior) {
         self.drop_behavior = drop_behavior
@@ -94,7 +99,9 @@ impl Transaction<'_> {
 
     #[inline]
     fn commit_(&mut self) -> Result<()> {
-        self.conn.execute_batch("COMMIT")
+        self.conn.execute_batch("COMMIT")?;
+        self.drop_behavior = DropBehavior::Ignore;
+        Ok(())
     }
 
     /// A convenience method which consumes and rolls back a transaction.
@@ -105,7 +112,9 @@ impl Transaction<'_> {
 
     #[inline]
     fn rollback_(&mut self) -> Result<()> {
-        self.conn.execute_batch("ROLLBACK")
+        self.conn.execute_batch("ROLLBACK")?;
+        self.drop_behavior = DropBehavior::Ignore;
+        Ok(())
     }
 
     /// Consumes the transaction, committing or rolling back according to the
@@ -301,6 +310,63 @@ mod test {
                 tx.query_row::<i32, _, _>("SELECT SUM(x) FROM foo", [], |r| r.get(0))?
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn test_panic_on_drop_explicit_commit() -> Result<()> {
+        let mut db = checked_no_autocommit_memory_handle()?;
+        let mut tx = db.transaction()?;
+        tx.execute_batch("INSERT INTO foo VALUES(1)")?;
+        tx.set_drop_behavior(DropBehavior::Panic);
+        tx.commit()?;
+
+        let tx = db.transaction()?;
+        let count: i64 = tx.query_row("SELECT COUNT(*) FROM foo", [], |r| r.get(0))?;
+        assert_eq!(count, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn test_panic_on_drop_explicit_rollback() -> Result<()> {
+        let mut db = checked_no_autocommit_memory_handle()?;
+        let mut tx = db.transaction()?;
+        tx.execute_batch("INSERT INTO foo VALUES(1)")?;
+        tx.set_drop_behavior(DropBehavior::Panic);
+        tx.rollback()?;
+
+        let tx = db.transaction()?;
+        let count: i64 = tx.query_row("SELECT COUNT(*) FROM foo", [], |r| r.get(0))?;
+        assert_eq!(count, 0);
+        Ok(())
+    }
+
+    #[test]
+    #[should_panic(expected = "Transaction dropped unexpectedly.")]
+    fn test_panic_on_drop_unfinished() {
+        let mut db = Connection::open_in_memory().unwrap();
+        let mut tx = db.transaction().unwrap();
+        tx.set_drop_behavior(DropBehavior::Panic);
+        drop(tx);
+    }
+
+    #[test]
+    fn test_finish_commit_ends_once() -> Result<()> {
+        let mut db = checked_no_autocommit_memory_handle()?;
+        db.execute_batch("CALL enable_logging('QueryLog')")?;
+        let mut tx = db.transaction()?;
+        tx.execute_batch("INSERT INTO foo VALUES(1)")?;
+        tx.set_drop_behavior(DropBehavior::Commit);
+        tx.finish()?;
+        db.execute_batch("CALL disable_logging()")?;
+
+        let mut stmt = db
+            .prepare("SELECT message FROM duckdb_logs WHERE type = 'QueryLog' AND message IN ('COMMIT', 'ROLLBACK')")?;
+        let ends: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<Result<_>>()?;
+        assert_eq!(ends, ["COMMIT"]);
+
+        let count: i64 = db.query_row("SELECT COUNT(*) FROM foo", [], |r| r.get(0))?;
+        assert_eq!(count, 1);
         Ok(())
     }
 
