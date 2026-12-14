@@ -398,6 +398,20 @@ impl<'vec, T: ReadableNativeElement> VectorReader<'vec, T> {
         Ok(())
     }
 
+    /// The validity mask of flat storage, null without one, or `None` for other storage.
+    #[inline(always)]
+    pub(super) fn flat_validity_mask(&self) -> Option<*const u64> {
+        matches!(self.cached().storage, ReaderStorage::Flat).then_some(self.view().validity)
+    }
+
+    /// # Safety
+    /// The storage must be flat, and `index` a valid row.
+    #[inline(always)]
+    pub(super) unsafe fn get_valid_flat_unchecked(&self, index: usize) -> T::Ref<'vec> {
+        // SAFETY: the caller guarantees flat storage and a valid row, whose physical slot is its index.
+        unsafe { T::get(self, index, index) }
+    }
+
     #[inline(always)]
     pub(crate) unsafe fn get_flat_unchecked(&self, index: usize) -> Option<T::Ref<'vec>> {
         let ReaderStorage::Flat = &self.cached().storage else {

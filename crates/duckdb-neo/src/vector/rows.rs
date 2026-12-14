@@ -55,6 +55,37 @@ pub trait RowReader {
         Ok(())
     }
 
+    /// The validity mask of a flat leaf reader, null without one, or `None` for any other reader; rows of
+    /// a flat leaf reader read through [`Self::get_valid_unchecked`] when the mask marks them valid.
+    #[doc(hidden)]
+    #[inline(always)]
+    fn flat_validity(&self) -> Option<*const u64> {
+        None
+    }
+
+    /// Read a row that [`Self::flat_validity`] marks valid.
+    ///
+    /// # Safety
+    /// `flat_validity` must have returned `Some`, `row` must be less than [`Self::len`], and the mask,
+    /// if any, must mark the row valid.
+    #[doc(hidden)]
+    #[inline(always)]
+    unsafe fn get_valid_unchecked(&self, row: usize) -> Self::Item<'_> {
+        // SAFETY: only flat leaf readers return `Some` from `flat_validity`, and override this.
+        unsafe { self.get_unchecked(row).unwrap_unchecked() }
+    }
+
+    /// A copy of this reader, for loops that keep it in registers while writing elsewhere; leaf readers
+    /// copy themselves.
+    #[doc(hidden)]
+    #[inline(always)]
+    fn duplicate(&self) -> Option<Self>
+    where
+        Self: Sized,
+    {
+        None
+    }
+
     /// Iterate over the rows; `None` items are SQL NULL.
     fn iter(&self) -> RowIter<'_, Self>
     where
@@ -263,6 +294,22 @@ impl<'a, T: ReadableNativeElement + 'a> RowReader for VectorReader<'a, T> {
     #[inline(always)]
     fn try_for_each_row<'r>(&'r self, f: impl FnMut(usize, Option<Self::Item<'r>>) -> Result<()>) -> Result<()> {
         self.for_each_row(f)
+    }
+
+    #[inline(always)]
+    fn duplicate(&self) -> Option<Self> {
+        Some(self.clone())
+    }
+
+    #[inline(always)]
+    fn flat_validity(&self) -> Option<*const u64> {
+        self.flat_validity_mask()
+    }
+
+    #[inline(always)]
+    unsafe fn get_valid_unchecked(&self, row: usize) -> Self::Item<'_> {
+        // SAFETY: the caller guarantees a valid row of flat storage.
+        unsafe { self.get_valid_flat_unchecked(row) }
     }
 }
 
