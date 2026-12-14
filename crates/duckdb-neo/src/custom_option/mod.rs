@@ -1,5 +1,7 @@
 //! Register instance-wide settings with typed defaults and update callbacks.
 
+use std::marker::PhantomData;
+
 use crate::{
     Result,
     builder_helpers::{OpaqueHandle, get_callback_data, register_callback},
@@ -12,20 +14,41 @@ use crate::{
     value::Value,
 };
 
+/// What [`CustomOptionCallbacks::update`] works with, valid for the callback.
+#[derive(Debug)]
+pub struct CustomOptionUpdateInput<'a> {
+    info: ffi::duckdb_v2_custom_option_update_info_handle,
+    lifetime: PhantomData<&'a ()>,
+}
+
+impl CustomOptionUpdateInput<'_> {
+    /// The value being written; on RESET, the possibly NULL default.
+    pub fn value(&self) -> Result<Value> {
+        check_api_call!(ffi::duckdb_v2_custom_option_update_get_value, self.info, RET).map(|handle| Value { handle })
+    }
+
+    /// The scope written to, resolved to `Global` or `Session`.
+    pub fn scope(&self) -> Result<SettingScope> {
+        check_api_call!(ffi::duckdb_v2_custom_option_update_get_scope, self.info, RET)?.try_into()
+    }
+
+    /// Whether the write is a RESET.
+    pub fn is_reset(&self) -> Result<bool> {
+        check_api_call!(ffi::duckdb_v2_custom_option_update_is_reset, self.info, RET)
+    }
+}
+
 fn update_callback<T: CustomOptionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_custom_option_update_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_custom_option_update_get_user_data, info)?;
 
-    let scope = check_api_call!(ffi::duckdb_v2_custom_option_update_get_scope, info, RET)?;
-
-    let value =
-        check_api_call!(ffi::duckdb_v2_custom_option_update_get_value, info, RET).map(|handle| Value { handle })?;
-
-    let is_reset = check_api_call!(ffi::duckdb_v2_custom_option_update_is_reset, info, RET)?;
-
-    let result = T::update(user_data, context, value, scope.try_into()?, is_reset)?;
+    let input = CustomOptionUpdateInput {
+        info,
+        lifetime: PhantomData,
+    };
+    let result = T::update(user_data, context, input)?;
     check_api_call!(ffi::duckdb_v2_custom_option_update_set_value, info, result.raw())
 }
 
@@ -161,9 +184,9 @@ impl<T: CustomOptionCallbacks> CustomOptionBuilder<T> {
 
 /// Handles SQL SET/RESET and Config writes; registering defaults does not invoke the callback.
 pub trait CustomOptionCallbacks: Send + Sync + 'static {
-    /// Accepts or replaces a value; DuckDB casts the return to the option type, and `Err` refuses the write.
-    /// The scope is resolved to `Global`/`Session`; RESET passes the possibly NULL default with `is_reset = true`.
-    fn update(&self, context: &Context, value: Value, scope: SettingScope, is_reset: bool) -> Result<Value>;
+    /// Accepts or replaces [`CustomOptionUpdateInput::value`]; DuckDB casts the return to the
+    /// option type, and `Err` refuses the write.
+    fn update(&self, context: &Context, input: CustomOptionUpdateInput<'_>) -> Result<Value>;
 }
 
 #[cfg(test)]
