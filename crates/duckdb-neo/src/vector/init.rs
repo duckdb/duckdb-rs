@@ -20,29 +20,39 @@ enum Fill {
 }
 
 fn fill(logical_type: &LogicalType) -> Result<Fill> {
+    let id = logical_type.id()?;
+    if let Some(fill) = fill_by_id(id) {
+        return Ok(fill);
+    }
+    Ok(match id {
+        LogicalTypeID::Decimal => Fill::Zero(match DecimalSignature::from_logical_type(logical_type)?.width {
+            ..=4 => 2,
+            5..=9 => 4,
+            10..=18 => 8,
+            _ => 16,
+        }),
+        LogicalTypeID::Enum => match logical_type.param_count()? {
+            0 => Fill::Null,
+            1..=0xFF => Fill::Zero(1),
+            0x100..=0xFFFF => Fill::Zero(2),
+            _ => Fill::Zero(4),
+        },
+        _ => Fill::Children(array_size(logical_type)?),
+    })
+}
+
+fn fill_by_id(id: LogicalTypeID) -> Option<Fill> {
     use LogicalTypeID::*;
-    Ok(match logical_type.id()? {
+    Some(match id {
         Boolean | TinyInt | UTinyInt => Fill::Zero(1),
         SmallInt | USmallInt => Fill::Zero(2),
         Integer | UInteger | Float | Date | SqlNull => Fill::Zero(4),
         BigInt | UBigInt | Double | Time | TimeNs | TimeTz | Timestamp | TimestampSec | TimestampMs | TimestampNs
         | TimestampTz | TimestampTzNs => Fill::Zero(8),
         HugeInt | UHugeInt | Uuid | Interval | Varchar | Blob | List | Map => Fill::Zero(16),
-        Decimal => Fill::Zero(match DecimalSignature::from_logical_type(logical_type)?.width {
-            ..=4 => 2,
-            5..=9 => 4,
-            10..=18 => 8,
-            _ => 16,
-        }),
-        Enum => match logical_type.param_count()? {
-            0 => Fill::Null,
-            1..=0xFF => Fill::Zero(1),
-            0x100..=0xFFFF => Fill::Zero(2),
-            _ => Fill::Zero(4),
-        },
+        Decimal | Enum | Array => return None,
         Struct | Tuple => Fill::Children(1),
         Union => Fill::Union,
-        Array => Fill::Children(array_size(logical_type)?),
         _ => Fill::Null,
     })
 }
@@ -57,7 +67,7 @@ impl<T: NativeElement> Vector<'_, T> {
             return Ok(());
         }
         self.check_rows(end)?;
-        match fill(self.logical_type())? {
+        match self.fill()? {
             Fill::Zero(size) => {
                 let data = check_api_call!(ffi::duckdb_v2_vector_get_data_mutable, self.handle, RET)?.cast::<u8>();
                 // SAFETY: the rows were reserved, and zero bytes are a valid value of this physical type.
@@ -94,7 +104,7 @@ impl<T: NativeElement> Vector<'_, T> {
         let validity = check_api_call!(ffi::duckdb_v2_vector_flat_get_validity_mutable, self.handle, RET)?;
         // SAFETY: the mask covers every reserved row.
         unsafe { clear_bits(validity, start, end) };
-        let size = match self.logical_type().id()? {
+        let size = match self.logical_type_id()? {
             LogicalTypeID::Array => array_size(self.logical_type())?,
             LogicalTypeID::List | LogicalTypeID::Map => return Ok(()),
             LogicalTypeID::Variant => {
@@ -115,6 +125,20 @@ impl<T: NativeElement> Vector<'_, T> {
 }
 
 impl<T: NativeElement> Vector<'_, T> {
+    fn fill(&self) -> Result<Fill> {
+        match self.type_id.and_then(fill_by_id) {
+            Some(fill) => Ok(fill),
+            None => fill(self.logical_type()),
+        }
+    }
+
+    fn logical_type_id(&self) -> Result<LogicalTypeID> {
+        match self.type_id {
+            Some(id) => Ok(id),
+            None => self.logical_type().id(),
+        }
+    }
+
     fn check_rows(&self, end: usize) -> Result<()> {
         if end > self.len {
             return Err(out_of_bounds(end - 1, self.len));
