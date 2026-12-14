@@ -38,12 +38,14 @@ pub struct MapWriter<'w, K: WithWriter, V: WithWriter> {
     values: V::Writer<'w>,
     /// The first entry no row written by this writer uses.
     offset: usize,
+    /// Whether rows append after the child's entries, growing it, instead of filling it from the start.
+    append: bool,
 }
 
 impl<'w, K: WithWriter + 'w, V: WithWriter + 'w> MapWriter<'w, K, V> {
     /// # Safety
     /// As for [`WithWriter::row_writer`].
-    pub(super) unsafe fn from_raw(mut vector: NonNull<Vector<'w, Map<K, V>>>) -> Result<Self> {
+    pub(super) unsafe fn from_raw(mut vector: NonNull<Vector<'w, Map<K, V>>>, append: bool) -> Result<Self> {
         // SAFETY: the caller guarantees an exclusive borrow of a validated, writable vector.
         let borrowed = unsafe { vector.as_mut() };
         let entries = borrowed
@@ -64,20 +66,39 @@ impl<'w, K: WithWriter + 'w, V: WithWriter + 'w> MapWriter<'w, K, V> {
         // disjoint fields, which `Map<K, V>::validate` checked as `K` and `V`. Resizing the entries keeps
         // the field wrappers.
         let (parent, entries, keys, values) = unsafe {
+            let (keys, values) = match append {
+                true => (
+                    K::row_writer_appending(key.cast())?,
+                    V::row_writer_appending(value.cast())?,
+                ),
+                false => (K::row_writer(key.cast())?, V::row_writer(value.cast())?),
+            };
             (
                 VectorWriter::from_raw(vector)?,
                 VectorWriter::from_raw(entries)?,
-                K::row_writer(key.cast())?,
-                V::row_writer(value.cast())?,
+                keys,
+                values,
             )
         };
+        let offset = if append { entries.vector().len() } else { 0 };
         Ok(Self {
             parent,
             entries,
             keys,
             values,
-            offset: 0,
+            offset,
+            append,
         })
+    }
+
+    /// Resize the entries child, returning its new size.
+    fn resize_entries(&mut self, len: usize) -> Result<usize> {
+        // DuckDB resizes both fields along with the entries; every entry ends at or before `self.offset`,
+        // which callers never shrink below.
+        self.entries.resize(len)?;
+        self.keys.refresh()?;
+        self.values.refresh()?;
+        Ok(self.entries_len())
     }
 
     fn entries_len(&self) -> usize {
@@ -159,17 +180,28 @@ impl<'w, K: WithWriter + 'w, V: WithWriter + 'w> MapWriter<'w, K, V> {
         if row >= self.len() {
             return Err(out_of_bounds(row, self.len()));
         }
-        let (start, capacity) = (self.offset, self.entries_len());
+        let entries = entries.into_iter();
+        let (start, mut capacity) = (self.offset, self.entries_len());
+        if self.append && start + entries.size_hint().0 > capacity {
+            capacity = self.resize_entries(start + entries.size_hint().0)?;
+        }
         let mut end = start;
         for (key, value) in entries {
             if end >= capacity {
-                return Err(Error::invalid_input(format!(
-                    "MAP entries do not fit the {capacity} child entries; size the child first"
-                )));
+                if !self.append {
+                    return Err(Error::invalid_input(format!(
+                        "MAP entries do not fit the {capacity} child entries; size the child first"
+                    )));
+                }
+                capacity = self.resize_entries(2 * end - start + 1)?;
             }
             self.keys.set(end, key)?;
             self.values.set_option(end, value)?;
             end += 1;
+        }
+        // Appending rows leave the child no longer than their entries, so the next writer starts after them.
+        if capacity > end && self.append {
+            self.resize_entries(end)?;
         }
         self.offset = end;
         // SAFETY: the row is in bounds, and the entry covers the entries just written.
@@ -244,7 +276,12 @@ where
 
     unsafe fn row_writer<'w>(vector: NonNull<Vector<'w, Self>>) -> Result<Self::Writer<'w>> {
         // SAFETY: the caller upholds the borrow contract.
-        unsafe { MapWriter::from_raw(vector) }
+        unsafe { MapWriter::from_raw(vector, false) }
+    }
+
+    unsafe fn row_writer_appending<'w>(vector: NonNull<Vector<'w, Self>>) -> Result<Self::Writer<'w>> {
+        // SAFETY: the caller upholds the borrow contract.
+        unsafe { MapWriter::from_raw(vector, true) }
     }
 }
 
@@ -262,7 +299,7 @@ impl<K: WithWriter, V: WithWriter> Vector<'_, Map<K, V>> {
     /// Prepare a [`MapWriter`] that fills the sized entries child from its first entry.
     pub fn map_writer(&mut self) -> Result<MapWriter<'_, K, V>> {
         // SAFETY: the exclusive borrow covers the writer, and validation checked the type.
-        unsafe { MapWriter::from_raw(NonNull::from(self).cast()) }
+        unsafe { MapWriter::from_raw(NonNull::from(self).cast(), false) }
     }
 }
 
@@ -279,6 +316,41 @@ mod tests {
 
     fn connection() -> Result<Connection> {
         Environment::new()?.open(StorageLocation::InMemory)?.connect()
+    }
+
+    #[test]
+    fn appending_map_writers_keep_earlier_rows() -> Result<()> {
+        use crate::vector::WithWriter;
+
+        let conn = connection()?;
+        let mut chunk = DataChunk::create(&conn, &[Map::<String, List<i32>>::logical_type(&conn)?], true)?;
+        let mut vector = chunk.get_vector_at_mut::<Map<String, List<i32>>>(0)?;
+        vector.set_size(2)?;
+        let entry =
+            |key: &str, values: &[i32]| (key.to_owned(), Some(List(values.iter().copied().map(Some).collect())));
+        let first = Map(vec![
+            entry("first key, longer than inline", &[1, 2]),
+            ("b".to_owned(), None),
+        ]);
+        let second = Map((0..50).map(|index| entry(&index.to_string(), &[index; 3])).collect());
+        {
+            // An iterator without an exact length grows the entries past what it writes, then trims them.
+            // SAFETY: the vector is writable output validated as its type, exclusively borrowed here.
+            let mut writer =
+                unsafe { Map::<String, List<i32>>::row_writer_appending(std::ptr::NonNull::from(&mut vector)) }?;
+            let entries = second.0.iter().filter(|_| true);
+            writer.set_entries(1, entries.map(|(key, value)| (key.as_str(), value.as_ref())))?;
+        }
+        {
+            // SAFETY: as above.
+            let mut writer =
+                unsafe { Map::<String, List<i32>>::row_writer_appending(std::ptr::NonNull::from(&mut vector)) }?;
+            RowWriter::set(&mut writer, 0, &first)?;
+        }
+        assert_eq!(vector.children().unwrap().get_untyped_vector_at(0)?.len(), 52);
+        assert_eq!(vector.get_value_slow(0)?.get::<Map<String, List<i32>>>()?, Some(first));
+        assert_eq!(vector.get_value_slow(1)?.get::<Map<String, List<i32>>>()?, Some(second));
+        Ok(())
     }
 
     #[test]

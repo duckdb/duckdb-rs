@@ -350,20 +350,16 @@ impl<'vec, T: ReadableNativeElement> VectorReader<'vec, T> {
         // A local copy, which writes through `f` cannot alias, keeps the view in registers.
         let reader = self.clone();
         let (view, len) = (reader.view(), reader.len());
-        // SAFETY: callers only ask for physical slots of the view, which its mask covers.
-        let valid = |physical: usize| {
-            view.validity.is_null() || unsafe { *view.validity.add(physical / 64) } & (1 << (physical % 64)) != 0
-        };
         // SAFETY: every row is below `len`, the selection maps it to a physical slot, and only valid
         // slots are read.
         unsafe {
-            match reader.selection() {
-                Selection::Identity if view.validity.is_null() => {
+            match reader.cached().storage {
+                ReaderStorage::Flat if view.validity.is_null() => {
                     for row in 0..len {
                         f(row, Some(T::get(&reader, row, row)))?;
                     }
                 }
-                Selection::Identity => {
+                ReaderStorage::Flat => {
                     for word in 0..len.div_ceil(64) {
                         let start = word * 64;
                         let end = len.min(start + 64);
@@ -385,16 +381,16 @@ impl<'vec, T: ReadableNativeElement> VectorReader<'vec, T> {
                         }
                     }
                 }
-                Selection::Dictionary(selection) => {
+                ReaderStorage::Dictionary(_) => {
                     for row in 0..len {
-                        let physical = *selection.get_unchecked(row) as usize;
-                        f(row, valid(physical).then(|| T::get(&reader, physical, row)))?;
+                        let physical = DictionaryReader::physical_index_unchecked(view.validity, view.sel, row);
+                        f(row, physical.map(|physical| T::get(&reader, physical, row)))?;
                     }
                 }
-                Selection::Constant => {
-                    let constant = len != 0 && valid(0);
+                ReaderStorage::Constant(constant) => {
+                    let physical = constant.physical_index();
                     for row in 0..len {
-                        f(row, constant.then(|| T::get(&reader, 0, row)))?;
+                        f(row, physical.map(|physical| T::get(&reader, physical, row)))?;
                     }
                 }
             }

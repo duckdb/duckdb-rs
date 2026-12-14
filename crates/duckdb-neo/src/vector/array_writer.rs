@@ -29,7 +29,7 @@ pub struct ArrayWriter<'w, T: WithWriter, const N: usize> {
 impl<'w, T: WithWriter + 'w, const N: usize> ArrayWriter<'w, T, N> {
     /// # Safety
     /// As for [`WithWriter::row_writer`].
-    pub(super) unsafe fn from_raw(mut vector: NonNull<Vector<'w, Array<T, N>>>) -> Result<Self> {
+    pub(super) unsafe fn from_raw(mut vector: NonNull<Vector<'w, Array<T, N>>>, append: bool) -> Result<Self> {
         // SAFETY: the caller guarantees an exclusive borrow of a validated, writable vector.
         let child = unsafe { vector.as_mut() }
             .children_collection_mut()
@@ -40,7 +40,13 @@ impl<'w, T: WithWriter + 'w, const N: usize> ArrayWriter<'w, T, N> {
         let child = NonNull::from(child).cast::<Vector<'w, Unknown>>();
         // SAFETY: the writer keeps `vector` exclusively borrowed and only touches its child through
         // `elements`, which `Array<T, N>::validate` checked as `T`.
-        let (parent, elements) = unsafe { (VectorWriter::from_raw(vector)?, T::row_writer(child.cast())?) };
+        let (parent, elements) = unsafe {
+            let elements = match append {
+                true => T::row_writer_appending(child.cast())?,
+                false => T::row_writer(child.cast())?,
+            };
+            (VectorWriter::from_raw(vector)?, elements)
+        };
         Ok(Self { parent, elements })
     }
 
@@ -136,7 +142,12 @@ where
 
     unsafe fn row_writer<'w>(vector: NonNull<Vector<'w, Self>>) -> Result<Self::Writer<'w>> {
         // SAFETY: the caller upholds the borrow contract.
-        unsafe { ArrayWriter::from_raw(vector) }
+        unsafe { ArrayWriter::from_raw(vector, false) }
+    }
+
+    unsafe fn row_writer_appending<'w>(vector: NonNull<Vector<'w, Self>>) -> Result<Self::Writer<'w>> {
+        // SAFETY: the caller upholds the borrow contract.
+        unsafe { ArrayWriter::from_raw(vector, true) }
     }
 }
 
@@ -150,7 +161,7 @@ impl<T: WithWriter, const N: usize> Vector<'_, Array<T, N>> {
     /// Prepare an [`ArrayWriter`].
     pub fn array_writer(&mut self) -> Result<ArrayWriter<'_, T, N>> {
         // SAFETY: the exclusive borrow covers the writer, and validation checked the type.
-        unsafe { ArrayWriter::from_raw(NonNull::from(self).cast()) }
+        unsafe { ArrayWriter::from_raw(NonNull::from(self).cast(), false) }
     }
 }
 
