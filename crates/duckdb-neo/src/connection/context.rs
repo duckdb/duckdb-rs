@@ -48,6 +48,11 @@ impl Context {
             }
         })
     }
+
+    /// Checks whether the query of a context was interrupted, by an Interupt or because it ran past the `max_execution_time` setting.
+    pub fn was_interrupted(&self) -> Result<()> {
+        check_api_call!(ffi::duckdb_v2_context_interrupt_check, self.raw())
+    }
 }
 
 impl HasFactory for Context {
