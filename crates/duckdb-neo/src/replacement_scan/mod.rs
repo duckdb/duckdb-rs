@@ -1,6 +1,6 @@
 //! Replacing unresolved table references with table functions, column data collections, or subqueries.
 
-use std::collections::HashMap;
+use std::{cell::OnceCell, collections::HashMap};
 
 use crate::{
     Result,
@@ -17,19 +17,21 @@ use crate::{
     value::Value,
 };
 
-/// Callback-scoped controls for claiming an unresolved table reference.
+/// What [`ReplacementScanCallbacks::scan`] works with: the unresolved table reference and
+/// the controls for claiming it. Valid for the callback.
 ///
 /// Use [`Self::set_reference`] to replace it with a table function, column data
 /// collection, or subquery. Parameters can be added only after selecting a
 /// table function.
 #[derive(Debug)]
-pub struct ReplacementHandle<'a> {
-    info: &'a ffi::duckdb_v2_replacement_scan_info_handle,
+pub struct ReplacementScanInput<'a> {
+    info: ffi::duckdb_v2_replacement_scan_info_handle,
     collections: &'a HashMap<String, ColumnDataCollection<'a>>,
+    name: OnceCell<QualifiedName>,
 }
 
 /// A replacement source for an unresolved table reference, selected with
-/// [`ReplacementHandle::set_reference`].
+/// [`ReplacementScanInput::set_reference`].
 ///
 /// The column-data-collection form names a collection added with
 /// [`ReplacementScanBuilder::collection`]; the registration keeps it alive for
@@ -46,17 +48,28 @@ pub enum ReplacementType<'a> {
     ColumnDataCollection(&'a str),
 }
 
-impl ReplacementHandle<'_> {
+impl ReplacementScanInput<'_> {
+    /// The unresolved table reference, possibly qualified by schema and catalog.
+    pub fn name(&self) -> Result<&QualifiedName> {
+        if let Some(name) = self.name.get() {
+            return Ok(name);
+        }
+        let name = QualifiedName {
+            handle: check_api_call!(ffi::duckdb_v2_replacement_scan_get_name, self.info, RET)?,
+        };
+        Ok(self.name.get_or_init(|| name))
+    }
+
     /// Append a positional table-function parameter.
     pub fn add_parameter(&self, value: Value) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_replacement_scan_add_argument, *self.info, value.handle,)
+        check_api_call!(ffi::duckdb_v2_replacement_scan_add_argument, self.info, value.handle,)
     }
 
     /// Add a named table-function parameter.
     pub fn add_parameter_with_name(&self, name: &str, value: Value) -> Result<()> {
         check_api_call!(
             ffi::duckdb_v2_replacement_scan_add_named_argument,
-            *self.info,
+            self.info,
             &name.into(),
             value.handle,
         )
@@ -75,16 +88,12 @@ impl ReplacementHandle<'_> {
     pub fn set_reference(&self, replacement_type: ReplacementType<'_>) -> Result<()> {
         match replacement_type {
             ReplacementType::Table(name) => {
-                check_api_call!(
-                    ffi::duckdb_v2_replacement_scan_set_function_name,
-                    *self.info,
-                    name.raw()
-                )
+                check_api_call!(ffi::duckdb_v2_replacement_scan_set_function_name, self.info, name.raw())
             }
             ReplacementType::Subquery(query) => {
                 check_api_call!(
                     ffi::duckdb_v2_replacement_scan_set_subquery,
-                    *self.info,
+                    self.info,
                     &(&query).into()
                 )
             }
@@ -98,7 +107,7 @@ impl ReplacementHandle<'_> {
 
                 check_api_call!(
                     ffi::duckdb_v2_replacement_scan_set_collection,
-                    *self.info,
+                    self.info,
                     cdc.raw(),
                     names.as_ptr(),
                     names.len() as u64
@@ -109,7 +118,7 @@ impl ReplacementHandle<'_> {
 
     /// Set the replacement's alias unless the query supplies one.
     pub fn set_alias(&self, name: &str) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_replacement_scan_set_alias, *self.info, &name.into())
+        check_api_call!(ffi::duckdb_v2_replacement_scan_set_alias, self.info, &name.into())
     }
 
     fn registered_collection(&self, name: &str) -> Result<&ColumnDataCollection<'_>> {
@@ -138,16 +147,13 @@ fn replacement_callback<T: ReplacementScanCallbacks>(
         info
     )?;
 
-    let qname = QualifiedName {
-        handle: check_api_call!(ffi::duckdb_v2_replacement_scan_get_name, info, RET)?,
-    };
-
-    let handle = ReplacementHandle {
-        info: &info,
+    let input = ReplacementScanInput {
+        info,
         collections: &data.collections,
+        name: OnceCell::new(),
     };
 
-    data.implementation.scan(context, &qname, handle)
+    data.implementation.scan(context, input)
 }
 
 /// Registers a replacement scan callback.
@@ -239,10 +245,10 @@ where
 pub trait ReplacementScanCallbacks: Send + Sync + 'static {
     /// **Bind:** claim, decline, or reject an unresolved table reference.
     ///
-    /// Call [`ReplacementHandle::set_reference`] to claim it, return without
+    /// Call [`ReplacementScanInput::set_reference`] to claim it, return without
     /// doing so to let the next replacement scan try, or return an error to
     /// reject the query.
-    fn scan(&self, context: &Context, name: &QualifiedName, handle: ReplacementHandle<'_>) -> Result<()>;
+    fn scan(&self, context: &Context, input: ReplacementScanInput<'_>) -> Result<()>;
 }
 
 #[cfg(test)]
