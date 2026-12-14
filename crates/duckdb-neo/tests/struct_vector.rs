@@ -5,7 +5,7 @@ use duckdb_neo::{
     data_chunk::{DataChunk, VectorCollection},
     environment::{Environment, StorageLocation},
     logical_type::LogicalType,
-    scalar::{ScalarCallbacks, ScalarFunctionBuilder},
+    scalar::{ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
     signature::{FunctionParameter, SignatureBuilder},
     types::{Array, List, Struct},
     vector::{RowReader as _, RowWriter as _, StorageKind, Unknown, Vector},
@@ -203,12 +203,12 @@ impl ScalarCallbacks for RowProbe {
     fn exec(
         &self,
         _context: &Context,
-        _bind: Option<&()>,
+        _input: ScalarExecInput<'_, Self>,
         _init: Option<&mut ()>,
-        input: &mut VectorCollection,
+        vectors: &mut VectorCollection,
         output: Vector<'_, Unknown>,
     ) -> Result<()> {
-        let mut vector = input.get_vector_at_mut::<Row>(0)?;
+        let mut vector = vectors.get_vector_at_mut::<Row>(0)?;
         let flag = match vector.storage_kind() {
             StorageKind::Flat => 1,
             StorageKind::Constant => 2,

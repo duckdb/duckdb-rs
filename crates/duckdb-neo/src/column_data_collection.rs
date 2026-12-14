@@ -624,11 +624,11 @@ mod test {
             fn scan(
                 &self,
                 _context: &crate::connection::Context,
-                name: &crate::qualified_name::QualifiedName,
-                handle: crate::replacement_scan::ReplacementHandle<'_>,
+                input: crate::replacement_scan::ReplacementScanInput<'_>,
             ) -> Result<()> {
+                let name = input.name()?;
                 if name.get_view()?.table == "A" {
-                    handle.set_reference(ReplacementType::ColumnDataCollection("A"))?;
+                    input.set_reference(ReplacementType::ColumnDataCollection("A"))?;
                 }
 
                 Ok(())

@@ -91,7 +91,7 @@ mod tests {
     fn test_instance_log_releases_handle_lock() -> crate::Result<()> {
         use crate::{
             instance::InstanceHandle,
-            log_sink::{LogMetadata, LogSinkBuilder, LogSinkCallbacks, LogWriteData},
+            log_sink::{LogSinkBuilder, LogSinkCallbacks, LogSinkWriteInput},
         };
         use std::sync::{
             Arc, Mutex, Weak,
@@ -100,8 +100,8 @@ mod tests {
 
         struct LockProbe(Weak<Mutex<InstanceHandle>>, Arc<AtomicBool>);
         impl LogSinkCallbacks for LockProbe {
-            fn write(&self, data: LogWriteData<'_>, _: LogMetadata<'_>) -> crate::Result<()> {
-                if data.log_type == "rs_lock_probe" {
+            fn write(&self, input: LogSinkWriteInput<'_>) -> crate::Result<()> {
+                if input.log_type()? == "rs_lock_probe" {
                     let instance = self.0.upgrade().unwrap();
                     self.1.store(instance.try_lock().is_ok(), Ordering::SeqCst);
                 }

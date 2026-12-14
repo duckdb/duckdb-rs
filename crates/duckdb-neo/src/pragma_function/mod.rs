@@ -24,6 +24,32 @@ use crate::{
     signature::SignatureBuilder,
 };
 
+/// What [`PragmaQueryCallbacks::query`] works with, valid for the callback.
+#[derive(Debug)]
+pub struct PragmaQueryInput<'a> {
+    arguments: BindArguments<'a>,
+}
+
+impl<'a> PragmaQueryInput<'a> {
+    /// The pragma's constant arguments.
+    pub fn arguments(&self) -> &BindArguments<'a> {
+        &self.arguments
+    }
+}
+
+/// What [`PragmaExecCallbacks::exec`] works with, valid for the callback.
+#[derive(Debug)]
+pub struct PragmaExecInput<'a> {
+    arguments: BindArguments<'a>,
+}
+
+impl<'a> PragmaExecInput<'a> {
+    /// The pragma's constant arguments.
+    pub fn arguments(&self) -> &BindArguments<'a> {
+        &self.arguments
+    }
+}
+
 fn query_callback<T: PragmaQueryCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_function_bind_info_handle,
@@ -31,7 +57,10 @@ fn query_callback<T: PragmaQueryCallbacks>(
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
 
-    let query = T::query(user_data, context, BindArguments::new(&info))?;
+    let input = PragmaQueryInput {
+        arguments: BindArguments::new(&info),
+    };
+    let query = T::query(user_data, context, input)?;
 
     check_api_call!(ffi::duckdb_v2_pragma_function_query_set_query, result, &(&query).into())
 }
@@ -42,7 +71,10 @@ fn exec_callback<T: PragmaExecCallbacks>(
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
 
-    T::exec(user_data, context, BindArguments::new(&info))
+    let input = PragmaExecInput {
+        arguments: BindArguments::new(&info),
+    };
+    T::exec(user_data, context, input)
 }
 
 #[derive(Debug)]
@@ -161,13 +193,13 @@ pub trait PragmaQueryCallbacks: Send + Sync + 'static {
     ///
     /// Called before the statement is bound. The SQL may hold several
     /// statements separated by semicolons.
-    fn query(&self, context: &Context, arguments: BindArguments<'_>) -> Result<String>;
+    fn query(&self, context: &Context, input: PragmaQueryInput<'_>) -> Result<String>;
 }
 
 /// Callback of an exec pragma.
 pub trait PragmaExecCallbacks: Send + Sync + 'static {
     /// Run the pragma for its side effects when the `PRAGMA` statement executes.
-    fn exec(&self, context: &Context, arguments: BindArguments<'_>) -> Result<()>;
+    fn exec(&self, context: &Context, input: PragmaExecInput<'_>) -> Result<()>;
 }
 
 #[cfg(test)]

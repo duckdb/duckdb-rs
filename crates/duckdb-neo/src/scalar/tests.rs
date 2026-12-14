@@ -16,7 +16,8 @@ struct ScalarWithData {
 }
 
 impl ScalarBindCallbacks for ScalarWithData {
-    fn bind(&self, context: &Context, arguments: BindArguments<'_>) -> Result<Self::BindData> {
+    fn bind(&self, context: &Context, input: ScalarBindInput<'_>) -> Result<Self::BindData> {
+        let arguments = input.arguments();
         assert_eq!(
             arguments.arg(0)?.logical_type()?,
             LogicalType::from_text(context, "INTEGER")?
@@ -33,8 +34,8 @@ impl ScalarBindCallbacks for ScalarWithData {
 }
 
 impl ScalarInitCallbacks for ScalarWithData {
-    fn init(&self, _context: &Context, bind_data: Option<&Self::BindData>) -> Result<Self::InitData> {
-        let bind_data = bind_data.expect("bind callback must provide data");
+    fn init(&self, _context: &Context, input: ScalarInitInput<'_, Self>) -> Result<Self::InitData> {
+        let bind_data = input.bind_data()?.expect("bind callback must provide data");
         assert_eq!(self.base_data, [1, 2, 3]);
         assert_eq!(bind_data, &[10, 20]);
         Ok(bind_data.iter().sum())
@@ -48,15 +49,15 @@ impl ScalarCallbacks for ScalarWithData {
     fn exec(
         &self,
         _context: &Context,
-        bind_data: Option<&Self::BindData>,
+        input: ScalarExecInput<'_, Self>,
         init_data: Option<&mut Self::InitData>,
-
-        input: &mut VectorCollection,
+        vectors: &mut VectorCollection,
         output: Vector<'_, Unknown>,
     ) -> Result<()> {
-        let mut output: Vector<'_, i32> = output.cast::<i32>()?;
+        let bind_data = input.bind_data()?;
+        let mut output = output.cast::<i32>()?;
 
-        let in_vector = input.get_vector_at::<i32>(0)?;
+        let in_vector = vectors.get_vector_at::<i32>(0)?;
         let in_data = in_vector
             .reader()?
             .iter()
@@ -87,12 +88,12 @@ impl ScalarCallbacks for BasicScalarFunction {
     fn exec(
         &self,
         _context: &Context,
-        _bind_data: Option<&Self::BindData>,
+        _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
-        _input: &mut VectorCollection,
+        _vectors: &mut VectorCollection,
         output: Vector<'_, Unknown>,
     ) -> Result<()> {
-        let mut output: Vector<'_, i32> = output.cast::<i32>()?;
+        let mut output = output.cast::<i32>()?;
 
         output.set_size(1)?;
         output.writer()?.set(0, &42)?;
@@ -109,9 +110,9 @@ impl ScalarCallbacks for BasicScalarPanicFunction {
     fn exec(
         &self,
         _context: &Context,
-        _bind_data: Option<&Self::BindData>,
+        _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
-        _input: &mut VectorCollection,
+        _vectors: &mut VectorCollection,
         _output: Vector<'_, Unknown>,
     ) -> Result<()> {
         panic!("This function panics");
@@ -222,15 +223,15 @@ impl ScalarCallbacks for Identity {
     fn exec(
         &self,
         _context: &Context,
-        _bind_data: Option<&Self::BindData>,
+        _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
-        input: &mut VectorCollection,
+        vectors: &mut VectorCollection,
         output: Vector<'_, Unknown>,
     ) -> Result<()> {
-        let input = input.get_vector_at::<i32>(0)?;
+        let values = vectors.get_vector_at::<i32>(0)?;
         let mut output = output.cast::<i32>()?;
-        output.set_size(input.len())?;
-        for (i, value) in input.reader()?.iter().enumerate() {
+        output.set_size(values.len())?;
+        for (i, value) in values.reader()?.iter().enumerate() {
             output.writer()?.set_option(i, value)?;
         }
         Ok(())
@@ -271,8 +272,8 @@ fn test_scalar_bind_does_not_fold_arguments() -> crate::Result<()> {
 struct DynamicResolve;
 
 impl ScalarResolveTypesCallbacks for DynamicResolve {
-    fn resolve_types(&self, _context: &Context, arguments: BindArguments<'_>) -> Result<LogicalType> {
-        arguments.arg(0)?.logical_type()
+    fn resolve_types(&self, _context: &Context, input: ScalarResolveTypesInput<'_>) -> Result<LogicalType> {
+        input.arguments().arg(0)?.logical_type()
     }
 }
 
@@ -283,7 +284,7 @@ impl ScalarCallbacks for DynamicResolve {
     fn exec(
         &self,
         _context: &Context,
-        _bind_data: Option<&Self::BindData>,
+        _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
         vectors: &mut VectorCollection,
         output: Vector<'_, Unknown>,
@@ -373,12 +374,12 @@ impl ScalarCallbacks for CachedTypeProbe {
     fn exec(
         &self,
         _context: &Context,
-        bind_data: Option<&Self::BindData>,
+        input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
         vectors: &mut VectorCollection,
         output: Vector<'_, Unknown>,
     ) -> Result<()> {
-        assert!(bind_data.is_some());
+        assert!(input.bind_data()?.is_some());
         let input_mismatch = match output.logical_type().id()? {
             LogicalTypeID::Integer => {
                 vectors.get_vector_at::<i64>(0).is_ok()
@@ -407,14 +408,14 @@ impl ScalarCallbacks for CachedTypeProbe {
 }
 
 impl ScalarBindCallbacks for CachedTypeProbe {
-    fn bind(&self, _context: &Context, _arguments: BindArguments<'_>) -> Result<Self::BindData> {
+    fn bind(&self, _context: &Context, _input: ScalarBindInput<'_>) -> Result<Self::BindData> {
         Ok(())
     }
 }
 
 impl ScalarResolveTypesCallbacks for CachedTypeProbe {
-    fn resolve_types(&self, _context: &Context, arguments: BindArguments<'_>) -> Result<LogicalType> {
-        arguments.arg(0)?.logical_type()
+    fn resolve_types(&self, _context: &Context, input: ScalarResolveTypesInput<'_>) -> Result<LogicalType> {
+        input.arguments().arg(0)?.logical_type()
     }
 }
 
@@ -460,16 +461,16 @@ struct OptionalLifecycle {
 }
 
 impl ScalarBindCallbacks for OptionalLifecycle {
-    fn bind(&self, _context: &Context, _arguments: BindArguments<'_>) -> Result<Self::BindData> {
+    fn bind(&self, _context: &Context, _input: ScalarBindInput<'_>) -> Result<Self::BindData> {
         assert!(self.bind);
         Ok(NonDefaultState(10))
     }
 }
 
 impl ScalarInitCallbacks for OptionalLifecycle {
-    fn init(&self, _context: &Context, bind_data: Option<&Self::BindData>) -> Result<Self::InitData> {
+    fn init(&self, _context: &Context, input: ScalarInitInput<'_, Self>) -> Result<Self::InitData> {
         assert!(self.init);
-        assert_eq!(bind_data.map(|data| data.0), self.bind.then_some(10));
+        assert_eq!(input.bind_data()?.map(|data| data.0), self.bind.then_some(10));
         Ok(NonDefaultState(20))
     }
 }
@@ -481,16 +482,17 @@ impl ScalarCallbacks for OptionalLifecycle {
     fn exec(
         &self,
         _context: &Context,
-        bind_data: Option<&Self::BindData>,
+        input: ScalarExecInput<'_, Self>,
         init_data: Option<&mut Self::InitData>,
-        input: &mut VectorCollection,
+        vectors: &mut VectorCollection,
         output: Vector<'_, Unknown>,
     ) -> Result<()> {
+        let bind_data = input.bind_data()?;
         assert_eq!(bind_data.map(|data| data.0), self.bind.then_some(10));
         assert_eq!(init_data.map(|data| data.0), self.init.then_some(20));
         let mut output = output.cast::<i32>()?;
-        output.set_size(input.row_count()?)?;
-        for i in 0..input.row_count()? {
+        output.set_size(vectors.row_count()?)?;
+        for i in 0..vectors.row_count()? {
             output.writer()?.set(i, &42)?;
         }
         Ok(())
@@ -537,7 +539,7 @@ struct ScalarStatsCheck {
 }
 
 impl ScalarBindCallbacks for ScalarStatsCheck {
-    fn bind(&self, _context: &Context, _arguments: BindArguments<'_>) -> Result<Self::BindData> {
+    fn bind(&self, _context: &Context, _input: ScalarBindInput<'_>) -> Result<Self::BindData> {
         Ok(7)
     }
 }
@@ -549,7 +551,7 @@ impl ScalarCallbacks for ScalarStatsCheck {
     fn exec(
         &self,
         context: &Context,
-        _bind_data: Option<&Self::BindData>,
+        _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
         vectors: &mut VectorCollection,
         output: Vector<'_, Unknown>,
@@ -563,17 +565,10 @@ impl ScalarCallbacks for ScalarStatsCheck {
 }
 
 impl ScalarStatsCallbacks for ScalarStatsCheck {
-    fn stats<'a>(
-        &self,
-        _context: &Context,
-        bind_data: Option<&Self::BindData>,
-        stats: &mut Stats<'a>,
-        arguments: ArgCount,
-        column_stats: impl Fn(usize) -> Result<Stats<'a>>,
-    ) -> Result<()> {
-        assert_eq!(bind_data.copied(), self.bind.then_some(7));
-        assert_eq!(arguments.total(), 3);
-        let column = column_stats(0)?;
+    fn stats(&self, _context: &Context, input: ScalarStatsInput<'_, Self>, stats: &mut Stats<'_>) -> Result<()> {
+        assert_eq!(input.bind_data()?.copied(), self.bind.then_some(7));
+        assert_eq!(input.argument_counts()?.total(), 3);
+        let column = input.argument_stats(0)?;
         assert!(!column.can_have_null()?);
         assert!(column.can_have_valid()?);
         stats.set_can_have_null(true)?;
@@ -630,12 +625,12 @@ impl ScalarCallbacks for GrowVariant {
     fn exec(
         &self,
         context: &Context,
-        _bind_data: Option<&Self::BindData>,
+        _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
-        input: &mut VectorCollection,
+        vectors: &mut VectorCollection,
         output: Vector<'_, Unknown>,
     ) -> Result<()> {
-        let rows = input.row_count()?;
+        let rows = vectors.row_count()?;
         let mut output = output.cast::<crate::types::Variant>()?;
         output.set_size(rows)?;
         let mut writer = output.writer()?;

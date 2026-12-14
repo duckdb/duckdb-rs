@@ -8,7 +8,6 @@ use std::{
 
 use crate::{
     DuckDBType, Parameters, Result, ToValue,
-    bind_arguments::BindArguments,
     connection::{Context, SettingScope},
     data_chunk::DataChunk,
     environment::{Environment, StorageLocation},
@@ -17,9 +16,10 @@ use crate::{
     logical_type::LogicalTypeID,
     signature::{FunctionParameter, SignatureBuilder},
     table_function::{
-        BindFunctionHandle, ExecColumnInfo, InitColumnData, OrderPreservation, PartitionData, PartitioningData,
-        PushdownData, TableClaimBatchCallbacks, TableFilterPushdownCallbacks, TableFunctionBuilder,
-        TableFunctionCallbacks, TablePartitionInfo, TablePartitioningCallbacks, TableStatsCallbacks,
+        OrderPreservation, TableBindInput, TableClaimBatchCallbacks, TableClaimBatchInput, TableExecInput,
+        TableFilterPushdownCallbacks, TableFilterPushdownInput, TableFunctionBuilder, TableFunctionCallbacks,
+        TableInitGlobalInput, TableInitLocalInput, TablePartitionDataInput, TablePartitionInfo,
+        TablePartitioningCallbacks, TablePartitioningInput, TableProgressInput, TableStatsCallbacks, TableStatsInput,
     },
     types::HugeInt,
 };
@@ -47,22 +47,18 @@ fn test_table_function() -> Result<()> {
         type GlobalState = GlobalStateCounter;
         type LocalState = i32;
 
-        fn bind(
-            &self,
-            context: &Context,
-            arguments: BindArguments<'_>,
-            bind_handle: BindFunctionHandle<'_>,
-        ) -> Result<Self::BindData> {
+        fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
+            let arguments = input.arguments();
             let arg = arguments.arg(0)?;
             let value = arg.value()?.unwrap();
 
             assert_eq!(arg.logical_type()?.id()?, LogicalTypeID::Integer);
             assert_eq!(value.dbg_string()?, "10");
 
-            bind_handle.add_result_column("out", &i32::logical_type(context)?)?;
+            input.add_result_column("out", &i32::logical_type(context)?)?;
 
-            bind_handle.set_cardinality(1_000 * 10, true)?;
-            bind_handle.set_order(OrderPreservation::None)?;
+            input.set_cardinality(1_000 * 10, true)?;
+            input.set_order(OrderPreservation::None)?;
 
             Ok(BindData {
                 size: value.get::<i32>()?.unwrap() as usize,
@@ -73,11 +69,11 @@ fn test_table_function() -> Result<()> {
         fn init_global_state(
             &self,
             _context: &Context,
-            bind_data: &Self::BindData,
-            column_data: InitColumnData<'_>,
+            input: TableInitGlobalInput<'_, Self>,
         ) -> Result<Option<Self::GlobalState>> {
+            let bind_data = input.bind_data()?;
             assert_eq!(bind_data.size, 10);
-            assert_eq!(column_data.count()?, 1);
+            assert_eq!(input.column_count()?, 1);
 
             Ok(Some(GlobalStateCounter {
                 max_rounds: 1_000,
@@ -88,13 +84,13 @@ fn test_table_function() -> Result<()> {
         fn max_threads(
             &self,
             context: &Context,
-            bind_data: &Self::BindData,
+            input: TableInitGlobalInput<'_, Self>,
             global_state: Option<&Self::GlobalState>,
-            column_data: InitColumnData<'_>,
         ) -> Result<Option<NonZeroUsize>> {
+            let bind_data = input.bind_data()?;
             assert_eq!(bind_data.size, 10);
             assert_eq!(global_state.map(|state| state.max_rounds), Some(1_000));
-            assert_eq!(column_data.count()?, 1);
+            assert_eq!(input.column_count()?, 1);
             context.config()?;
             Ok(NonZeroUsize::new(12))
         }
@@ -102,20 +98,16 @@ fn test_table_function() -> Result<()> {
         fn init_local_state(
             &self,
             _context: &Context,
-            bind_data: &Self::BindData,
-            _global_state: Option<&Self::GlobalState>,
-            _column_data: InitColumnData<'_>,
+            input: TableInitLocalInput<'_, Self>,
         ) -> Result<Option<Self::LocalState>> {
+            let bind_data = input.bind_data()?;
             assert_eq!(bind_data.size, 10);
             Ok(Some(100))
         }
 
-        fn progress(
-            &self,
-            _context: &Context,
-            bind_data: &Self::BindData,
-            global_state: Option<&Self::GlobalState>,
-        ) -> Result<Option<f64>> {
+        fn progress(&self, _context: &Context, input: TableProgressInput<'_, Self>) -> Result<Option<f64>> {
+            let bind_data = input.bind_data()?;
+            let global_state = input.global_state()?;
             assert_eq!(bind_data.size, 10);
             let global_state = global_state.unwrap();
             let prog = global_state
@@ -132,12 +124,12 @@ fn test_table_function() -> Result<()> {
         fn exec(
             &self,
             _context: &Context,
-            bind_data: &Self::BindData,
+            input: TableExecInput<'_, Self>,
             local_state: Option<&mut Self::LocalState>,
-            global_state: Option<&Self::GlobalState>,
             output: &mut DataChunk<'_>,
-            _column_info: ExecColumnInfo<'_>,
         ) -> Result<()> {
+            let bind_data = input.bind_data()?;
+            let global_state = input.global_state()?;
             let mut output_vector = output.get_vector_at_mut::<i32>(0)?;
 
             let global_state = global_state.unwrap();
@@ -172,19 +164,15 @@ fn test_table_function() -> Result<()> {
     }
 
     impl TableFilterPushdownCallbacks for MyTableFunction {
-        fn pushdown_filter(
-            &self,
-            context: &Context,
-            bind_data: &Self::BindData,
-            pushdown_data: PushdownData<'_>,
-        ) -> Result<()> {
+        fn pushdown_filter(&self, context: &Context, input: TableFilterPushdownInput<'_, Self>) -> Result<()> {
+            let bind_data = input.bind_data()?;
             self.pushdown_called.store(true, Ordering::SeqCst);
 
-            assert_eq!(pushdown_data.count()?, 1);
-            assert_eq!(pushdown_data.get_column_index(0)?, 0);
-            assert_eq!(pushdown_data.filter_count()?, 1);
+            assert_eq!(input.column_count()?, 1);
+            assert_eq!(input.column_index(0)?, 0);
+            assert_eq!(input.filter_count()?, 1);
 
-            let filter = pushdown_data.filter(0)?;
+            let filter = input.filter(0)?;
 
             assert_eq!(filter.expression_type()?, ExpressionType::CompareGreaterThan);
             assert_eq!(filter.function_name()?, ">");
@@ -207,7 +195,7 @@ fn test_table_function() -> Result<()> {
 
             // We take full responsibility for enforcing this filter in `exec`,
             // so DuckDB does not need to re-check it on our output rows.
-            pushdown_data.accept_pushdown(0)?;
+            input.accept_pushdown(0)?;
 
             Ok(())
         }
@@ -288,15 +276,10 @@ fn test_table_function_partitioning() -> Result<()> {
         type GlobalState = AtomicUsize;
         type LocalState = Option<ProducedBatch>;
 
-        fn bind(
-            &self,
-            context: &Context,
-            _arguments: BindArguments<'_>,
-            bind_handle: BindFunctionHandle<'_>,
-        ) -> Result<Self::BindData> {
-            bind_handle.add_result_column("part", &i32::logical_type(context)?)?;
-            bind_handle.add_result_column("val", &i32::logical_type(context)?)?;
-            bind_handle.set_order(OrderPreservation::Insertion)?;
+        fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
+            input.add_result_column("part", &i32::logical_type(context)?)?;
+            input.add_result_column("val", &i32::logical_type(context)?)?;
+            input.set_order(OrderPreservation::Insertion)?;
 
             Ok(())
         }
@@ -304,8 +287,7 @@ fn test_table_function_partitioning() -> Result<()> {
         fn init_global_state(
             &self,
             _context: &Context,
-            _bind_data: &Self::BindData,
-            _column_data: InitColumnData<'_>,
+            _input: TableInitGlobalInput<'_, Self>,
         ) -> Result<Option<Self::GlobalState>> {
             Ok(Some(AtomicUsize::new(0)))
         }
@@ -313,9 +295,8 @@ fn test_table_function_partitioning() -> Result<()> {
         fn max_threads(
             &self,
             _context: &Context,
-            _bind_data: &Self::BindData,
+            _input: TableInitGlobalInput<'_, Self>,
             _global_state: Option<&Self::GlobalState>,
-            _column_data: InitColumnData<'_>,
         ) -> Result<Option<NonZeroUsize>> {
             Ok(NonZeroUsize::new(4))
         }
@@ -323,9 +304,7 @@ fn test_table_function_partitioning() -> Result<()> {
         fn init_local_state(
             &self,
             _context: &Context,
-            _bind_data: &Self::BindData,
-            _global_state: Option<&Self::GlobalState>,
-            _column_data: InitColumnData<'_>,
+            _input: TableInitLocalInput<'_, Self>,
         ) -> Result<Option<Self::LocalState>> {
             self.local_init_calls.fetch_add(1, Ordering::SeqCst);
             Ok(Some(None))
@@ -334,12 +313,11 @@ fn test_table_function_partitioning() -> Result<()> {
         fn exec(
             &self,
             _context: &Context,
-            _bind_data: &Self::BindData,
+            input: TableExecInput<'_, Self>,
             local_state: Option<&mut Self::LocalState>,
-            global_state: Option<&Self::GlobalState>,
             output: &mut DataChunk<'_>,
-            _column_info: ExecColumnInfo<'_>,
         ) -> Result<()> {
+            let global_state = input.global_state()?;
             let batch_index = global_state.unwrap().fetch_add(1, Ordering::SeqCst);
 
             let [parts, values] = output.get_vector_array_mut([0, 1])?;
@@ -371,15 +349,14 @@ fn test_table_function_partitioning() -> Result<()> {
         fn partitioning(
             &self,
             _context: &Context,
-            _bind_data: &Self::BindData,
-            partitioning_data: PartitioningData<'_>,
+            input: TablePartitioningInput<'_, Self>,
         ) -> Result<TablePartitionInfo> {
             self.partitioning_calls.fetch_add(1, Ordering::SeqCst);
 
-            let column_count = partitioning_data.count()?;
+            let column_count = input.partition_column_count()?;
 
             // Only the `part` column on its own describes our partitions.
-            let single_value = column_count == 1 && partitioning_data.get_column_index(0)? == 0;
+            let single_value = column_count == 1 && input.partition_column_index(0)? == 0;
 
             Ok(if single_value {
                 TablePartitionInfo::SingleValuePartitions
@@ -391,31 +368,29 @@ fn test_table_function_partitioning() -> Result<()> {
         fn partition_data(
             &self,
             context: &Context,
-            _bind_data: &Self::BindData,
+            input: TablePartitionDataInput<'_, Self>,
             local_state: Option<&mut Self::LocalState>,
-            _global_state: Option<&Self::GlobalState>,
-            partition_data: PartitionData<'_>,
         ) -> Result<usize> {
             self.partition_data_calls.fetch_add(1, Ordering::SeqCst);
 
             // DuckDB only asks when it needs the ordering position, the
             // partitioning column values, or both.
-            assert!(partition_data.requires_batch_index()? || partition_data.requires_partition_columns()?);
+            assert!(input.requires_batch_index()? || input.requires_partition_columns()?);
 
             let batch = local_state
                 .and_then(|state| state.as_ref())
                 .expect("partition data is only requested after a batch was produced");
 
-            if partition_data.requires_partition_columns()? {
+            if input.requires_partition_columns()? {
                 self.partition_value_calls.fetch_add(1, Ordering::SeqCst);
-                for index in 0..partition_data.count()? {
+                for index in 0..input.partition_column_count()? {
                     // We only ever claim single-value partitions for `part`.
-                    assert_eq!(partition_data.get_column_index(index)?, 0);
+                    assert_eq!(input.partition_column_index(index)?, 0);
 
-                    partition_data.set_partition_value(index, &batch.part.value(context)?)?;
+                    input.set_partition_value(index, &batch.part.value(context)?)?;
                 }
             } else {
-                assert_eq!(partition_data.count()?, 0);
+                assert_eq!(input.partition_column_count()?, 0);
             }
 
             Ok(batch.batch_index)
@@ -563,17 +538,13 @@ impl TableFunctionCallbacks for ProjectionScan {
     type GlobalState = TableLifecycleToken;
     type LocalState = TableLifecycleToken;
 
-    fn bind(
-        &self,
-        context: &Context,
-        arguments: BindArguments<'_>,
-        bind_handle: BindFunctionHandle<'_>,
-    ) -> Result<Self::BindData> {
+    fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
+        let arguments = input.arguments();
         let rows = arguments.arg(0)?.resolved_value::<i32>()?.flatten().unwrap_or(0);
 
         let logical_type = i32::logical_type(context)?;
-        bind_handle.add_result_column("first", &logical_type)?;
-        bind_handle.add_result_column("second", &logical_type)?;
+        input.add_result_column("first", &logical_type)?;
+        input.add_result_column("second", &logical_type)?;
         Ok(ProjectionBindData {
             rows: rows as usize,
             cursor: AtomicUsize::new(0),
@@ -584,13 +555,12 @@ impl TableFunctionCallbacks for ProjectionScan {
     fn init_global_state(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
-        columns: InitColumnData<'_>,
+        input: TableInitGlobalInput<'_, Self>,
     ) -> Result<Option<Self::GlobalState>> {
-        let mapping = (0..columns.count()?)
-            .map(|index| columns.get_column_index(index))
+        let mapping = (0..input.column_count()?)
+            .map(|index| input.column_index(index))
             .collect::<Result<Vec<_>>>()?;
-        assert!(columns.get_column_index(columns.count()?).is_err());
+        assert!(input.column_index(input.column_count()?).is_err());
         self.mappings.lock().unwrap().push(mapping);
         Ok(self.states.then(|| TableLifecycleToken::new(&self.counters[2])))
     }
@@ -598,9 +568,8 @@ impl TableFunctionCallbacks for ProjectionScan {
     fn max_threads(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
+        _input: TableInitGlobalInput<'_, Self>,
         global_state: Option<&Self::GlobalState>,
-        _column_data: InitColumnData<'_>,
     ) -> Result<Option<NonZeroUsize>> {
         assert_eq!(global_state.is_some(), self.states);
         self.max_threads.clone()
@@ -609,37 +578,36 @@ impl TableFunctionCallbacks for ProjectionScan {
     fn init_local_state(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
-        global_state: Option<&Self::GlobalState>,
-        columns: InitColumnData<'_>,
+        input: TableInitLocalInput<'_, Self>,
     ) -> Result<Option<Self::LocalState>> {
+        let global_state = input.global_state()?;
         assert_eq!(global_state.is_some(), self.states);
-        assert!(columns.count()? > 0);
+        assert!(input.column_count()? > 0);
         Ok(self.states.then(|| TableLifecycleToken::new(&self.counters[3])))
     }
 
     fn exec(
         &self,
         _context: &Context,
-        bind_data: &Self::BindData,
+        input: TableExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
-        global_state: Option<&Self::GlobalState>,
         output: &mut DataChunk<'_>,
-        columns: ExecColumnInfo<'_>,
     ) -> Result<()> {
+        let bind_data = input.bind_data()?;
+        let global_state = input.global_state()?;
         assert_eq!(global_state.is_some(), self.states);
         assert_eq!(local_state.is_some(), self.states);
         let start = bind_data.cursor.fetch_add(1_000, Ordering::SeqCst);
         let size = bind_data.rows.saturating_sub(start).min(1_000);
-        for position in 0..columns.count()? {
-            let declared = columns.get_column_index(position)?;
+        for position in 0..input.column_count()? {
+            let declared = input.column_index(position)?;
             let mut vector = output.get_vector_at_mut::<i32>(position)?;
             vector.set_size(size)?;
             for row in 0..size {
                 vector.writer()?.set(row, &((start + row + declared * 10_000) as i32))?;
             }
         }
-        assert!(columns.get_column_index(columns.count()?).is_err());
+        assert!(input.column_index(input.column_count()?).is_err());
         Ok(())
     }
 }
@@ -744,25 +712,20 @@ impl TableFunctionCallbacks for BatchedRange {
     type GlobalState = AtomicUsize;
     type LocalState = Option<std::ops::Range<usize>>;
 
-    fn bind(
-        &self,
-        context: &Context,
-        arguments: BindArguments<'_>,
-        bind_handle: BindFunctionHandle<'_>,
-    ) -> Result<Self::BindData> {
+    fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
+        let arguments = input.arguments();
         let argument = |index: usize| -> Result<Option<usize>> {
             let value = arguments.arg(index)?.resolved_value::<i32>()?;
             Ok(value.flatten().map(|x| x as usize))
         };
-        bind_handle.add_result_column("i", &i64::logical_type(context)?)?;
+        input.add_result_column("i", &i64::logical_type(context)?)?;
         Ok((argument(0)?.unwrap(), argument(1)?))
     }
 
     fn init_global_state(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
-        _column_data: InitColumnData<'_>,
+        _input: TableInitGlobalInput<'_, Self>,
     ) -> Result<Option<Self::GlobalState>> {
         Ok(Some(AtomicUsize::new(0)))
     }
@@ -770,9 +733,8 @@ impl TableFunctionCallbacks for BatchedRange {
     fn max_threads(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
+        _input: TableInitGlobalInput<'_, Self>,
         _global_state: Option<&Self::GlobalState>,
-        _column_data: InitColumnData<'_>,
     ) -> Result<Option<NonZeroUsize>> {
         Ok(NonZeroUsize::new(4))
     }
@@ -780,9 +742,7 @@ impl TableFunctionCallbacks for BatchedRange {
     fn init_local_state(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
-        _global_state: Option<&Self::GlobalState>,
-        _column_data: InitColumnData<'_>,
+        _input: TableInitLocalInput<'_, Self>,
     ) -> Result<Option<Self::LocalState>> {
         Ok(Some(None))
     }
@@ -790,11 +750,9 @@ impl TableFunctionCallbacks for BatchedRange {
     fn exec(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
+        _input: TableExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
-        _global_state: Option<&Self::GlobalState>,
         output: &mut DataChunk<'_>,
-        _column_info: ExecColumnInfo<'_>,
     ) -> Result<()> {
         self.exec_calls.fetch_add(1, Ordering::SeqCst);
         // An empty output chunk signals that the next batch can be claimed.
@@ -816,10 +774,11 @@ impl TableClaimBatchCallbacks for BatchedRange {
     fn claim_batch(
         &self,
         _context: &Context,
-        &(rows, fail_at): &Self::BindData,
+        input: TableClaimBatchInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
-        global_state: Option<&Self::GlobalState>,
     ) -> Result<bool> {
+        let &(rows, fail_at) = input.bind_data()?;
+        let global_state = input.global_state()?;
         let batch = global_state.unwrap().fetch_add(1, Ordering::SeqCst);
         if fail_at == Some(batch) {
             return Err(Error::invalid_input(format!("cannot claim batch {batch}")));
@@ -894,21 +853,24 @@ fn test_table_function_list_output_child_starts_empty() -> Result<()> {
         type GlobalState = AtomicUsize;
         type LocalState = ();
 
-        fn bind(&self, context: &Context, _: BindArguments<'_>, bind_handle: BindFunctionHandle<'_>) -> Result<()> {
-            bind_handle.add_result_column("l", &List::<i32>::logical_type(context)?)?;
+        fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<()> {
+            input.add_result_column("l", &List::<i32>::logical_type(context)?)?;
             Ok(())
         }
 
-        fn init_global_state(&self, _: &Context, _: &(), _: InitColumnData<'_>) -> Result<Option<AtomicUsize>> {
+        fn init_global_state(
+            &self,
+            _: &Context,
+            _input: TableInitGlobalInput<'_, Self>,
+        ) -> Result<Option<AtomicUsize>> {
             Ok(Some(AtomicUsize::new(0)))
         }
 
         fn max_threads(
             &self,
             _: &Context,
-            _: &(),
+            _input: TableInitGlobalInput<'_, Self>,
             _: Option<&AtomicUsize>,
-            _: InitColumnData<'_>,
         ) -> Result<Option<NonZeroUsize>> {
             Ok(NonZeroUsize::new(1))
         }
@@ -916,12 +878,11 @@ fn test_table_function_list_output_child_starts_empty() -> Result<()> {
         fn exec(
             &self,
             _: &Context,
-            _: &(),
+            input: TableExecInput<'_, Self>,
             _: Option<&mut ()>,
-            global_state: Option<&AtomicUsize>,
             output: &mut DataChunk<'_>,
-            _: ExecColumnInfo<'_>,
         ) -> Result<()> {
+            let global_state = input.global_state()?;
             let call = global_state.unwrap().fetch_add(1, Ordering::SeqCst);
             let mut vector = output.get_vector_at_mut::<List<i32>>(0)?;
             let child_len = vector.children().unwrap().get_untyped_vector_at(0)?.len();
@@ -961,13 +922,8 @@ fn test_table_function_bind_data_chunk_and_swapped_output() -> Result<()> {
         type GlobalState = AtomicBool;
         type LocalState = ();
 
-        fn bind(
-            &self,
-            context: &Context,
-            _: BindArguments<'_>,
-            bind_handle: BindFunctionHandle<'_>,
-        ) -> Result<Self::BindData> {
-            bind_handle.add_result_column("v", &i32::logical_type(context)?)?;
+        fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
+            input.add_result_column("v", &i32::logical_type(context)?)?;
             let mut rows = DataChunk::create(context, [i32::logical_type(context)?], true)?;
             let mut vector = rows.get_vector_at_mut::<i32>(0)?;
             vector.set_size(3)?;
@@ -977,21 +933,15 @@ fn test_table_function_bind_data_chunk_and_swapped_output() -> Result<()> {
             Ok(Mutex::new(rows))
         }
 
-        fn init_global_state(
-            &self,
-            _: &Context,
-            _: &Self::BindData,
-            _: InitColumnData<'_>,
-        ) -> Result<Option<AtomicBool>> {
+        fn init_global_state(&self, _: &Context, _input: TableInitGlobalInput<'_, Self>) -> Result<Option<AtomicBool>> {
             Ok(Some(AtomicBool::new(false)))
         }
 
         fn max_threads(
             &self,
             _: &Context,
-            _: &Self::BindData,
+            _input: TableInitGlobalInput<'_, Self>,
             _: Option<&AtomicBool>,
-            _: InitColumnData<'_>,
         ) -> Result<Option<NonZeroUsize>> {
             Ok(NonZeroUsize::new(1))
         }
@@ -999,12 +949,12 @@ fn test_table_function_bind_data_chunk_and_swapped_output() -> Result<()> {
         fn exec(
             &self,
             context: &Context,
-            bind_data: &Self::BindData,
+            input: TableExecInput<'_, Self>,
             _: Option<&mut ()>,
-            global_state: Option<&AtomicBool>,
             output: &mut DataChunk<'_>,
-            _: ExecColumnInfo<'_>,
         ) -> Result<()> {
+            let bind_data = input.bind_data()?;
+            let global_state = input.global_state()?;
             if global_state.unwrap().swap(true, Ordering::SeqCst) {
                 return Ok(());
             }
@@ -1049,32 +999,31 @@ fn test_table_function_stats_callback() -> Result<()> {
         type GlobalState = AtomicBool;
         type LocalState = ();
 
-        fn bind(&self, context: &Context, _: BindArguments<'_>, bind_handle: BindFunctionHandle<'_>) -> Result<i32> {
+        fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<i32> {
             let logical_type = i32::logical_type(context)?;
-            bind_handle.add_result_column("never_null", &logical_type)?;
-            bind_handle.add_result_column("maybe_null", &logical_type)?;
+            input.add_result_column("never_null", &logical_type)?;
+            input.add_result_column("maybe_null", &logical_type)?;
             Ok(7)
         }
 
-        fn init_global_state(&self, _: &Context, _: &i32, _: InitColumnData<'_>) -> Result<Option<AtomicBool>> {
+        fn init_global_state(&self, _: &Context, _input: TableInitGlobalInput<'_, Self>) -> Result<Option<AtomicBool>> {
             Ok(Some(AtomicBool::new(false)))
         }
 
         fn exec(
             &self,
             _: &Context,
-            _: &i32,
+            input: TableExecInput<'_, Self>,
             _: Option<&mut ()>,
-            global_state: Option<&AtomicBool>,
             output: &mut DataChunk<'_>,
-            columns: ExecColumnInfo<'_>,
         ) -> Result<()> {
+            let global_state = input.global_state()?;
             let rows = if global_state.unwrap().swap(true, Ordering::SeqCst) {
                 0
             } else {
                 ROWS
             };
-            for position in 0..columns.count()? {
+            for position in 0..input.column_count()? {
                 let mut vector = output.get_vector_at_mut::<i32>(position)?;
                 vector.set_size(rows)?;
                 vector.writer()?.fill_null()?;
@@ -1087,10 +1036,11 @@ fn test_table_function_stats_callback() -> Result<()> {
         fn stats(
             &self,
             _: &Context,
-            bind_data: &i32,
+            input: TableStatsInput<'_, Self>,
             stats: &mut crate::stats::Stats<'_>,
-            column_index: usize,
         ) -> Result<()> {
+            let bind_data = input.bind_data()?;
+            let column_index = input.column_index()?;
             assert_eq!(*bind_data, 7);
             assert!(stats.can_have_null()?);
             assert!(stats.can_have_valid()?);

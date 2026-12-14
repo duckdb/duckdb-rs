@@ -11,8 +11,7 @@ use crate::{
     environment::{Environment, StorageLocation},
     error::DuckDBError,
     logical_type::LogicalTypeID,
-    qualified_name::QualifiedName,
-    replacement_scan::{ReplacementHandle, ReplacementScanBuilder, ReplacementScanCallbacks, ReplacementType},
+    replacement_scan::{ReplacementScanBuilder, ReplacementScanCallbacks, ReplacementScanInput, ReplacementType},
     types::BigNum,
 };
 
@@ -21,7 +20,8 @@ struct CustomReplacementScan {
 }
 
 impl ReplacementScanCallbacks for CustomReplacementScan {
-    fn scan(&self, context: &Context, name: &QualifiedName, replacement: ReplacementHandle<'_>) -> Result<()> {
+    fn scan(&self, context: &Context, input: ReplacementScanInput<'_>) -> Result<()> {
+        let name = input.name()?;
         let view = name.get_view()?;
 
         if view.table.starts_with("num") {
@@ -36,9 +36,9 @@ impl ReplacementScanCallbacks for CustomReplacementScan {
                 .map(|x| x.parse::<i32>().unwrap())
                 .collect::<Vec<_>>();
 
-            replacement.set_reference(ReplacementType::Table("range".try_into()?))?;
-            replacement.add_parameter(split[0].value(context)?)?;
-            replacement.add_parameter((split[1] + self.count).value(context)?)?;
+            input.set_reference(ReplacementType::Table("range".try_into()?))?;
+            input.add_parameter(split[0].value(context)?)?;
+            input.add_parameter((split[1] + self.count).value(context)?)?;
         }
 
         Ok(())
@@ -48,16 +48,17 @@ impl ReplacementScanCallbacks for CustomReplacementScan {
 struct CustomNamedParameters {}
 
 impl ReplacementScanCallbacks for CustomNamedParameters {
-    fn scan(&self, context: &Context, name: &QualifiedName, replacement: ReplacementHandle<'_>) -> Result<()> {
+    fn scan(&self, context: &Context, input: ReplacementScanInput<'_>) -> Result<()> {
+        let name = input.name()?;
         let view = name.get_view()?;
 
         if view.table.starts_with("alltypes") {
             assert!(view.catalog.is_none());
             assert!(view.schema.is_none());
 
-            replacement.set_reference(ReplacementType::Table("test_all_types".try_into()?))?;
-            replacement.add_parameter_with_name("use_large_bignum", true.value(context)?)?;
-            replacement.add_parameter_with_name("use_large_enum", false.value(context)?)?;
+            input.set_reference(ReplacementType::Table("test_all_types".try_into()?))?;
+            input.add_parameter_with_name("use_large_bignum", true.value(context)?)?;
+            input.add_parameter_with_name("use_large_enum", false.value(context)?)?;
         }
 
         Ok(())
@@ -67,11 +68,12 @@ impl ReplacementScanCallbacks for CustomNamedParameters {
 struct CustomCdcScan;
 
 impl ReplacementScanCallbacks for CustomCdcScan {
-    fn scan(&self, _context: &Context, name: &QualifiedName, replacement: ReplacementHandle<'_>) -> Result<()> {
+    fn scan(&self, _context: &Context, input: ReplacementScanInput<'_>) -> Result<()> {
+        let name = input.name()?;
         let view = name.get_view()?;
 
         if view.table.starts_with("cdc") {
-            replacement.set_reference(ReplacementType::ColumnDataCollection("cdc"))?;
+            input.set_reference(ReplacementType::ColumnDataCollection("cdc"))?;
         }
 
         Ok(())
@@ -242,10 +244,10 @@ fn test_replacement_scan_cdc_unknown_name() -> crate::Result<()> {
     struct UnknownName(Arc<AtomicUsize>);
 
     impl ReplacementScanCallbacks for UnknownName {
-        fn scan(&self, _context: &Context, _name: &QualifiedName, replacement: ReplacementHandle<'_>) -> Result<()> {
+        fn scan(&self, _context: &Context, input: ReplacementScanInput<'_>) -> Result<()> {
             self.0.fetch_add(1, Ordering::SeqCst);
-            assert!(replacement.collection("missing").is_none());
-            replacement.set_reference(ReplacementType::ColumnDataCollection("missing"))
+            assert!(input.collection("missing").is_none());
+            input.set_reference(ReplacementType::ColumnDataCollection("missing"))
         }
     }
 
@@ -284,13 +286,13 @@ fn test_replacement_scan_cdc_borrowed_scan() -> crate::Result<()> {
     struct InspectCollection;
 
     impl ReplacementScanCallbacks for InspectCollection {
-        fn scan(&self, context: &Context, _name: &QualifiedName, replacement: ReplacementHandle<'_>) -> Result<()> {
-            let collection = replacement.collection("cdc").unwrap();
+        fn scan(&self, context: &Context, input: ReplacementScanInput<'_>) -> Result<()> {
+            let collection = input.collection("cdc").unwrap();
             let mut scan = collection.to_scan(context)?;
             let chunk = scan.next_chunk()?.unwrap();
             assert_eq!(chunk.get_vector_at::<i32>(0)?.reader()?.get(0)?, Some(&1));
             assert!(scan.next_chunk()?.is_none());
-            replacement.set_reference(ReplacementType::ColumnDataCollection("cdc"))
+            input.set_reference(ReplacementType::ColumnDataCollection("cdc"))
         }
     }
 

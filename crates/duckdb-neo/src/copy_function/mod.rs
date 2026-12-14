@@ -44,15 +44,159 @@ struct CopyFunctionBatchData<T> {
     input: ColumnDataCollection<'static>,
 }
 
+/// Declares a copy callback input over `$info`, with the accessors its callback can use.
+macro_rules! copy_input {
+    (
+        $(#[$meta:meta])*
+        $name:ident: $callbacks:ident($info:ty) { $($accessor:ident = $getter:path),* $(,)? }
+    ) => {
+        $(#[$meta])*
+        #[derive(Debug)]
+        pub struct $name<'a, T: ?Sized> {
+            info: $info,
+            lifetime: PhantomData<&'a ()>,
+            callbacks: PhantomData<fn(&T)>,
+        }
+
+        impl<'a, T: ?Sized> $name<'a, T> {
+            fn new(info: $info) -> Self {
+                Self {
+                    info,
+                    lifetime: PhantomData,
+                    callbacks: PhantomData,
+                }
+            }
+        }
+
+        impl<'a, T: $callbacks + ?Sized> $name<'a, T> {
+            $(copy_input!(@accessor $accessor, $getter);)*
+        }
+    };
+    (@accessor to_bind_data, $getter:path) => {
+        /// The data the bind callback returned.
+        pub fn bind_data(&self) -> Result<&'a T::BindData> {
+            get_callback_data!(&'a CopyFunctionBindData<T::BindData>, $getter, self.info).map(|bound| &bound.data)
+        }
+    };
+    (@accessor from_bind_data, $getter:path) => {
+        /// The data the bind callback returned.
+        pub fn bind_data(&self) -> Result<&'a T::BindData> {
+            get_callback_data!(&'a CopyFromFunctionBindData<T::BindData>, $getter, self.info).map(|bound| &bound.data)
+        }
+    };
+    (@accessor init_data, $getter:path) => {
+        /// The data the init callback returned for this output file.
+        pub fn init_data(&self) -> Result<&'a T::InitData> {
+            get_callback_data!(&'a T::InitData, $getter, self.info)
+        }
+    };
+    (@accessor global_state, $getter:path) => {
+        /// The state the global init callback returned, if any.
+        pub fn global_state(&self) -> Result<Option<&'a T::GlobalState>> {
+            get_callback_data!(Option<&'a T::GlobalState>, $getter, self.info)
+        }
+    };
+}
+
+copy_input! {
+    /// What [`CopyToFunctionCallbacks::init`] works with, valid for the callback.
+    CopyToInitInput: CopyToFunctionCallbacks(ffi::duckdb_v2_copy_to_init_info_handle) {
+        to_bind_data = ffi::duckdb_v2_copy_to_init_get_bind_data,
+    }
+}
+
+impl<'a, T: ?Sized> CopyToInitInput<'a, T> {
+    /// The path of the file to write, which may differ from [`CopyToBindInput::file_path`]
+    /// for temporary files or partitioned output.
+    pub fn file_path(&self) -> Result<&'a str> {
+        check_api_call!(ffi::duckdb_v2_copy_to_init_get_file_path, self.info, RET)
+            .map(|x| DuckDBStr::from_raw(x).as_str().unwrap_or_default())
+    }
+}
+
+copy_input! {
+    /// What [`CopyToFunctionCallbacks::batch`] works with, valid for the callback.
+    CopyToBatchInput: CopyToFunctionCallbacks(ffi::duckdb_v2_copy_to_batch_info_handle) {
+        to_bind_data = ffi::duckdb_v2_copy_to_batch_get_bind_data,
+        init_data = ffi::duckdb_v2_copy_to_batch_get_init_data,
+    }
+}
+
+copy_input! {
+    /// What [`CopyToFunctionCallbacks::batch_size`] works with, valid for the callback.
+    CopyToBatchSizeInput: CopyToFunctionCallbacks(ffi::duckdb_v2_copy_to_batch_size_info_handle) {
+        to_bind_data = ffi::duckdb_v2_copy_to_batch_size_get_bind_data,
+    }
+}
+
+copy_input! {
+    /// What [`CopyToStatisticsCallbacks::statistics`] works with, valid for the callback.
+    CopyToStatisticsInput: CopyToFunctionCallbacks(ffi::duckdb_v2_copy_to_statistics_info_handle) {
+        to_bind_data = ffi::duckdb_v2_copy_to_statistics_get_bind_data,
+        init_data = ffi::duckdb_v2_copy_to_statistics_get_init_data,
+    }
+}
+
+copy_input! {
+    /// What [`CopyToFunctionCallbacks::flush`] works with, valid for the callback.
+    CopyToFlushInput: CopyToFunctionCallbacks(ffi::duckdb_v2_copy_to_flush_info_handle) {
+        to_bind_data = ffi::duckdb_v2_copy_to_flush_get_bind_data,
+        init_data = ffi::duckdb_v2_copy_to_flush_get_init_data,
+    }
+}
+
+copy_input! {
+    /// What [`CopyToFunctionCallbacks::finalize`] works with, valid for the callback.
+    CopyToFinalizeInput: CopyToFunctionCallbacks(ffi::duckdb_v2_copy_to_finalize_info_handle) {
+        to_bind_data = ffi::duckdb_v2_copy_to_finalize_get_bind_data,
+        init_data = ffi::duckdb_v2_copy_to_finalize_get_init_data,
+    }
+}
+
+copy_input! {
+    /// What [`CopyFromFunctionCallbacks::init_global_state`] and
+    /// [`CopyFromFunctionCallbacks::max_threads`] work with, valid for the callback.
+    CopyFromInitGlobalInput: CopyFromFunctionCallbacks(ffi::duckdb_v2_copy_from_init_global_info_handle) {
+        from_bind_data = ffi::duckdb_v2_copy_from_init_global_get_bind_data,
+    }
+}
+
+copy_input! {
+    /// What [`CopyFromFunctionCallbacks::init_local_state`] works with, valid for the callback.
+    CopyFromInitLocalInput: CopyFromFunctionCallbacks(ffi::duckdb_v2_copy_from_init_local_info_handle) {
+        from_bind_data = ffi::duckdb_v2_copy_from_init_local_get_bind_data,
+        global_state = ffi::duckdb_v2_copy_from_init_local_get_global_state,
+    }
+}
+
+copy_input! {
+    /// What [`CopyFromFunctionCallbacks::exec`] works with, valid for the callback.
+    CopyFromExecInput: CopyFromFunctionCallbacks(ffi::duckdb_v2_copy_from_exec_info_handle) {
+        from_bind_data = ffi::duckdb_v2_copy_from_exec_get_bind_data,
+        global_state = ffi::duckdb_v2_copy_from_exec_get_global_state,
+    }
+}
+
+copy_input! {
+    /// What [`CopyFromFunctionCallbacks::progress`] works with, valid for the callback.
+    CopyFromProgressInput: CopyFromFunctionCallbacks(ffi::duckdb_v2_copy_from_progress_info_handle) {
+        from_bind_data = ffi::duckdb_v2_copy_from_progress_get_bind_data,
+        global_state = ffi::duckdb_v2_copy_from_progress_get_global_state,
+    }
+}
+
 fn bind_to_callback<T: CopyToFunctionCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_copy_to_bind_info_handle,
 ) -> Result<()> {
-    let bind_info = CopyToBindInfo { handle: info };
+    let input = CopyToBindInput {
+        handle: info,
+        lifetime: PhantomData,
+    };
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_bind_get_user_data, info)?;
-    let logical_types = bind_info.logical_types()?;
+    let logical_types = input.logical_types()?;
 
-    let bind_data = T::bind(user_data, context, &bind_info)?;
+    let bind_data = T::bind(user_data, context, input)?;
 
     check_api_call!(
         ffi::duckdb_v2_copy_to_bind_set_bind_data,
@@ -69,17 +213,7 @@ fn init_to_callback<T: CopyToFunctionCallbacks>(
     info: ffi::duckdb_v2_copy_to_init_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_init_get_user_data, info)?;
-
-    let bind_data = get_callback_data!(
-        &CopyFunctionBindData<T::BindData>,
-        ffi::duckdb_v2_copy_to_init_get_bind_data,
-        info
-    )?;
-
-    let file_path = check_api_call!(ffi::duckdb_v2_copy_to_init_get_file_path, info, RET)
-        .map(|x| DuckDBStr::from_raw(x).as_str().unwrap_or_default())?;
-
-    let init_data = T::init(user_data, context, &bind_data.data, file_path)?;
+    let init_data = T::init(user_data, context, CopyToInitInput::new(info))?;
 
     check_api_call!(
         ffi::duckdb_v2_copy_to_init_set_init_data,
@@ -107,9 +241,7 @@ fn batch_to_callback<T: CopyToFunctionCallbacks>(
     };
 
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_batch_get_user_data, info)?;
-    let init_data = get_callback_data!(&T::InitData, ffi::duckdb_v2_copy_to_batch_get_init_data, info)?;
-
-    let batch_data = T::batch(user_data, context, &bind_data.data, init_data, &collection)?;
+    let batch_data = T::batch(user_data, context, CopyToBatchInput::new(info), &collection)?;
 
     check_api_call!(
         ffi::duckdb_v2_copy_to_batch_set_batch_data,
@@ -126,13 +258,7 @@ fn batch_size_callback<T: CopyToFunctionCallbacks>(
     info: ffi::duckdb_v2_copy_to_batch_size_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_batch_size_get_user_data, info)?;
-    let bind_data = get_callback_data!(
-        &CopyFunctionBindData<T::BindData>,
-        ffi::duckdb_v2_copy_to_batch_size_get_bind_data,
-        info
-    )?;
-
-    let target = T::batch_size(user_data, context, &bind_data.data)?;
+    let target = T::batch_size(user_data, context, CopyToBatchSizeInput::new(info))?;
 
     if let Some(target) = target {
         check_api_call!(ffi::duckdb_v2_copy_to_batch_size_set_target, info, target.get() as u64)
@@ -146,15 +272,7 @@ fn statistics_callback<T: CopyToStatisticsCallbacks>(
     info: ffi::duckdb_v2_copy_to_statistics_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_statistics_get_user_data, info)?;
-    let bind_data = get_callback_data!(
-        &CopyFunctionBindData<T::BindData>,
-        ffi::duckdb_v2_copy_to_statistics_get_bind_data,
-        info
-    )?;
-
-    let init_data = get_callback_data!(&T::InitData, ffi::duckdb_v2_copy_to_statistics_get_init_data, info)?;
-
-    let statistics = T::statistics(user_data, context, &bind_data.data, init_data)?;
+    let statistics = T::statistics(user_data, context, CopyToStatisticsInput::new(info))?;
 
     if let Some(file_size) = statistics.file_size {
         check_api_call!(ffi::duckdb_v2_copy_to_statistics_set_file_size, info, file_size as u64)?;
@@ -171,14 +289,6 @@ fn flush_to_callback<T: CopyToFunctionCallbacks>(
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_flush_get_user_data, info)?;
 
-    let bind_data = get_callback_data!(
-        &CopyFunctionBindData<T::BindData>,
-        ffi::duckdb_v2_copy_to_flush_get_bind_data,
-        info
-    )?;
-
-    let init_data = get_callback_data!(&T::InitData, ffi::duckdb_v2_copy_to_flush_get_init_data, info)?;
-
     // SAFETY: DuckDB flushes each batch once, exclusively borrowing its stored owner.
     let batch_data = get_callback_data!(
         &mut CopyFunctionBatchData<T::BatchData>,
@@ -189,13 +299,10 @@ fn flush_to_callback<T: CopyToFunctionCallbacks>(
     T::flush(
         user_data,
         context,
-        &bind_data.data,
-        init_data,
+        CopyToFlushInput::new(info),
         &batch_data.input,
         &mut batch_data.data,
-    )?;
-
-    Ok(())
+    )
 }
 
 fn finalize_to_callback<T: CopyToFunctionCallbacks>(
@@ -203,18 +310,7 @@ fn finalize_to_callback<T: CopyToFunctionCallbacks>(
     info: ffi::duckdb_v2_copy_to_finalize_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_finalize_get_user_data, info)?;
-
-    let bind_data = get_callback_data!(
-        &CopyFunctionBindData<T::BindData>,
-        ffi::duckdb_v2_copy_to_finalize_get_bind_data,
-        info
-    )?;
-
-    let init_data = get_callback_data!(&T::InitData, ffi::duckdb_v2_copy_to_finalize_get_init_data, info)?;
-
-    T::finalize(user_data, context, &bind_data.data, init_data)?;
-
-    Ok(())
+    T::finalize(user_data, context, CopyToFinalizeInput::new(info))
 }
 
 /// Builds and registers a user-defined `COPY TO` and/or `COPY FROM` format.
@@ -438,16 +534,18 @@ impl<T: CopyToFunctionCallbacks + CopyFromFunctionCallbacks> CopyFunctionBuilder
     }
 }
 
-/// Input columns, output path, and options available while binding `COPY TO`.
+/// What [`CopyToFunctionCallbacks::bind`] works with: the input columns, output path,
+/// and options. Valid for the callback.
 ///
 /// Column order matches the input relation being copied. Returned logical
 /// types are owned copies.
 #[derive(Debug)]
-pub struct CopyToBindInfo {
+pub struct CopyToBindInput<'a> {
     handle: ffi::duckdb_v2_copy_to_bind_info_handle,
+    lifetime: PhantomData<&'a ()>,
 }
 
-impl CopyToBindInfo {
+impl CopyToBindInput<'_> {
     fn logical_types(&self) -> Result<Vec<LogicalType>> {
         (0..self.len()?)
             .map(|index| self.get_column(index).map(|(_, logical_type)| logical_type))
@@ -544,21 +642,16 @@ fn bind_from_callback<T: CopyFromFunctionCallbacks>(
     info: ffi::duckdb_v2_copy_from_bind_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_from_bind_get_user_data, info)?;
+    let input = || CopyFromBindInput {
+        handle: info,
+        lifetime: PhantomData,
+    };
 
-    let mut file_path = ffi::duckdb_v2_str::default();
-    check_api_call!(ffi::duckdb_v2_copy_from_bind_get_file_path, info, &mut file_path)?;
-
-    let bind_info = CopyFromBindInfo { handle: info };
-
-    let bind_data = T::bind(
-        user_data,
-        context,
-        DuckDBStr::from_raw(file_path).as_str().unwrap_or_default(),
-        &bind_info,
-    )?;
-    let cardinality = T::cardinality(user_data, context, &bind_data)?;
-    let column_type_ids = (0..bind_info.column_count()?)
-        .map(|index| bind_info.get_column(index)?.1.id())
+    let bind_data = T::bind(user_data, context, input())?;
+    let cardinality = T::cardinality(user_data, context, input(), &bind_data)?;
+    let columns = input();
+    let column_type_ids = (0..columns.column_count()?)
+        .map(|index| columns.get_column(index)?.1.id())
         .collect::<Result<_>>()?;
 
     check_api_call!(
@@ -587,15 +680,14 @@ fn init_global_from_callback<T: CopyFromFunctionCallbacks>(
     info: ffi::duckdb_v2_copy_from_init_global_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_from_init_global_get_user_data, info)?;
-    let bind_data = get_callback_data!(
-        &CopyFromFunctionBindData<T::BindData>,
-        ffi::duckdb_v2_copy_from_init_global_get_bind_data,
-        info
-    )
-    .map(|bound| &bound.data)?;
 
-    let global_state = T::init_global_state(user_data, context, bind_data)?;
-    let max_threads = T::max_threads(user_data, context, bind_data, global_state.as_ref())?;
+    let global_state = T::init_global_state(user_data, context, CopyFromInitGlobalInput::new(info))?;
+    let max_threads = T::max_threads(
+        user_data,
+        context,
+        CopyFromInitGlobalInput::new(info),
+        global_state.as_ref(),
+    )?;
 
     if let Some(global_state) = global_state {
         check_api_call!(
@@ -621,19 +713,7 @@ fn init_local_from_callback<T: CopyFromFunctionCallbacks>(
     info: ffi::duckdb_v2_copy_from_init_local_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_from_init_local_get_user_data, info)?;
-    let bind_data = get_callback_data!(
-        &CopyFromFunctionBindData<T::BindData>,
-        ffi::duckdb_v2_copy_from_init_local_get_bind_data,
-        info
-    )
-    .map(|bound| &bound.data)?;
-    let global_state = get_callback_data!(
-        Option<&T::GlobalState>,
-        ffi::duckdb_v2_copy_from_init_local_get_global_state,
-        info
-    )?;
-
-    let local_state = T::init_local_state(user_data, context, bind_data, global_state)?;
+    let local_state = T::init_local_state(user_data, context, CopyFromInitLocalInput::new(info))?;
 
     if let Some(local_state) = local_state {
         check_api_call!(
@@ -656,11 +736,6 @@ fn exec_from_callback<T: CopyFromFunctionCallbacks>(
         ffi::duckdb_v2_copy_from_exec_get_bind_data,
         info
     )?;
-    let global_state = get_callback_data!(
-        Option<&T::GlobalState>,
-        ffi::duckdb_v2_copy_from_exec_get_global_state,
-        info
-    )?;
     let local_state = get_callback_data!(
         Option<&mut T::LocalState>,
         ffi::duckdb_v2_copy_from_exec_get_local_state,
@@ -674,13 +749,10 @@ fn exec_from_callback<T: CopyFromFunctionCallbacks>(
     T::exec(
         user_data,
         context,
-        &bound.data,
+        CopyFromExecInput::new(info),
         local_state,
-        global_state,
         &mut output_chunk,
-    )?;
-
-    Ok(())
+    )
 }
 
 fn progress_from_callback<T: CopyFromFunctionCallbacks>(
@@ -688,19 +760,8 @@ fn progress_from_callback<T: CopyFromFunctionCallbacks>(
     info: ffi::duckdb_v2_copy_from_progress_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_from_progress_get_user_data, info)?;
-    let bind_data = get_callback_data!(
-        &CopyFromFunctionBindData<T::BindData>,
-        ffi::duckdb_v2_copy_from_progress_get_bind_data,
-        info
-    )
-    .map(|bound| &bound.data)?;
-    let global_state = get_callback_data!(
-        Option<&T::GlobalState>,
-        ffi::duckdb_v2_copy_from_progress_get_global_state,
-        info
-    )?;
 
-    if let Some(progress) = T::progress(user_data, context, bind_data, global_state)? {
+    if let Some(progress) = T::progress(user_data, context, CopyFromProgressInput::new(info))? {
         check_api_call!(ffi::duckdb_v2_copy_from_progress_set_progress, info, progress)?;
     }
 
@@ -718,17 +779,18 @@ pub struct CopyToStatistics {
     pub file_size: Option<usize>,
 }
 
-/// The target columns, file path, and options supplied to a `COPY ... FROM`
-/// format during binding.
+/// What [`CopyFromFunctionCallbacks::bind`] and [`CopyFromFunctionCallbacks::cardinality`]
+/// work with: the target columns, file path, and options. Valid for the callback.
 ///
 /// Column order and types are fixed by the target table: the exec callback's
 /// output chunk must carry them, in this order.
 #[derive(Debug)]
-pub struct CopyFromBindInfo {
+pub struct CopyFromBindInput<'a> {
     handle: ffi::duckdb_v2_copy_from_bind_info_handle,
+    lifetime: PhantomData<&'a ()>,
 }
 
-impl CopyFromBindInfo {
+impl CopyFromBindInput<'_> {
     /// Return the input path as written in the `COPY FROM` statement.
     pub fn file_path(&self) -> Result<String> {
         check_api_call!(ffi::duckdb_v2_copy_from_bind_get_file_path, self.handle, RET)
@@ -826,10 +888,15 @@ pub trait CopyFromFunctionCallbacks: Send + Sync + 'static {
     type GlobalState: Any + Send + Sync;
 
     /// **Bind:** inspect the file path, target columns, and options; create shared bind data.
-    fn bind(&self, context: &Context, file_path: &str, bind_info: &CopyFromBindInfo) -> Result<Self::BindData>;
+    fn bind(&self, context: &Context, input: CopyFromBindInput<'_>) -> Result<Self::BindData>;
 
     /// **Cardinality:** optionally report the estimated or exact row count after binding.
-    fn cardinality(&self, _context: &Context, _bind_data: &Self::BindData) -> Result<Option<CopyFromCardinality>> {
+    fn cardinality(
+        &self,
+        _context: &Context,
+        _input: CopyFromBindInput<'_>,
+        _bind_data: &Self::BindData,
+    ) -> Result<Option<CopyFromCardinality>> {
         Ok(None)
     }
 
@@ -839,14 +906,17 @@ pub trait CopyFromFunctionCallbacks: Send + Sync + 'static {
     fn exec(
         &self,
         context: &Context,
-        bind_data: &Self::BindData,
+        input: CopyFromExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
-        global_state: Option<&Self::GlobalState>,
         output: &mut DataChunk<'_>,
     ) -> Result<()>;
 
     /// **Initialize global:** create shared read state.
-    fn init_global_state(&self, _context: &Context, _bind_data: &Self::BindData) -> Result<Option<Self::GlobalState>> {
+    fn init_global_state(
+        &self,
+        _context: &Context,
+        _input: CopyFromInitGlobalInput<'_, Self>,
+    ) -> Result<Option<Self::GlobalState>> {
         Ok(None)
     }
 
@@ -855,7 +925,7 @@ pub trait CopyFromFunctionCallbacks: Send + Sync + 'static {
     fn max_threads(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
+        _input: CopyFromInitGlobalInput<'_, Self>,
         _global_state: Option<&Self::GlobalState>,
     ) -> Result<Option<NonZeroUsize>> {
         Ok(None)
@@ -865,8 +935,7 @@ pub trait CopyFromFunctionCallbacks: Send + Sync + 'static {
     fn init_local_state(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
-        _global_state: Option<&Self::GlobalState>,
+        _input: CopyFromInitLocalInput<'_, Self>,
     ) -> Result<Option<Self::LocalState>> {
         Ok(None)
     }
@@ -875,12 +944,7 @@ pub trait CopyFromFunctionCallbacks: Send + Sync + 'static {
     ///
     /// Only called when the format is registered with
     /// [`CopyFunctionBuilder::with_progress`]. Returning `None` reports `0.0`.
-    fn progress(
-        &self,
-        _context: &Context,
-        _bind_data: &Self::BindData,
-        _global_state: Option<&Self::GlobalState>,
-    ) -> Result<Option<f64>> {
+    fn progress(&self, _context: &Context, _input: CopyFromProgressInput<'_, Self>) -> Result<Option<f64>> {
         Ok(None)
     }
 }
@@ -896,14 +960,14 @@ pub trait CopyToFunctionCallbacks: Send + Sync + 'static {
     type BatchData: Any + Send + Sync;
 
     /// **Bind:** inspect the input columns and create shared bind data.
-    fn bind(&self, context: &Context, bind_info: &CopyToBindInfo) -> Result<Self::BindData>;
+    fn bind(&self, context: &Context, input: CopyToBindInput<'_>) -> Result<Self::BindData>;
 
-    /// **Initialize:** open the output path and create file-level state.
-    fn init(&self, context: &Context, bind_data: &Self::BindData, file_path: &str) -> Result<Self::InitData>;
+    /// **Initialize:** open [`CopyToInitInput::file_path`] and create file-level state.
+    fn init(&self, context: &Context, input: CopyToInitInput<'_, Self>) -> Result<Self::InitData>;
 
-    /// **Batch:** prepare metadata or encoded data for one input collection.
+    /// **Batch:** prepare metadata or encoded data for the `rows` of one batch.
     ///
-    /// The input is retained until flushing finishes. Return `()` as batch data
+    /// The rows are retained until flushing finishes. Return `()` as batch data
     /// to defer all processing to [`Self::flush`]. Scan it with this callback's
     /// `context`; neither the reference nor its scan can escape the callback.
     ///
@@ -916,9 +980,8 @@ pub trait CopyToFunctionCallbacks: Send + Sync + 'static {
     fn batch(
         &self,
         context: &Context,
-        bind_data: &Self::BindData,
-        init_data: &Self::InitData,
-        input: &ColumnDataCollection<'_>,
+        input: CopyToBatchInput<'_, Self>,
+        rows: &ColumnDataCollection<'_>,
     ) -> Result<Self::BatchData>;
 
     /// **Batch size:** choose the target number of rows per batch during planning.
@@ -926,25 +989,24 @@ pub trait CopyToFunctionCallbacks: Send + Sync + 'static {
     /// Skipped when the statement supplies `BATCH_SIZE`. A supplied count must be positive.
     /// The final batch or a batch limited by `BATCH_SIZE_BYTES` may be smaller.
     #[allow(unused_variables)]
-    fn batch_size(&self, context: &Context, bind_data: &Self::BindData) -> Result<Option<NonZeroUsize>> {
+    fn batch_size(&self, context: &Context, input: CopyToBatchSizeInput<'_, Self>) -> Result<Option<NonZeroUsize>> {
         Ok(None)
     }
 
     /// **Flush:** write one prepared batch to the output.
     ///
-    /// `input` is the same collection passed to [`Self::batch`]. Scan it with
+    /// `rows` is the same collection passed to [`Self::batch`]. Scan it with
     /// this callback's `context` to process rows in DuckDB's flush order.
     fn flush(
         &self,
         context: &Context,
-        bind_data: &Self::BindData,
-        init_data: &Self::InitData,
-        input: &ColumnDataCollection<'_>,
+        input: CopyToFlushInput<'_, Self>,
+        rows: &ColumnDataCollection<'_>,
         batch_data: &mut Self::BatchData,
     ) -> Result<()>;
 
     /// **Finalize:** finish and close the output after all batches are flushed.
-    fn finalize(&self, context: &Context, bind_data: &Self::BindData, init_data: &Self::InitData) -> Result<()>;
+    fn finalize(&self, context: &Context, input: CopyToFinalizeInput<'_, Self>) -> Result<()>;
 }
 
 /// Reports the statistics of each file a `COPY ... TO` format writes.
@@ -958,12 +1020,7 @@ pub trait CopyToStatisticsCallbacks: CopyToFunctionCallbacks {
     ///
     /// Runs once per output file, after [`CopyToFunctionCallbacks::finalize`]
     /// for that file, and only when the statement asks for `RETURN_STATS`.
-    fn statistics(
-        &self,
-        context: &Context,
-        bind_data: &Self::BindData,
-        init_data: &Self::InitData,
-    ) -> Result<CopyToStatistics>;
+    fn statistics(&self, context: &Context, input: CopyToStatisticsInput<'_, Self>) -> Result<CopyToStatistics>;
 }
 
 #[cfg(test)]

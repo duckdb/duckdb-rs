@@ -411,7 +411,7 @@ mod tests {
             DuckDBType, FromValue,
             connection::{Context, SettingScope},
             data_chunk::VectorCollection,
-            scalar::{ScalarCallbacks, ScalarFunctionBuilder},
+            scalar::{ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
             signature::SignatureBuilder,
             vector::{Unknown, Vector},
         };
@@ -424,9 +424,9 @@ mod tests {
             fn exec(
                 &self,
                 context: &Context,
-                _bind_data: Option<&()>,
+                _input: ScalarExecInput<'_, Self>,
                 _init_data: Option<&mut ()>,
-                _input: &mut VectorCollection,
+                _vectors: &mut VectorCollection,
                 output: Vector<'_, Unknown>,
             ) -> crate::Result<()> {
                 let (value, _) = context.config()?.get_value("threads")?;

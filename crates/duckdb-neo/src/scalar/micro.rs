@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use super::{ScalarCallbacks, ScalarFunctionBuilder};
+use super::{ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder};
 use crate::{
     DuckDBType, Result,
     connection::Context,
@@ -106,14 +106,14 @@ where
     fn exec(
         &self,
         context: &Context,
-        _bind_data: Option<&Self::BindData>,
+        _input: ScalarExecInput<'_, Self>,
         _init_data: Option<&mut Self::InitData>,
-        input: &mut VectorCollection,
+        vectors: &mut VectorCollection,
         output: Vector<'_, Unknown>,
     ) -> Result<()> {
         let mut output = output.cast::<O>()?;
-        output.set_size(input.row_count()?)?;
-        (self.function)(context, input, output)
+        output.set_size(vectors.row_count()?)?;
+        (self.function)(context, vectors, output)
     }
 }
 

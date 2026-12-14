@@ -8,6 +8,7 @@ use std::{ffi::c_void, sync::OnceLock};
 
 use crate::{Result, data_chunk::GetArgument, ffi, logical_type::LogicalTypeID, vector::vector_type_id};
 
+#[derive(Debug)]
 pub(crate) struct Bound<B> {
     pub(crate) data: B,
     arg_count: usize,

@@ -136,7 +136,7 @@ impl<'a> Expression<'a> {
     }
 
     /// Return the column reference's operator-local index, or an error for other nodes.
-    /// Resolve it with [`PushdownData::get_column_index`](crate::table_function::PushdownData::get_column_index).
+    /// Resolve it with [`TableFilterPushdownInput::column_index`](crate::table_function::TableFilterPushdownInput::column_index).
     pub fn reference_index(&self) -> Result<usize> {
         check_api_call!(ffi::duckdb_v2_expression_column_ref_get_index, self.handle, RET).map(|index| index as usize)
     }
@@ -158,13 +158,14 @@ mod tests {
 
     use crate::{
         DuckDBType, ToValue,
-        bind_arguments::BindArguments,
         connection::Context,
         data_chunk::DataChunk,
         environment::{Environment, StorageLocation},
         expression::ExpressionType,
         signature::SignatureBuilder,
-        table_function::{ExecColumnInfo, TableFunctionBuilder, TableFunctionCallbacks},
+        table_function::{
+            TableBindInput, TableExecInput, TableFilterPushdownInput, TableFunctionBuilder, TableFunctionCallbacks,
+        },
     };
 
     #[test]
@@ -182,14 +183,9 @@ mod tests {
         type GlobalState = ();
         type LocalState = ();
 
-        fn bind(
-            &self,
-            context: &Context,
-            _metadata: BindArguments<'_>,
-            bind_handle: crate::table_function::BindFunctionHandle<'_>,
-        ) -> crate::Result<Self::BindData> {
+        fn bind(&self, context: &Context, input: TableBindInput<'_>) -> crate::Result<Self::BindData> {
             for i in 0..3 {
-                bind_handle.add_result_column(format!("val{}", i).as_str(), &i32::logical_type(context)?)?;
+                input.add_result_column(format!("val{}", i).as_str(), &i32::logical_type(context)?)?;
             }
 
             Ok(())
@@ -198,11 +194,9 @@ mod tests {
         fn exec(
             &self,
             _context: &Context,
-            _bind_data: &Self::BindData,
+            _input: TableExecInput<'_, Self>,
             _local_state: Option<&mut Self::LocalState>,
-            _global_state: Option<&Self::GlobalState>,
             output: &mut DataChunk<'_>,
-            _column_info: ExecColumnInfo<'_>,
         ) -> crate::Result<()> {
             let mut vec = output.get_vector_at_mut::<i32>(0)?;
 
@@ -213,15 +207,10 @@ mod tests {
     }
 
     impl crate::table_function::TableFilterPushdownCallbacks for TableFunctionTest {
-        fn pushdown_filter(
-            &self,
-            context: &Context,
-            _bind_data: &Self::BindData,
-            pushdown_data: crate::table_function::PushdownData<'_>,
-        ) -> crate::Result<()> {
-            assert_eq!(pushdown_data.count()?, 3);
+        fn pushdown_filter(&self, context: &Context, input: TableFilterPushdownInput<'_, Self>) -> crate::Result<()> {
+            assert_eq!(input.column_count()?, 3);
 
-            let expression_api = pushdown_data.filter(0)?;
+            let expression_api = input.filter(0)?;
 
             dbg!(expression_api.child_count()?);
 

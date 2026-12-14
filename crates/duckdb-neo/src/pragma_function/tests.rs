@@ -37,7 +37,8 @@ fn constant<T: FromValue>(arguments: &BindArguments<'_>, index: usize) -> Result
 struct Answer;
 
 impl PragmaQueryCallbacks for Answer {
-    fn query(&self, _context: &Context, arguments: BindArguments<'_>) -> Result<String> {
+    fn query(&self, _context: &Context, input: PragmaQueryInput<'_>) -> Result<String> {
+        let arguments = input.arguments();
         assert!(arguments.is_empty()?);
         Ok("SELECT 42".into())
     }
@@ -47,10 +48,11 @@ impl PragmaQueryCallbacks for Answer {
 struct Shift;
 
 impl PragmaQueryCallbacks for Shift {
-    fn query(&self, _context: &Context, arguments: BindArguments<'_>) -> Result<String> {
+    fn query(&self, _context: &Context, input: PragmaQueryInput<'_>) -> Result<String> {
+        let arguments = input.arguments();
         let shift_by = arguments.find("shift_by")?.expect("the shift_by argument is present");
-        let n = constant::<i32>(&arguments, 0)?.unwrap();
-        let by = constant::<i32>(&arguments, shift_by)?.unwrap();
+        let n = constant::<i32>(arguments, 0)?.unwrap();
+        let by = constant::<i32>(arguments, shift_by)?.unwrap();
         Ok(format!("SELECT {}::INTEGER", n + by))
     }
 }
@@ -62,10 +64,11 @@ struct Bump {
 }
 
 impl PragmaExecCallbacks for Bump {
-    fn exec(&self, _context: &Context, arguments: BindArguments<'_>) -> Result<()> {
+    fn exec(&self, _context: &Context, input: PragmaExecInput<'_>) -> Result<()> {
+        let arguments = input.arguments();
         for i in 0..arguments.len()? {
             self.total
-                .fetch_add(constant::<i64>(&arguments, i)?.unwrap(), Ordering::SeqCst);
+                .fetch_add(constant::<i64>(arguments, i)?.unwrap(), Ordering::SeqCst);
         }
         self.calls.fetch_add(1, Ordering::SeqCst);
         Ok(())
@@ -75,7 +78,7 @@ impl PragmaExecCallbacks for Bump {
 struct Failing;
 
 impl PragmaQueryCallbacks for Failing {
-    fn query(&self, _context: &Context, _arguments: BindArguments<'_>) -> Result<String> {
+    fn query(&self, _context: &Context, _input: PragmaQueryInput<'_>) -> Result<String> {
         Err(Error::invalid_input("the query pragma failed"))
     }
 }
@@ -83,7 +86,7 @@ impl PragmaQueryCallbacks for Failing {
 struct Panicking;
 
 impl PragmaExecCallbacks for Panicking {
-    fn exec(&self, _context: &Context, _arguments: BindArguments<'_>) -> Result<()> {
+    fn exec(&self, _context: &Context, _input: PragmaExecInput<'_>) -> Result<()> {
         panic!("the exec pragma panicked")
     }
 }

@@ -185,10 +185,10 @@ mod tests {
         enums::FunctionProperty,
         environment::{Environment, StorageLocation},
         logical_type::LogicalTypeID,
-        pragma_function::{PragmaFunctionBuilder, PragmaQueryCallbacks},
-        scalar::{ScalarBindCallbacks, ScalarCallbacks, ScalarFunctionBuilder},
+        pragma_function::{PragmaFunctionBuilder, PragmaQueryCallbacks, PragmaQueryInput},
+        scalar::{ScalarBindCallbacks, ScalarBindInput, ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
         signature::{FunctionParameter, FunctionParameterKind, SignatureBuilder},
-        table_function::{BindFunctionHandle, ExecColumnInfo, TableFunctionBuilder, TableFunctionCallbacks},
+        table_function::{TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks},
         vector::{Unknown, Vector},
     };
 
@@ -307,8 +307,9 @@ mod tests {
     struct PragmaProbe(Snapshots);
 
     impl PragmaQueryCallbacks for PragmaProbe {
-        fn query(&self, _context: &Context, arguments: BindArguments<'_>) -> Result<String> {
-            self.0.lock().unwrap().push(snapshot(&arguments)?);
+        fn query(&self, _context: &Context, input: PragmaQueryInput<'_>) -> Result<String> {
+            let arguments = input.arguments();
+            self.0.lock().unwrap().push(snapshot(arguments)?);
             Ok("SELECT 42::INTEGER".into())
         }
     }
@@ -320,25 +321,19 @@ mod tests {
         type GlobalState = ();
         type LocalState = ();
 
-        fn bind(
-            &self,
-            context: &Context,
-            arguments: BindArguments<'_>,
-            bind_handle: BindFunctionHandle<'_>,
-        ) -> Result<()> {
-            self.0.lock().unwrap().push(snapshot(&arguments)?);
-            bind_handle.add_result_column("x", &i32::logical_type(context)?)?;
+        fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<()> {
+            let arguments = input.arguments();
+            self.0.lock().unwrap().push(snapshot(arguments)?);
+            input.add_result_column("x", &i32::logical_type(context)?)?;
             Ok(())
         }
 
         fn exec(
             &self,
             _: &Context,
-            _: &(),
+            _input: TableExecInput<'_, Self>,
             _: Option<&mut ()>,
-            _: Option<&()>,
             _: &mut DataChunk<'_>,
-            _: ExecColumnInfo<'_>,
         ) -> Result<()> {
             Ok(())
         }
@@ -351,8 +346,9 @@ mod tests {
     }
 
     impl ScalarBindCallbacks for ScalarProbe {
-        fn bind(&self, _context: &Context, arguments: BindArguments<'_>) -> Result<()> {
-            self.snapshots.lock().unwrap().push(snapshot(&arguments)?);
+        fn bind(&self, _context: &Context, input: ScalarBindInput<'_>) -> Result<()> {
+            let arguments = input.arguments();
+            self.snapshots.lock().unwrap().push(snapshot(arguments)?);
             let constant = arguments.arg(0)?.resolved_value::<i32>()?;
             self.constants.lock().unwrap().push(constant);
             Ok(())
@@ -366,15 +362,15 @@ mod tests {
         fn exec(
             &self,
             _context: &Context,
-            _bind_data: Option<&()>,
+            _input: ScalarExecInput<'_, Self>,
             _init_data: Option<&mut ()>,
-            input: &mut VectorCollection,
+            vectors: &mut VectorCollection,
             output: Vector<'_, Unknown>,
         ) -> Result<()> {
-            let input = input.get_vector_at::<i32>(0)?;
+            let values = vectors.get_vector_at::<i32>(0)?;
             let mut output = output.cast::<i32>()?;
-            output.set_size(input.len())?;
-            for (row, value) in input.reader()?.iter().enumerate() {
+            output.set_size(values.len())?;
+            for (row, value) in values.reader()?.iter().enumerate() {
                 output.writer()?.set_option(row, value)?;
             }
             Ok(())

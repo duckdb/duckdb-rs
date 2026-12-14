@@ -5,8 +5,10 @@ use crate::{
     column_data_collection::ColumnDataCollection,
     connection::Context,
     copy_function::{
-        CopyFromCardinality, CopyFromFunctionCallbacks, CopyFunctionBuilder, CopyToFunctionCallbacks, CopyToStatistics,
-        CopyToStatisticsCallbacks,
+        CopyFromBindInput, CopyFromCardinality, CopyFromExecInput, CopyFromFunctionCallbacks, CopyFromInitGlobalInput,
+        CopyFromInitLocalInput, CopyFunctionBuilder, CopyToBatchInput, CopyToBatchSizeInput, CopyToBindInput,
+        CopyToFinalizeInput, CopyToFlushInput, CopyToFunctionCallbacks, CopyToInitInput, CopyToStatistics,
+        CopyToStatisticsCallbacks, CopyToStatisticsInput,
     },
     data_chunk::DataChunk,
     environment::{Environment, StorageLocation},
@@ -32,19 +34,24 @@ impl CopyToFunctionCallbacks for RapidCopy {
     type InitData = Mutex<RapidCopyFile>;
     type BatchData = Vec<i32>;
 
-    fn bind(&self, _context: &Context, column_info: &super::CopyToBindInfo) -> crate::Result<Self::BindData> {
-        assert_eq!(column_info.len()?, 1);
-        assert_eq!(column_info.get_column(0)?.0, "i");
-        assert_eq!(column_info.get_column(0)?.1.id()?, LogicalTypeID::BigInt);
+    fn bind(&self, _context: &Context, input: CopyToBindInput<'_>) -> crate::Result<Self::BindData> {
+        assert_eq!(input.len()?, 1);
+        assert_eq!(input.get_column(0)?.0, "i");
+        assert_eq!(input.get_column(0)?.1.id()?, LogicalTypeID::BigInt);
 
         Ok(10)
     }
 
-    fn batch_size(&self, _context: &Context, _bind_data: &Self::BindData) -> crate::Result<Option<NonZeroUsize>> {
+    fn batch_size(
+        &self,
+        _context: &Context,
+        _input: CopyToBatchSizeInput<'_, Self>,
+    ) -> crate::Result<Option<NonZeroUsize>> {
         self.batch_size.clone()
     }
 
-    fn init(&self, context: &Context, _bind_data: &Self::BindData, file_path: &str) -> crate::Result<Self::InitData> {
+    fn init(&self, context: &Context, input: CopyToInitInput<'_, Self>) -> crate::Result<Self::InitData> {
+        let file_path = input.file_path()?;
         let fs = FileSystem::new(context)?;
 
         let file = FileBuilder::new(&fs, file_path)?.write().create().open()?;
@@ -59,11 +66,10 @@ impl CopyToFunctionCallbacks for RapidCopy {
     fn batch(
         &self,
         context: &Context,
-        _bind_data: &Self::BindData,
-        _init_data: &Self::InitData,
-        input: &ColumnDataCollection<'_>,
+        _input: CopyToBatchInput<'_, Self>,
+        rows: &ColumnDataCollection<'_>,
     ) -> crate::Result<Self::BatchData> {
-        let mut scanner = input.to_scan(context)?;
+        let mut scanner = rows.to_scan(context)?;
         let mut result = Vec::new();
         let mut to_append = ColumnDataCollection::new(context, [i64::logical_type(context)?])?.to_append()?;
         while let Some(mut chunk) = scanner.next_chunk_mut()? {
@@ -96,11 +102,11 @@ impl CopyToFunctionCallbacks for RapidCopy {
     fn flush(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
-        init_data: &Self::InitData,
-        _input: &ColumnDataCollection<'_>,
+        input: CopyToFlushInput<'_, Self>,
+        _rows: &ColumnDataCollection<'_>,
         batch_data: &mut Self::BatchData,
     ) -> crate::Result<()> {
+        let init_data = input.init_data()?;
         assert_eq!(batch_data.len(), 10 + 1, "Expected 11 rows in batch data");
 
         let mut state = init_data.lock().unwrap();
@@ -119,12 +125,8 @@ impl CopyToFunctionCallbacks for RapidCopy {
         Ok(())
     }
 
-    fn finalize(
-        &self,
-        _context: &Context,
-        _bind_data: &Self::BindData,
-        init_data: &Self::InitData,
-    ) -> crate::Result<()> {
+    fn finalize(&self, _context: &Context, input: CopyToFinalizeInput<'_, Self>) -> crate::Result<()> {
+        let init_data = input.init_data()?;
         init_data.lock().unwrap().file.close()?;
         Ok(())
     }
@@ -135,9 +137,9 @@ impl CopyToStatisticsCallbacks for RapidCopy {
     fn statistics(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
-        init_data: &Self::InitData,
+        input: CopyToStatisticsInput<'_, Self>,
     ) -> crate::Result<CopyToStatistics> {
+        let init_data = input.init_data()?;
         let state = init_data.lock().unwrap();
 
         Ok(CopyToStatistics {
@@ -229,25 +231,24 @@ fn test_copy_deferred_input() -> crate::Result<()> {
         type InitData = ();
         type BatchData = DeferredBatch;
 
-        fn bind(&self, _context: &Context, _info: &super::CopyToBindInfo) -> crate::Result<()> {
+        fn bind(&self, _context: &Context, _input: CopyToBindInput<'_>) -> crate::Result<()> {
             Ok(())
         }
 
-        fn init(&self, _context: &Context, _bind_data: &(), _file_path: &str) -> crate::Result<()> {
+        fn init(&self, _context: &Context, _input: CopyToInitInput<'_, Self>) -> crate::Result<()> {
             Ok(())
         }
 
         fn batch(
             &self,
             _context: &Context,
-            _bind_data: &(),
-            _init_data: &(),
-            input: &ColumnDataCollection<'_>,
+            _input: CopyToBatchInput<'_, Self>,
+            rows: &ColumnDataCollection<'_>,
         ) -> crate::Result<Self::BatchData> {
             self.batches.fetch_add(1, Ordering::SeqCst);
             Ok(DeferredBatch {
-                handle: input.raw() as usize,
-                rows: input.len()?,
+                handle: rows.raw() as usize,
+                rows: rows.len()?,
                 drops: self.drops.clone(),
             })
         }
@@ -255,14 +256,13 @@ fn test_copy_deferred_input() -> crate::Result<()> {
         fn flush(
             &self,
             context: &Context,
-            _bind_data: &(),
-            _init_data: &(),
-            input: &ColumnDataCollection<'_>,
+            _input: CopyToFlushInput<'_, Self>,
+            rows: &ColumnDataCollection<'_>,
             batch_data: &mut Self::BatchData,
         ) -> crate::Result<()> {
-            assert_eq!(input.raw() as usize, batch_data.handle);
-            assert_eq!(input.len()?, batch_data.rows);
-            let mut scan = input.to_scan(context)?;
+            assert_eq!(rows.raw() as usize, batch_data.handle);
+            assert_eq!(rows.len()?, batch_data.rows);
+            let mut scan = rows.to_scan(context)?;
             let mut rows = self.rows.lock().unwrap();
             while let Some(chunk) = scan.next_chunk()? {
                 rows.extend(chunk.get_vector_at::<i64>(0)?.reader()?.iter().flatten().copied());
@@ -270,7 +270,7 @@ fn test_copy_deferred_input() -> crate::Result<()> {
             Ok(())
         }
 
-        fn finalize(&self, _context: &Context, _bind_data: &(), _init_data: &()) -> crate::Result<()> {
+        fn finalize(&self, _context: &Context, _input: CopyToFinalizeInput<'_, Self>) -> crate::Result<()> {
             Ok(())
         }
     }
@@ -352,19 +352,19 @@ impl CopyFromFunctionCallbacks for RangeSource {
     type LocalState = usize;
     type GlobalState = usize;
 
-    fn bind(
-        &self,
-        _context: &Context,
-        _file_path: &str,
-        bind_info: &super::CopyFromBindInfo,
-    ) -> crate::Result<Self::BindData> {
-        assert_eq!(bind_info.column_count()?, 1);
-        assert_eq!(bind_info.get_column(0)?.0, "i");
-        assert_eq!(bind_info.get_column(0)?.1.id()?, LogicalTypeID::BigInt);
+    fn bind(&self, _context: &Context, input: CopyFromBindInput<'_>) -> crate::Result<Self::BindData> {
+        assert_eq!(input.column_count()?, 1);
+        assert_eq!(input.get_column(0)?.0, "i");
+        assert_eq!(input.get_column(0)?.1.id()?, LogicalTypeID::BigInt);
         Ok(self.total_rows)
     }
 
-    fn cardinality(&self, context: &Context, bind_data: &Self::BindData) -> crate::Result<Option<CopyFromCardinality>> {
+    fn cardinality(
+        &self,
+        context: &Context,
+        _input: CopyFromBindInput<'_>,
+        bind_data: &Self::BindData,
+    ) -> crate::Result<Option<CopyFromCardinality>> {
         context.config()?;
         if self.cardinality_error {
             return Err(crate::Error::invalid_input("cardinality unavailable"));
@@ -378,7 +378,7 @@ impl CopyFromFunctionCallbacks for RangeSource {
     fn init_global_state(
         &self,
         context: &Context,
-        _bind_data: &Self::BindData,
+        _input: CopyFromInitGlobalInput<'_, Self>,
     ) -> crate::Result<Option<Self::GlobalState>> {
         context.config()?;
         Ok(Some(self.total_rows))
@@ -387,7 +387,7 @@ impl CopyFromFunctionCallbacks for RangeSource {
     fn max_threads(
         &self,
         context: &Context,
-        _bind_data: &Self::BindData,
+        _input: CopyFromInitGlobalInput<'_, Self>,
         global_state: Option<&Self::GlobalState>,
     ) -> crate::Result<Option<NonZeroUsize>> {
         context.config()?;
@@ -398,9 +398,9 @@ impl CopyFromFunctionCallbacks for RangeSource {
     fn init_local_state(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
-        global_state: Option<&Self::GlobalState>,
+        input: CopyFromInitLocalInput<'_, Self>,
     ) -> crate::Result<Option<Self::LocalState>> {
+        let global_state = input.global_state()?;
         assert_eq!(global_state, Some(&self.total_rows));
         Ok(Some(0))
     }
@@ -408,9 +408,8 @@ impl CopyFromFunctionCallbacks for RangeSource {
     fn exec(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
+        _input: CopyFromExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
-        _global_state: Option<&Self::GlobalState>,
         output: &mut DataChunk<'_>,
     ) -> crate::Result<()> {
         let produced = local_state.expect("local state must be set");
@@ -507,15 +506,14 @@ impl CopyFromFunctionCallbacks for TypeProbeSource {
     type LocalState = usize;
     type GlobalState = ();
 
-    fn bind(&self, _context: &Context, _file_path: &str, _bind_info: &super::CopyFromBindInfo) -> crate::Result<()> {
+    fn bind(&self, _context: &Context, _input: CopyFromBindInput<'_>) -> crate::Result<()> {
         Ok(())
     }
 
     fn init_local_state(
         &self,
         _context: &Context,
-        _bind_data: &(),
-        _global_state: Option<&()>,
+        _input: CopyFromInitLocalInput<'_, Self>,
     ) -> crate::Result<Option<usize>> {
         Ok(Some(0))
     }
@@ -523,9 +521,8 @@ impl CopyFromFunctionCallbacks for TypeProbeSource {
     fn exec(
         &self,
         _context: &Context,
-        _bind_data: &(),
+        _input: CopyFromExecInput<'_, Self>,
         local_state: Option<&mut usize>,
-        _global_state: Option<&()>,
         output: &mut DataChunk<'_>,
     ) -> crate::Result<()> {
         let batches = local_state.expect("local state must be set");
@@ -600,24 +597,29 @@ impl CopyToFunctionCallbacks for EchoFormat {
     type BindData = ();
     type BatchData = Vec<i64>;
 
-    fn bind(&self, _context: &Context, column_info: &super::CopyToBindInfo) -> crate::Result<Self::BindData> {
-        assert_eq!(column_info.column_count()?, column_info.len()?);
-        assert_eq!(column_info.get_column(0)?.0, "i");
-        assert!(!column_info.file_path()?.is_empty());
-        assert_eq!(column_info.option_count()?, column_info.options()?.len());
-        if column_info.option_count()? > 0 {
-            let (name, value) = column_info.get_option(0)?;
+    fn bind(&self, _context: &Context, input: CopyToBindInput<'_>) -> crate::Result<Self::BindData> {
+        assert_eq!(input.column_count()?, input.len()?);
+        assert_eq!(input.get_column(0)?.0, "i");
+        assert!(!input.file_path()?.is_empty());
+        assert_eq!(input.option_count()?, input.options()?.len());
+        if input.option_count()? > 0 {
+            let (name, value) = input.get_option(0)?;
             assert_eq!(name, "custom_option");
             assert_eq!(String::from_value(&value)?, Some("roundtrip".to_string()));
         }
         Ok(())
     }
 
-    fn batch_size(&self, _context: &Context, _bind_data: &Self::BindData) -> crate::Result<Option<NonZeroUsize>> {
+    fn batch_size(
+        &self,
+        _context: &Context,
+        _input: CopyToBatchSizeInput<'_, Self>,
+    ) -> crate::Result<Option<NonZeroUsize>> {
         Ok(NonZeroUsize::new(1))
     }
 
-    fn init(&self, context: &Context, _bind_data: &Self::BindData, file_path: &str) -> crate::Result<Self::InitData> {
+    fn init(&self, context: &Context, input: CopyToInitInput<'_, Self>) -> crate::Result<Self::InitData> {
+        let file_path = input.file_path()?;
         let fs = FileSystem::new(context)?;
         Ok(Mutex::new(FileBuilder::new(&fs, file_path)?.write().create().open()?))
     }
@@ -625,12 +627,11 @@ impl CopyToFunctionCallbacks for EchoFormat {
     fn batch(
         &self,
         context: &Context,
-        _bind_data: &Self::BindData,
-        _init_data: &Self::InitData,
-        input: &ColumnDataCollection<'_>,
+        _input: CopyToBatchInput<'_, Self>,
+        rows: &ColumnDataCollection<'_>,
     ) -> crate::Result<Self::BatchData> {
         let mut result = Vec::new();
-        let mut scan = input.to_scan(context)?;
+        let mut scan = rows.to_scan(context)?;
         while let Some(chunk) = scan.next_chunk()? {
             let in_vector = chunk.get_vector_at::<i64>(0)?;
             result.extend(in_vector.reader()?.iter().flatten().copied());
@@ -641,11 +642,11 @@ impl CopyToFunctionCallbacks for EchoFormat {
     fn flush(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
-        init_data: &Self::InitData,
-        _input: &ColumnDataCollection<'_>,
+        input: CopyToFlushInput<'_, Self>,
+        _rows: &ColumnDataCollection<'_>,
         batch_data: &mut Self::BatchData,
     ) -> crate::Result<()> {
+        let init_data = input.init_data()?;
         let file = init_data.lock().unwrap();
         for value in batch_data {
             let buffer = (value.to_string() + ",").into_bytes();
@@ -654,12 +655,8 @@ impl CopyToFunctionCallbacks for EchoFormat {
         Ok(())
     }
 
-    fn finalize(
-        &self,
-        _context: &Context,
-        _bind_data: &Self::BindData,
-        init_data: &Self::InitData,
-    ) -> crate::Result<()> {
+    fn finalize(&self, _context: &Context, input: CopyToFinalizeInput<'_, Self>) -> crate::Result<()> {
+        let init_data = input.init_data()?;
         init_data.lock().unwrap().close()
     }
 }
@@ -669,17 +666,12 @@ impl CopyFromFunctionCallbacks for EchoFormat {
     type LocalState = usize;
     type GlobalState = ();
 
-    fn bind(
-        &self,
-        _context: &Context,
-        file_path: &str,
-        bind_info: &super::CopyFromBindInfo,
-    ) -> crate::Result<Self::BindData> {
-        assert_eq!(bind_info.file_path()?, file_path);
-        assert_eq!(bind_info.column_count()?, 1);
-        assert_eq!(bind_info.get_column(0)?.0, "i");
-        assert_eq!(bind_info.option_count()?, 1);
-        let (name, value) = bind_info.get_option(0)?;
+    fn bind(&self, _context: &Context, input: CopyFromBindInput<'_>) -> crate::Result<Self::BindData> {
+        assert!(!input.file_path()?.is_empty());
+        assert_eq!(input.column_count()?, 1);
+        assert_eq!(input.get_column(0)?.0, "i");
+        assert_eq!(input.option_count()?, 1);
+        let (name, value) = input.get_option(0)?;
         assert_eq!(name, "custom_option");
         assert_eq!(String::from_value(&value)?, Some("roundtrip".to_string()));
         Ok(())
@@ -688,8 +680,7 @@ impl CopyFromFunctionCallbacks for EchoFormat {
     fn init_local_state(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
-        _global_state: Option<&Self::GlobalState>,
+        _input: CopyFromInitLocalInput<'_, Self>,
     ) -> crate::Result<Option<Self::LocalState>> {
         Ok(Some(0))
     }
@@ -697,9 +688,8 @@ impl CopyFromFunctionCallbacks for EchoFormat {
     fn exec(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
+        _input: CopyFromExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
-        _global_state: Option<&Self::GlobalState>,
         output: &mut DataChunk<'_>,
     ) -> crate::Result<()> {
         let produced = local_state.expect("local state must be set");
