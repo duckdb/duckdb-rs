@@ -15,6 +15,27 @@ use crate::{
     vector::{Access, NativeElement, Vector},
 };
 
+/// Execution callback for a user-defined cast.
+pub trait CastFunctionCallbacks: Send + Sync + 'static {
+    /// The typed input-vector element.
+    type InputType: NativeElement;
+    /// The typed output-vector element.
+    type OutputType: NativeElement;
+
+    /// **Execute:** convert the `source` batch into the output vector.
+    ///
+    /// `output` arrives sized to `source.len()` rows, each of which must be written.
+    /// Normal casts should return conversion errors. In try casts, rows left
+    /// unwritten read as `NULL`, also when the callback fails.
+    fn exec(
+        &self,
+        context: &Context,
+        input: CastExecInput<'_>,
+        source: Vector<'_, Self::InputType>,
+        output: Vector<'_, Self::OutputType>,
+    ) -> Result<()>;
+}
+
 ffi_enum_redeclaration! {
     /// How a cast callback should handle per-row conversion failures.
     pub enum CastMode <- ffi::DUCKDB_V2_CAST_MODE {
@@ -196,27 +217,6 @@ impl<T: CastFunctionCallbacks> CastFunctionBuilder<T> {
 
         link.register_cast_function_handle(handle)
     }
-}
-
-/// Execution callback for a user-defined cast.
-pub trait CastFunctionCallbacks: Send + Sync + 'static {
-    /// The typed input-vector element.
-    type InputType: NativeElement;
-    /// The typed output-vector element.
-    type OutputType: NativeElement;
-
-    /// **Execute:** convert the `source` batch into the output vector.
-    ///
-    /// `output` arrives sized to `source.len()` rows, each of which must be written.
-    /// Normal casts should return conversion errors. In try casts, rows left
-    /// unwritten read as `NULL`, also when the callback fails.
-    fn exec(
-        &self,
-        context: &Context,
-        input: CastExecInput<'_>,
-        source: Vector<'_, Self::InputType>,
-        output: Vector<'_, Self::OutputType>,
-    ) -> Result<()>;
 }
 
 #[cfg(test)]

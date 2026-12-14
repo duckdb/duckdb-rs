@@ -3,16 +3,34 @@ use std::marker::PhantomData;
 use duckdb_loadable_macros::AsRaw;
 
 use crate::Error;
+
 use crate::builder_helpers::{OpaqueHandle, register_callback};
+
 use crate::ffi_str::DuckDBStr;
+
 use crate::log::{LogLevel, LogScope};
+
 use crate::raw::RawExt;
+
 use crate::{
     Result,
     error::check_api_call,
     ffi,
     handles::{LogSinkBuilderHandle, LogSinkBuilderLink},
 };
+
+/// Callbacks may run concurrently on any DuckDB thread and must return quickly.
+/// They must not log or change the logging configuration: DuckDB holds its log lock, so that deadlocks.
+pub trait LogSinkCallbacks: Send + Sync + 'static {
+    /// DuckDB decides when to flush, e.g. after a query; the default does nothing. Errors and panics are dropped.
+    fn flush(&self, _input: LogSinkFlushInput<'_>) -> Result<()> {
+        Ok(())
+    }
+
+    /// Called for each entry the logging configuration routes to the sink.
+    /// Errors and panics are dropped along with the entry.
+    fn write(&self, input: LogSinkWriteInput<'_>) -> Result<()>;
+}
 
 /// What [`LogSinkCallbacks::write`] works with: one log entry and the ids attached to it.
 /// Valid only for the callback.
@@ -211,19 +229,6 @@ impl<T: LogSinkCallbacks> LogSinkBuilder<T> {
         self.build(&handle)?;
         link.register_log_sink(handle)
     }
-}
-
-/// Callbacks may run concurrently on any DuckDB thread and must return quickly.
-/// They must not log or change the logging configuration: DuckDB holds its log lock, so that deadlocks.
-pub trait LogSinkCallbacks: Send + Sync + 'static {
-    /// DuckDB decides when to flush, e.g. after a query; the default does nothing. Errors and panics are dropped.
-    fn flush(&self, _input: LogSinkFlushInput<'_>) -> Result<()> {
-        Ok(())
-    }
-
-    /// Called for each entry the logging configuration routes to the sink.
-    /// Errors and panics are dropped along with the entry.
-    fn write(&self, input: LogSinkWriteInput<'_>) -> Result<()>;
 }
 
 #[cfg(test)]

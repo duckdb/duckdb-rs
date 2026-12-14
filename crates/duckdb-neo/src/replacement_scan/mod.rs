@@ -17,6 +17,16 @@ use crate::{
     value::Value,
 };
 
+/// Binding callback for unresolved table references.
+pub trait ReplacementScanCallbacks: Send + Sync + 'static {
+    /// **Bind:** claim, decline, or reject an unresolved table reference.
+    ///
+    /// Call [`ReplacementScanInput::set_reference`] to claim it, return without
+    /// doing so to let the next replacement scan try, or return an error to
+    /// reject the query.
+    fn scan(&self, context: &Context, input: ReplacementScanInput<'_>) -> Result<()>;
+}
+
 /// What [`ReplacementScanCallbacks::scan`] works with: the unresolved table reference and
 /// the controls for claiming it. Valid for the callback.
 ///
@@ -239,16 +249,6 @@ where
 
         link.register_replacement_scan_handle(handle)
     }
-}
-
-/// Binding callback for unresolved table references.
-pub trait ReplacementScanCallbacks: Send + Sync + 'static {
-    /// **Bind:** claim, decline, or reject an unresolved table reference.
-    ///
-    /// Call [`ReplacementScanInput::set_reference`] to claim it, return without
-    /// doing so to let the next replacement scan try, or return an error to
-    /// reject the query.
-    fn scan(&self, context: &Context, input: ReplacementScanInput<'_>) -> Result<()>;
 }
 
 #[cfg(test)]
