@@ -59,12 +59,14 @@ pub struct ListWriter<'w, T: WithWriter> {
     elements: T::Writer<'w>,
     /// The first element no row written by this writer uses.
     offset: usize,
+    /// Whether rows append after the child's elements, growing it, instead of filling it from the start.
+    append: bool,
 }
 
 impl<'w, T: WithWriter + 'w> ListWriter<'w, T> {
     /// # Safety
     /// As for [`WithWriter::row_writer`].
-    pub(super) unsafe fn from_raw(mut vector: NonNull<Vector<'w, List<T>>>) -> Result<Self> {
+    pub(super) unsafe fn from_raw(mut vector: NonNull<Vector<'w, List<T>>>, append: bool) -> Result<Self> {
         // SAFETY: the caller guarantees an exclusive borrow of a validated, writable vector.
         let borrowed = unsafe { vector.as_mut() };
         let child = borrowed
@@ -76,13 +78,29 @@ impl<'w, T: WithWriter + 'w> ListWriter<'w, T> {
         let child = NonNull::from(child).cast::<Vector<'w, Unknown>>();
         // SAFETY: the writer keeps `vector` exclusively borrowed and only touches its child through
         // `elements`, which `List<T>::validate` checked as `T`; resizing the parent keeps the child wrapper.
-        let (parent, elements) = unsafe { (VectorWriter::from_raw(vector)?, T::row_writer(child.cast())?) };
+        let (parent, elements) = unsafe {
+            let elements = match append {
+                true => T::row_writer_appending(child.cast())?,
+                false => T::row_writer(child.cast())?,
+            };
+            (VectorWriter::from_raw(vector)?, elements)
+        };
+        let offset = if append { unsafe { child.as_ref() }.len() } else { 0 };
         Ok(Self {
             parent,
             child,
             elements,
-            offset: 0,
+            offset,
+            append,
         })
+    }
+
+    /// Resize the element child, returning its new size.
+    fn resize_child(&mut self, len: usize) -> Result<usize> {
+        // SAFETY: LIST elements are not fixed by the parent, and every entry ends at or before
+        // `self.offset`, which callers never shrink below.
+        unsafe { self.elements.resize_rows(len)? };
+        Ok(self.child_len())
     }
 
     fn child_len(&self) -> usize {
@@ -154,16 +172,27 @@ impl<'w, T: WithWriter + 'w> ListWriter<'w, T> {
         if row >= self.len() {
             return Err(out_of_bounds(row, self.len()));
         }
-        let (start, capacity) = (self.offset, self.child_len());
+        let values = values.into_iter();
+        let (start, mut capacity) = (self.offset, self.child_len());
+        if self.append && start + values.size_hint().0 > capacity {
+            capacity = self.resize_child(start + values.size_hint().0)?;
+        }
         let mut end = start;
         for value in values {
             if end >= capacity {
-                return Err(Error::invalid_input(format!(
-                    "LIST elements do not fit the {capacity} child elements; size the child first"
-                )));
+                if !self.append {
+                    return Err(Error::invalid_input(format!(
+                        "LIST elements do not fit the {capacity} child elements; size the child first"
+                    )));
+                }
+                capacity = self.resize_child(2 * end - start + 1)?;
             }
             self.elements.set_option(end, value)?;
             end += 1;
+        }
+        // Appending rows leave the child no longer than their elements, so the next writer starts after them.
+        if capacity > end && self.append {
+            self.resize_child(end)?;
         }
         self.offset = end;
         // SAFETY: the row is in bounds, and the entry covers the elements just written.
@@ -223,7 +252,12 @@ where
 
     unsafe fn row_writer<'w>(vector: NonNull<Vector<'w, Self>>) -> Result<Self::Writer<'w>> {
         // SAFETY: the caller upholds the borrow contract.
-        unsafe { ListWriter::from_raw(vector) }
+        unsafe { ListWriter::from_raw(vector, false) }
+    }
+
+    unsafe fn row_writer_appending<'w>(vector: NonNull<Vector<'w, Self>>) -> Result<Self::Writer<'w>> {
+        // SAFETY: the caller upholds the borrow contract.
+        unsafe { ListWriter::from_raw(vector, true) }
     }
 }
 
@@ -241,7 +275,7 @@ impl<T: WithWriter> Vector<'_, List<T>> {
     /// Prepare a [`ListWriter`] that fills the sized element child from its first element.
     pub fn list_writer(&mut self) -> Result<ListWriter<'_, T>> {
         // SAFETY: the exclusive borrow covers the writer, and validation checked the type.
-        unsafe { ListWriter::from_raw(NonNull::from(self).cast()) }
+        unsafe { ListWriter::from_raw(NonNull::from(self).cast(), false) }
     }
 }
 
@@ -270,6 +304,40 @@ mod tests {
 
     fn child_len<T: crate::vector::NativeElement>(vector: &Vector<'_, List<T>>) -> Result<usize> {
         Ok(vector.children().unwrap().get_untyped_vector_at(0)?.len())
+    }
+
+    #[test]
+    fn appending_list_writers_keep_earlier_rows() -> Result<()> {
+        use crate::vector::WithWriter;
+
+        let conn = connection()?;
+        let mut chunk = DataChunk::create(&conn, &[List::<List<String>>::logical_type(&conn)?], true)?;
+        let mut vector = chunk.get_vector_at_mut::<List<List<String>>>(0)?;
+        vector.set_size(3)?;
+        let long = "a string longer than the inline storage".to_owned();
+        let inner = |values: &[&str]| List(values.iter().map(|value| Some(value.to_string())).collect());
+        let write = |vector: &mut Vector<'_, List<List<String>>>, row: usize, value: &List<List<String>>| {
+            // SAFETY: the vector is writable output validated as its type, exclusively borrowed here.
+            let mut writer = unsafe { List::<List<String>>::row_writer_appending(std::ptr::NonNull::from(vector)) }?;
+            crate::vector::RowWriter::set(&mut writer, row, value)
+        };
+        // Every row through its own writer, as finalize calls do; a fresh writer must not overwrite earlier rows.
+        let first = List(vec![Some(inner(&["a", &long])), None, Some(inner(&[]))]);
+        let second = List((0..100).map(|index| Some(inner(&[&index.to_string()]))).collect());
+        write(&mut vector, 0, &first)?;
+        {
+            // An iterator without an exact length grows the child past its elements, then trims it.
+            // SAFETY: as above.
+            let mut writer =
+                unsafe { List::<List<String>>::row_writer_appending(std::ptr::NonNull::from(&mut vector)) }?;
+            writer.set_elements(2, second.0.iter().filter(|_| true).map(Option::as_ref))?;
+        }
+        write(&mut vector, 1, &List(vec![]))?;
+        // The children hold exactly the written elements.
+        assert_eq!(child_len(&vector)?, 103);
+        let read = rows(&vector)?;
+        assert_eq!(read, [Some(first), Some(List(vec![])), Some(second)]);
+        Ok(())
     }
 
     #[test]

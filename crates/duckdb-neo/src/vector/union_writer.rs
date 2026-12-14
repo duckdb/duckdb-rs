@@ -56,6 +56,17 @@ pub unsafe trait UnionWriters: UnionMembers {
     where
         Self: 'w;
 
+    /// # Safety
+    /// As for [`WithWriter::row_writer_appending`], for each of the validated member vectors.
+    #[doc(hidden)]
+    unsafe fn writers_appending<'w>(members: &[NonNull<Vector<'w, Unknown>>]) -> Result<Self::Writers<'w>>
+    where
+        Self: 'w,
+    {
+        // SAFETY: the caller upholds the borrow contract.
+        unsafe { Self::writers(members) }
+    }
+
     /// NULL `row` of member `member`.
     #[doc(hidden)]
     fn set_null(writers: &mut Self::Writers<'_>, member: usize, row: usize) -> Result<()>;
@@ -135,6 +146,14 @@ macro_rules! union_members {
             {
                 // SAFETY: the caller upholds the borrow contract for each disjoint member.
                 Ok(($(unsafe { $name::row_writer(members[$index].cast()) }?,)+))
+            }
+
+            unsafe fn writers_appending<'w>(members: &[NonNull<Vector<'w, Unknown>>]) -> Result<Self::Writers<'w>>
+            where
+                Self: 'w,
+            {
+                // SAFETY: the caller upholds the borrow contract for each disjoint member.
+                Ok(($(unsafe { $name::row_writer_appending(members[$index].cast()) }?,)+))
             }
 
             fn set_null(writers: &mut Self::Writers<'_>, member: usize, row: usize) -> Result<()> {
@@ -350,9 +369,10 @@ pub struct UnionWriter<'w, M: UnionWriters + 'w> {
 
 impl<'w, M: UnionWriters + 'w> UnionWriter<'w, M> {
     /// # Safety
-    /// As for [`WithWriter::row_writer`], for any element type validated as a `UNION`.
+    /// As for [`WithWriter::row_writer`], for any element type validated as a `UNION`; with `append`, as
+    /// for [`WithWriter::row_writer_appending`].
     #[doc(hidden)]
-    pub unsafe fn from_raw(mut vector: NonNull<Vector<'w, Unknown>>) -> Result<Self> {
+    pub unsafe fn from_raw(mut vector: NonNull<Vector<'w, Unknown>>, append: bool) -> Result<Self> {
         // SAFETY: the caller guarantees an exclusive borrow of a writable vector.
         let borrowed = unsafe { vector.as_mut() };
         check_union::<M>(borrowed)?;
@@ -371,7 +391,10 @@ impl<'w, M: UnionWriters + 'w> UnionWriter<'w, M> {
             (
                 VectorWriter::from_raw(vector)?,
                 VectorWriter::<u8>::from_raw(tags.cast())?,
-                M::writers(&members)?,
+                match append {
+                    true => M::writers_appending(&members)?,
+                    false => M::writers(&members)?,
+                },
             )
         };
         Ok(Self { parent, tags, members })
@@ -499,7 +522,7 @@ impl<U: NativeElement> Vector<'_, U> {
     /// Prepare a [`UnionWriter`] for a `UNION` vector whose members are `M`.
     pub fn union_writer<'w, M: UnionWriters + 'w>(&'w mut self) -> Result<UnionWriter<'w, M>> {
         // SAFETY: the exclusive borrow covers the writer.
-        unsafe { UnionWriter::from_raw(NonNull::from(self).cast()) }
+        unsafe { UnionWriter::from_raw(NonNull::from(self).cast(), false) }
     }
 }
 

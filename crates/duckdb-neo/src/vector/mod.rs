@@ -89,6 +89,7 @@ mod map_writer;
 mod nested_reader;
 mod reader;
 mod rows;
+mod target;
 mod union_writer;
 mod writer;
 
@@ -107,6 +108,7 @@ pub use combined::VectorReaderTuple;
 pub use combined::{CombinedVectorIterator, EnumeratedCombinedVectorIterator};
 pub use reader::{EnumeratedVectorReaderIter, Selection, VectorReader, VectorReaderIter};
 pub use rows::{RowIter, RowReader, RowWriter, WithReader, WithWriter};
+pub use target::RowTarget;
 pub use writer::VectorWriter;
 
 /// The length of DuckDB's shared constant-vector selection, `STANDARD_VECTOR_SIZE`.
@@ -207,8 +209,7 @@ impl<'a, T: NativeElement> Vector<'a, T> {
             Some(len) => len,
             None => vector_len(*handle)?,
         };
-        let kind =
-            check_api_call!(ffi::duckdb_v2_vector_get_vector_type, *handle, RET).map(StorageKind::try_from)??;
+        let kind = storage_kind(*handle)?;
         let access = access.for_kind(kind);
 
         let children = match T::HAS_CHILDREN {
@@ -230,6 +231,34 @@ impl<'a, T: NativeElement> Vector<'a, T> {
         };
         vector.validate_as::<T>()?;
         Ok(vector)
+    }
+}
+
+impl<'a, T: NativeElement> Vector<'a, T> {
+    /// Wrap a vector already validated as `T`, without asking DuckDB anything; children load on first access.
+    ///
+    /// # Safety
+    /// The vector must have storage `kind`, hold `len` rows and have a logical type `T` accepts.
+    #[inline(always)]
+    pub(crate) unsafe fn from_validated_handle(
+        handle: ffi::duckdb_v2_vector_handle,
+        access: Access,
+        kind: StorageKind,
+        len: usize,
+    ) -> Self {
+        Self {
+            handle,
+            logical_type: OnceCell::new(),
+            kind,
+            type_id: None,
+            len,
+            access: access.for_kind(kind),
+            heap: None,
+            children: OnceCell::new(),
+            details: OnceCell::new(),
+            _chunk: PhantomData,
+            _type: PhantomData,
+        }
     }
 }
 
@@ -732,7 +761,11 @@ impl<T: NativeElement> Vector<'_, T> {
     }
 }
 
-fn vector_len(handle: ffi::duckdb_v2_vector_handle) -> Result<usize> {
+pub(crate) fn storage_kind(handle: ffi::duckdb_v2_vector_handle) -> Result<StorageKind> {
+    check_api_call!(ffi::duckdb_v2_vector_get_vector_type, handle, RET).map(StorageKind::try_from)?
+}
+
+pub(crate) fn vector_len(handle: ffi::duckdb_v2_vector_handle) -> Result<usize> {
     check_api_call!(ffi::duckdb_v2_vector_get_size, handle, RET).map(|len| len as usize)
 }
 
@@ -785,6 +818,8 @@ pub(crate) fn other_not_readable() -> Error {
     Error::invalid_input("OTHER vectors must be flattened before reading")
 }
 
+#[cold]
+#[inline(never)]
 fn out_of_bounds(index: usize, len: usize) -> Error {
     Error::invalid_parameter(format!("Vector index {} is out of bounds for length {}", index, len))
 }

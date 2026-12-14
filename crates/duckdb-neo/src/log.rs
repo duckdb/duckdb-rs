@@ -80,7 +80,7 @@ mod tests {
         connection::SettingScope,
         environment::{Environment, StorageLocation},
         log::{Log, LogLevel},
-        scalar::MicroScalar,
+        scalar::TestScalar,
         signature::{FunctionParameter, SignatureBuilder},
         vector::Vector,
     };
@@ -138,7 +138,7 @@ mod tests {
 
         let conn = instance.connect()?;
 
-        MicroScalar::with_signature(
+        TestScalar::with_signature(
             "log_it",
             SignatureBuilder::new()
                 .param(FunctionParameter::new::<i32>("A"))

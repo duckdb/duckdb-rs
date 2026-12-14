@@ -110,6 +110,22 @@ impl<'writer, T: NativeElement> VectorWriter<'writer, T> {
         })
     }
 
+    /// Wrap flat writable output whose current view is `view`, without asking DuckDB.
+    ///
+    /// # Safety
+    /// As for [`Self::from_raw`]; the vector must be writable flat output, and `view` its current view.
+    #[inline(always)]
+    pub(crate) unsafe fn from_view(vector: &'writer mut Vector<'_, T>, view: ffi::duckdb_v2_vector_view) -> Self {
+        debug_assert!(vector.is_writable() && vector.storage_kind() == StorageKind::Flat);
+        Self {
+            len: vector.len(),
+            vector: NonNull::from(vector).cast(),
+            validity: view.validity.cast_mut(),
+            data: view.data.cast_mut(),
+            _borrow: PhantomData,
+        }
+    }
+
     /// Return the number of writable rows.
     pub fn len(&self) -> usize {
         self.len

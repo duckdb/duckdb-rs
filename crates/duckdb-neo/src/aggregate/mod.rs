@@ -5,6 +5,10 @@
 //! custom destruction. Register the implementation with
 //! [`AggregateFunctionBuilder`]. During execution,
 //! [`States`] provides borrowed access to DuckDB's per-group state pointers.
+//!
+//! Aggregates over one argument can implement [`UnaryAggregate`] instead, which
+//! updates and finalizes one row at a time and is registered with
+//! [`AggregateFunctionBuilder::unary`].
 
 use std::{
     any::Any,
@@ -503,6 +507,8 @@ pub struct AggregateFunctionBuilder<T: AggregateCallbacks> {
     signature: SignatureBuilder,
     properties: HashMap<ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY, ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE>,
     user_data: OpaqueHandle<T>,
+    update_callback: ffi::duckdb_v2_aggregate_function_update_callback_fn,
+    finalize_callback: ffi::duckdb_v2_aggregate_function_finalize_callback_fn,
     stats_callback: ffi::duckdb_v2_aggregate_function_stats_callback_fn,
     destroy_callback: ffi::duckdb_v2_aggregate_function_destroy_callback_fn,
 }
@@ -529,6 +535,18 @@ impl<T: AggregateCallbacks> AggregateFunctionBuilder<T> {
             signature,
             properties: HashMap::new(),
             user_data: OpaqueHandle::new(implementation),
+            update_callback: callback_trampoline! {
+                T = AggregateCallbacks,
+                context = none,
+                args = (info: ffi::duckdb_v2_aggregate_function_update_info_handle),
+                exec = update_callback,
+            },
+            finalize_callback: callback_trampoline! {
+                T = AggregateCallbacks,
+                context = none,
+                args = (info: ffi::duckdb_v2_aggregate_function_finalize_info_handle),
+                exec = finalize_callback,
+            },
             stats_callback: None,
             destroy_callback,
         }
@@ -595,14 +613,11 @@ impl<T: AggregateCallbacks> AggregateFunctionBuilder<T> {
             exec = size_callback,
         }?;
 
-        register_callback! {
-            T = AggregateCallbacks,
-            cb = ffi::duckdb_v2_aggregate_function_set_update_callback,
-            handle = handle.raw(),
-            context = none,
-            args = (info: ffi::duckdb_v2_aggregate_function_update_info_handle),
-            exec = update_callback,
-        }?;
+        check_api_call!(
+            ffi::duckdb_v2_aggregate_function_set_update_callback,
+            handle.raw(),
+            self.update_callback
+        )?;
 
         register_callback! {
             T = AggregateCallbacks,
@@ -613,14 +628,11 @@ impl<T: AggregateCallbacks> AggregateFunctionBuilder<T> {
             exec = combine_callback,
         }?;
 
-        register_callback! {
-            T = AggregateCallbacks,
-            cb = ffi::duckdb_v2_aggregate_function_set_finalize_callback,
-            handle = handle.raw(),
-            context = none,
-            args = (info: ffi::duckdb_v2_aggregate_function_finalize_info_handle),
-            exec = finalize_callback,
-        }?;
+        check_api_call!(
+            ffi::duckdb_v2_aggregate_function_set_finalize_callback,
+            handle.raw(),
+            self.finalize_callback
+        )?;
 
         if self.destroy_callback.is_some() {
             check_api_call!(
@@ -777,6 +789,9 @@ pub trait AggregateStatsCallbacks: AggregateCallbacks {
         column_stats: impl Fn(usize) -> Result<Stats<'a>>,
     ) -> Result<()>;
 }
+
+mod unary;
+pub use unary::{AggregateTarget, InputRef, Unary, UnaryAggregate};
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

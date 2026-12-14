@@ -201,21 +201,26 @@ mod sealed {
 /// ```
 /// use duckdb_neo::{
 ///     Parameters, Result,
-///     connection::FunctionRegistrar,
+///     connection::{Context, FunctionRegistrar},
 ///     environment::{Environment, StorageLocation},
-///     scalar::MicroScalar,
-///     vector::Vector,
+///     scalar::{ScalarFunctionBuilder, ScalarTarget, UnaryScalarCallbacks},
 /// };
 ///
+/// struct Negate;
+///
+/// impl UnaryScalarCallbacks for Negate {
+///     type Input = i32;
+///     type Output = i32;
+///     type BindData = ();
+///     type InitData = ();
+///
+///     fn invoke(&self, _: &Context, _: &(), _: &mut (), value: Option<&i32>, target: &mut ScalarTarget<'_, '_, i32>) -> Result<()> {
+///         target.set_option(value.map(|value| -value).as_ref())
+///     }
+/// }
+///
 /// fn register_functions(link: &impl FunctionRegistrar) -> Result<()> {
-///     MicroScalar::create("negate", |_ctx, input: Vector<'_, i32>, mut output: Vector<'_, i32>| {
-///         let mut writer = output.writer()?;
-///         for (row, value) in input.reader()?.iter().enumerate() {
-///             writer.set_option(row, value.map(|value| -value).as_ref())?;
-///         }
-///         Ok(())
-///     })
-///     .register(link)
+///     ScalarFunctionBuilder::unary("negate", Negate).register(link)
 /// }
 ///
 /// # fn main() -> Result<()> {
