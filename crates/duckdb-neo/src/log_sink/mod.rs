@@ -47,36 +47,44 @@ impl<'a> LogSinkWriteInput<'a> {
         self.timestamp
     }
 
+    /// The entry's severity.
     pub fn log_level(&self) -> Result<LogLevel> {
         self.level.try_into()
     }
 
+    /// Whether the entry was logged for the database, a connection, or a thread.
     pub fn log_scope(&self) -> Result<LogScope> {
         self.scope.try_into()
     }
 
+    /// The entry's type, such as `QueryLog`; fails when it is not valid UTF-8.
     pub fn log_type(&self) -> Result<&'a str> {
         // SAFETY: DuckDB keeps the string alive for the duration of the callback.
         unsafe { entry_str(self.log_type, "log type") }
     }
 
+    /// The logged text; fails when it is not valid UTF-8.
     pub fn message(&self) -> Result<&'a str> {
         // SAFETY: DuckDB keeps the string alive for the duration of the callback.
         unsafe { entry_str(self.message, "log message") }
     }
 
+    /// The id of the connection the entry was logged on, if any.
     pub fn connection_id(&self) -> Result<Option<u64>> {
         self.optional_id(ffi::duckdb_v2_log_sink_write_info_get_connection_id)
     }
 
+    /// The id of the query the entry was logged in, if any.
     pub fn query_id(&self) -> Result<Option<u64>> {
         self.optional_id(ffi::duckdb_v2_log_sink_write_info_get_query_id)
     }
 
+    /// The id of the thread that logged the entry, if known.
     pub fn thread_id(&self) -> Result<Option<u64>> {
         self.optional_id(ffi::duckdb_v2_log_sink_write_info_get_thread_id)
     }
 
+    /// The id of the transaction the entry was logged in, if any.
     pub fn transaction_id(&self) -> Result<Option<u64>> {
         self.optional_id(ffi::duckdb_v2_log_sink_write_info_get_transaction_id)
     }
