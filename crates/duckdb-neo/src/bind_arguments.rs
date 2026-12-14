@@ -185,7 +185,7 @@ mod tests {
         enums::FunctionProperty,
         environment::{Environment, StorageLocation},
         logical_type::LogicalTypeID,
-        pragma_function::{PragmaFunctionBuilder, PragmaQueryCallbacks},
+        pragma_function::{PragmaFunctionBuilder, PragmaQueryCallbacks, PragmaQueryInput},
         scalar::{ScalarBindCallbacks, ScalarBindInput, ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
         signature::{FunctionParameter, FunctionParameterKind, SignatureBuilder},
         table_function::{TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks},
@@ -307,8 +307,9 @@ mod tests {
     struct PragmaProbe(Snapshots);
 
     impl PragmaQueryCallbacks for PragmaProbe {
-        fn query(&self, _context: &Context, arguments: BindArguments<'_>) -> Result<String> {
-            self.0.lock().unwrap().push(snapshot(&arguments)?);
+        fn query(&self, _context: &Context, input: PragmaQueryInput<'_>) -> Result<String> {
+            let arguments = input.arguments();
+            self.0.lock().unwrap().push(snapshot(arguments)?);
             Ok("SELECT 42::INTEGER".into())
         }
     }
