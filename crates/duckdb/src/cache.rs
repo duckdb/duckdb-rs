@@ -149,12 +149,13 @@ impl StatementCache {
     }
 
     // Return a statement to the cache.
-    fn cache_stmt(&self, stmt: RawStatement) {
+    fn cache_stmt(&self, mut stmt: RawStatement) {
         if stmt.is_null() {
             return;
         }
         let mut cache = self.0.borrow_mut();
         stmt.clear_bindings();
+        stmt.reset_result();
         if let Some(sql) = stmt.statement_cache_key() {
             cache.insert(sql, stmt);
         } else {
@@ -219,6 +220,23 @@ mod test {
         cache.clear();
         assert_eq!(0, cache.len());
         assert_eq!(initial_capacity, cache.capacity());
+        Ok(())
+    }
+
+    #[test]
+    fn test_cached_statement_clears_unread_result() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        let sql = "SELECT 42";
+        {
+            let mut stmt = db.prepare_cached(sql)?;
+            let _rows = stmt.query([])?;
+        }
+        assert_eq!(1, db.cache.len());
+
+        let mut stmt = db.prepare_cached(sql)?;
+        assert_eq!(0, db.cache.len());
+        assert!(stmt.step()?.is_none());
+        assert_eq!(42, stmt.query_row([], |r| r.get::<_, i32>(0))?);
         Ok(())
     }
 
