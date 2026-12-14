@@ -363,16 +363,11 @@ fn primitive_array_to_vector(array: &dyn Array, out: &mut FlatVector<'_>) -> Res
             decimal_array_to_vector::<Decimal128Type>(as_primitive_array(array), out, *width, *scale)?;
         }
         DataType::Interval(_) | DataType::Duration(_) => {
-            let array = IntervalMonthDayNanoArray::from(
-                cast(array, &DataType::Interval(IntervalUnit::MonthDayNano))
-                    .expect("array is casted into IntervalMonthDayNanoArray")
-                    .as_primitive::<IntervalMonthDayNanoType>()
-                    .values()
-                    .iter()
-                    .map(|a| IntervalMonthDayNanoType::make_value(a.months, a.days, a.nanoseconds / 1000))
-                    .collect::<Vec<_>>(),
-            );
-            primitive_array_to_flat_vector::<IntervalMonthDayNanoType>(as_primitive_array(&array), out);
+            let array: IntervalMonthDayNanoArray = cast(array, &DataType::Interval(IntervalUnit::MonthDayNano))
+                .expect("array is casted into IntervalMonthDayNanoArray")
+                .as_primitive::<IntervalMonthDayNanoType>()
+                .unary(|a| IntervalMonthDayNanoType::make_value(a.months, a.days, a.nanoseconds / 1000));
+            primitive_array_to_flat_vector(&array, out);
         }
         // DuckDB only supports TIMESTAMP_TZ at microsecond precision.
         DataType::Timestamp(_, Some(tz)) => primitive_array_to_flat_vector_cast::<TimestampMicrosecondType>(

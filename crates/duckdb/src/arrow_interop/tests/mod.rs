@@ -11,7 +11,8 @@ use crate::{
 use arrow::{
     array::{
         Array, ArrayRef, AsArray, BinaryArray, BinaryViewArray, BooleanArray, Date32Array, Date64Array, Decimal32Array,
-        Decimal64Array, Decimal128Array, Decimal256Array, DictionaryArray, DurationSecondArray, FixedSizeBinaryArray,
+        Decimal64Array, Decimal128Array, Decimal256Array, DictionaryArray, DurationMicrosecondArray,
+        DurationMillisecondArray, DurationNanosecondArray, DurationSecondArray, FixedSizeBinaryArray,
         FixedSizeListArray, FixedSizeListBuilder, GenericByteArray, GenericListArray, Int8Array, Int32Array,
         Int32Builder, Int64Array, IntervalDayTimeArray, IntervalMonthDayNanoArray, IntervalYearMonthArray,
         LargeBinaryArray, LargeListArray, LargeStringArray, ListArray, ListBuilder, MapArray, OffsetSizeTrait,
@@ -708,6 +709,15 @@ fn test_interval_roundtrip() -> Result<(), Box<dyn Error>> {
     ]);
     check_rust_primitive_array_roundtrip(array.clone(), array)?;
 
+    let array = IntervalMonthDayNanoArray::from(vec![
+        Some(IntervalMonthDayNanoType::make_value(1, 1, 1000)),
+        None,
+        Some(IntervalMonthDayNanoType::make_value(3, 3, 3000)),
+    ]);
+    check_rust_primitive_array_roundtrip(array.clone(), array)?;
+    let all_null = IntervalMonthDayNanoArray::new_null(3);
+    check_rust_primitive_array_roundtrip(all_null.clone(), all_null.clone())?;
+
     let array: PrimitiveArray<IntervalYearMonthType> = IntervalYearMonthArray::from(vec![
         IntervalYearMonthType::make_value(1, 10),
         IntervalYearMonthType::make_value(2, 20),
@@ -719,6 +729,19 @@ fn test_interval_roundtrip() -> Result<(), Box<dyn Error>> {
         IntervalMonthDayNanoType::make_value(66, 0, 0),
     ]);
     check_rust_primitive_array_roundtrip(array, expected_array)?;
+
+    let array = IntervalYearMonthArray::from(vec![
+        Some(IntervalYearMonthType::make_value(1, 10)),
+        None,
+        Some(IntervalYearMonthType::make_value(3, 30)),
+    ]);
+    let expected_array = IntervalMonthDayNanoArray::from(vec![
+        Some(IntervalMonthDayNanoType::make_value(22, 0, 0)),
+        None,
+        Some(IntervalMonthDayNanoType::make_value(66, 0, 0)),
+    ]);
+    check_rust_primitive_array_roundtrip(array, expected_array)?;
+    check_rust_primitive_array_roundtrip(IntervalYearMonthArray::new_null(3), all_null.clone())?;
 
     let array: PrimitiveArray<IntervalDayTimeType> = IntervalDayTimeArray::from(vec![
         IntervalDayTimeType::make_value(1, 1),
@@ -732,6 +755,31 @@ fn test_interval_roundtrip() -> Result<(), Box<dyn Error>> {
     ]);
     check_rust_primitive_array_roundtrip(array, expected_array)?;
 
+    let array = IntervalDayTimeArray::from(vec![
+        Some(IntervalDayTimeType::make_value(1, 1)),
+        None,
+        Some(IntervalDayTimeType::make_value(3, 3)),
+    ]);
+    let expected_array = IntervalMonthDayNanoArray::from(vec![
+        Some(IntervalMonthDayNanoType::make_value(0, 1, 1_000_000)),
+        None,
+        Some(IntervalMonthDayNanoType::make_value(0, 3, 3_000_000)),
+    ]);
+    check_rust_primitive_array_roundtrip(array, expected_array)?;
+    check_rust_primitive_array_roundtrip(IntervalDayTimeArray::new_null(3), all_null)?;
+
+    // A slice whose validity bitmap starts at a non-zero bit offset.
+    let array = IntervalMonthDayNanoArray::from(vec![
+        Some(IntervalMonthDayNanoType::make_value(1, 1, 1000)),
+        None,
+        Some(IntervalMonthDayNanoType::make_value(2, 3, 4000)),
+        None,
+    ])
+    .slice(1, 3);
+    let expected_array =
+        IntervalMonthDayNanoArray::from(vec![None, Some(IntervalMonthDayNanoType::make_value(2, 3, 4000)), None]);
+    check_rust_primitive_array_roundtrip(array, expected_array)?;
+
     Ok(())
 }
 
@@ -742,6 +790,37 @@ fn test_duration_roundtrip() -> Result<(), Box<dyn Error>> {
         IntervalMonthDayNanoType::make_value(0, 0, 1_000_000_000),
         IntervalMonthDayNanoType::make_value(0, 0, 2_000_000_000),
         IntervalMonthDayNanoType::make_value(0, 0, 3_000_000_000),
+    ]);
+    check_rust_primitive_array_roundtrip(array, expected_array)?;
+
+    let array = DurationSecondArray::from(vec![Some(1), None, Some(3), Some(0)]);
+    let expected_array = IntervalMonthDayNanoArray::from(vec![
+        Some(IntervalMonthDayNanoType::make_value(0, 0, 1_000_000_000)),
+        None,
+        Some(IntervalMonthDayNanoType::make_value(0, 0, 3_000_000_000)),
+        Some(IntervalMonthDayNanoType::make_value(0, 0, 0)),
+    ]);
+    check_rust_primitive_array_roundtrip(array, expected_array)?;
+    check_rust_primitive_array_roundtrip(DurationSecondArray::new_null(3), IntervalMonthDayNanoArray::new_null(3))?;
+
+    let expected_array = IntervalMonthDayNanoArray::from(vec![
+        Some(IntervalMonthDayNanoType::make_value(0, 0, 1_000_000)),
+        None,
+        Some(IntervalMonthDayNanoType::make_value(0, 0, 0)),
+    ]);
+    let array = DurationMillisecondArray::from(vec![Some(1), None, Some(0)]);
+    check_rust_primitive_array_roundtrip(array, expected_array.clone())?;
+    let array = DurationMicrosecondArray::from(vec![Some(1_000), None, Some(0)]);
+    check_rust_primitive_array_roundtrip(array, expected_array.clone())?;
+    let array = DurationNanosecondArray::from(vec![Some(1_000_000), None, Some(0)]);
+    check_rust_primitive_array_roundtrip(array, expected_array)?;
+
+    // A slice whose validity bitmap starts at a non-zero bit offset.
+    let array = DurationSecondArray::from(vec![Some(1), None, Some(2), None]).slice(1, 3);
+    let expected_array = IntervalMonthDayNanoArray::from(vec![
+        None,
+        Some(IntervalMonthDayNanoType::make_value(0, 0, 2_000_000_000)),
+        None,
     ]);
     check_rust_primitive_array_roundtrip(array, expected_array)?;
 
