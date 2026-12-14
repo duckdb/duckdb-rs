@@ -20,7 +20,9 @@ use duckdb_neo::{
     column_data_collection::ColumnDataCollection,
     connection::{Connection, Context},
     copy_function::{
-        CopyFromBindInfo, CopyFromFunctionCallbacks, CopyFunctionBuilder, CopyToBindInfo, CopyToFunctionCallbacks,
+        CopyFromBindInput, CopyFromExecInput, CopyFromFunctionCallbacks, CopyFromInitGlobalInput,
+        CopyFromInitLocalInput, CopyFunctionBuilder, CopyToBatchInput, CopyToBindInput, CopyToFinalizeInput,
+        CopyToFlushInput, CopyToFunctionCallbacks, CopyToInitInput,
     },
     data_chunk::DataChunk,
     file::{File, FileBuilder, FileSystem},
@@ -180,13 +182,15 @@ impl CopyToFunctionCallbacks for Base56 {
     type BindData = Vec<Column>;
     type BatchData = Vec<u8>;
 
-    fn bind(&self, _context: &Context, bind_info: &CopyToBindInfo) -> Result<Self::BindData> {
-        (0..bind_info.column_count()?)
-            .map(|index| Column::from_logical_type(&bind_info.get_column(index)?.1))
+    fn bind(&self, _context: &Context, input: CopyToBindInput<'_>) -> Result<Self::BindData> {
+        (0..input.column_count()?)
+            .map(|index| Column::from_logical_type(&input.get_column(index)?.1))
             .collect()
     }
 
-    fn init(&self, context: &Context, columns: &Self::BindData, file_path: &str) -> Result<Self::InitData> {
+    fn init(&self, context: &Context, input: CopyToInitInput<'_, Self>) -> Result<Self::InitData> {
+        let columns = input.bind_data()?;
+        let file_path = input.file_path()?;
         let fs = FileSystem::new(context)?;
         let file = FileBuilder::new(&fs, file_path)?.write().create_new().open()?;
         write_all(&file, header(columns).as_bytes())?;
@@ -196,12 +200,12 @@ impl CopyToFunctionCallbacks for Base56 {
     fn batch(
         &self,
         context: &Context,
-        columns: &Self::BindData,
-        _writer: &Self::InitData,
-        input: &ColumnDataCollection<'_>,
+        input: CopyToBatchInput<'_, Self>,
+        rows: &ColumnDataCollection<'_>,
     ) -> Result<Self::BatchData> {
+        let columns = input.bind_data()?;
         let mut encoded = Vec::new();
-        let mut scan = input.to_scan(context)?;
+        let mut scan = rows.to_scan(context)?;
         while let Some(chunk) = scan.next_chunk()? {
             encode_chunk(columns, chunk, &mut encoded)?;
         }
@@ -211,15 +215,16 @@ impl CopyToFunctionCallbacks for Base56 {
     fn flush(
         &self,
         _context: &Context,
-        _columns: &Self::BindData,
-        writer: &Self::InitData,
-        _input: &ColumnDataCollection<'_>,
+        input: CopyToFlushInput<'_, Self>,
+        _rows: &ColumnDataCollection<'_>,
         encoded: &mut Self::BatchData,
     ) -> Result<()> {
+        let writer = input.init_data()?;
         write_all(&writer.file.lock().unwrap(), encoded)
     }
 
-    fn finalize(&self, _context: &Context, _columns: &Self::BindData, writer: &Self::InitData) -> Result<()> {
+    fn finalize(&self, _context: &Context, input: CopyToFinalizeInput<'_, Self>) -> Result<()> {
+        let writer = input.init_data()?;
         writer.file.lock().unwrap().close()
     }
 }
@@ -304,9 +309,10 @@ impl CopyFromFunctionCallbacks for Base56 {
     type LocalState = Base56Batch;
     type GlobalState = Base56Reader;
 
-    fn bind(&self, _context: &Context, file_path: &str, bind_info: &CopyFromBindInfo) -> Result<Self::BindData> {
-        let columns = (0..bind_info.column_count()?)
-            .map(|index| Column::from_logical_type(&bind_info.get_column(index)?.1))
+    fn bind(&self, _context: &Context, input: CopyFromBindInput<'_>) -> Result<Self::BindData> {
+        let file_path = input.file_path()?;
+        let columns = (0..input.column_count()?)
+            .map(|index| Column::from_logical_type(&input.get_column(index)?.1))
             .collect::<Result<_>>()?;
         Ok((file_path.to_owned(), columns))
     }
@@ -314,8 +320,9 @@ impl CopyFromFunctionCallbacks for Base56 {
     fn init_global_state(
         &self,
         context: &Context,
-        (file_path, columns): &Self::BindData,
+        input: CopyFromInitGlobalInput<'_, Self>,
     ) -> Result<Option<Self::GlobalState>> {
+        let (file_path, columns) = input.bind_data()?;
         let fs = FileSystem::new(context)?;
         let file = FileBuilder::new(&fs, file_path)?.read().open()?;
         let mut data = vec![0; file.size()? as usize];
@@ -340,8 +347,7 @@ impl CopyFromFunctionCallbacks for Base56 {
     fn init_local_state(
         &self,
         _context: &Context,
-        _bind_data: &Self::BindData,
-        _reader: Option<&Self::GlobalState>,
+        _input: CopyFromInitLocalInput<'_, Self>,
     ) -> Result<Option<Self::LocalState>> {
         Ok(Some(Base56Batch::default()))
     }
@@ -349,11 +355,12 @@ impl CopyFromFunctionCallbacks for Base56 {
     fn exec(
         &self,
         _context: &Context,
-        (_, columns): &Self::BindData,
+        input: CopyFromExecInput<'_, Self>,
         batch: Option<&mut Self::LocalState>,
-        reader: Option<&Self::GlobalState>,
         output: &mut DataChunk<'_>,
     ) -> Result<()> {
+        let (_, columns) = input.bind_data()?;
+        let reader = input.global_state()?;
         let reader = reader.expect("init_global_state sets the reader");
         let batch = batch.expect("init_local_state sets the batch");
         let rows = claim_rows(reader, output.capacity()?, columns.len(), &mut batch.fields)?;
