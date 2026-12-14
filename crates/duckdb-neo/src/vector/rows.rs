@@ -176,6 +176,31 @@ pub unsafe trait WithWriter: NativeElement {
     /// wrapper must outlive the writer.
     #[doc(hidden)]
     unsafe fn row_writer<'w>(vector: NonNull<Vector<'w, Self>>) -> Result<Self::Writer<'w>>;
+
+    /// Prepare a writer whose `LIST` and `MAP` rows, at any depth, append after the elements already in
+    /// their children, growing them as needed, so earlier rows keep theirs.
+    ///
+    /// # Safety
+    /// As for [`Self::row_writer`].
+    #[doc(hidden)]
+    unsafe fn row_writer_appending<'w>(vector: NonNull<Vector<'w, Self>>) -> Result<Self::Writer<'w>> {
+        // SAFETY: the caller upholds the borrow contract.
+        unsafe { Self::row_writer(vector) }
+    }
+
+    /// Prepare a writer from the vector's current view; leaf writers spare asking DuckDB for it again.
+    ///
+    /// # Safety
+    /// As for [`Self::row_writer`]; the vector must also be flat, and `view` its current view.
+    #[doc(hidden)]
+    unsafe fn row_writer_from_view<'w>(
+        vector: NonNull<Vector<'w, Self>>,
+        view: ffi::duckdb_v2_vector_view,
+    ) -> Result<Self::Writer<'w>> {
+        let _ = view;
+        // SAFETY: the caller upholds the borrow contract.
+        unsafe { Self::row_writer(vector) }
+    }
 }
 
 impl<T: WithReader> Vector<'_, T> {
@@ -288,6 +313,15 @@ macro_rules! leaf_rows {
             unsafe fn row_writer<'w>(vector: NonNull<Vector<'w, Self>>) -> Result<Self::Writer<'w>> {
                 // SAFETY: the caller upholds the borrow contract.
                 unsafe { VectorWriter::from_raw(vector) }
+            }
+
+            #[inline(always)]
+            unsafe fn row_writer_from_view<'w>(
+                mut vector: NonNull<Vector<'w, Self>>,
+                view: $crate::ffi::duckdb_v2_vector_view,
+            ) -> Result<Self::Writer<'w>> {
+                // SAFETY: the caller upholds the borrow contract, and guarantees flat output and a current view.
+                unsafe { Ok(VectorWriter::from_view(vector.as_mut(), view)) }
             }
         }
     )*};

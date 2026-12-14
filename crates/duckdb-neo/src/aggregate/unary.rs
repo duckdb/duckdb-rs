@@ -8,6 +8,8 @@
 
 use std::{
     any::Any,
+    borrow::Borrow,
+    ptr::NonNull,
     sync::atomic::{AtomicBool, Ordering},
 };
 
@@ -22,9 +24,10 @@ use crate::{
     error::Error,
     ffi,
     signature::{FunctionParameter, SignatureBuilder, TypeDeclaration},
+    types::{List, Map},
     vector::{
-        Access, CONSTANT_SELECTION_LEN, NativeElement, RowReader, StorageKind, Unknown, Vector, VectorWriter,
-        WithReader, WritableNativeElement, storage_kind,
+        Access, CONSTANT_SELECTION_LEN, NativeElement, RowReader, RowWriter, StorageKind, Unknown, Vector, WithReader,
+        WithWriter, storage_kind, vector_len,
     },
 };
 
@@ -35,19 +38,17 @@ use crate::{
 pub type InputRef<'a, U> = <<<U as UnaryAggregate>::Input as WithReader>::Reader<'a> as RowReader>::Item<'a>;
 
 /// The result row of one group, written by [`UnaryAggregate::finalize`].
-#[derive(Debug)]
-pub struct AggregateTarget<'a, 'w, T: WritableNativeElement> {
-    writer: &'a mut VectorWriter<'w, T>,
+pub struct AggregateTarget<'a, 'w, T: WithWriter + 'w> {
+    writer: &'a mut T::Writer<'w>,
     row: usize,
     written: bool,
 }
 
-impl<T: WritableNativeElement> AggregateTarget<'_, '_, T> {
+impl<'w, T: WithWriter + 'w> AggregateTarget<'_, 'w, T> {
     /// Write the group's result.
     #[inline(always)]
-    pub fn set(&mut self, value: &T::Write) -> Result<()> {
-        // SAFETY: finalize_rows checked that the writer covers this row.
-        unsafe { self.writer.set_unchecked(self.row, value)? };
+    pub fn set(&mut self, value: &<T::Writer<'w> as RowWriter>::Value) -> Result<()> {
+        self.writer.set(self.row, value)?;
         self.written = true;
         Ok(())
     }
@@ -55,19 +56,65 @@ impl<T: WritableNativeElement> AggregateTarget<'_, '_, T> {
     /// Make the group's result NULL.
     #[inline(always)]
     pub fn set_null(&mut self) -> Result<()> {
-        // SAFETY: as above.
-        unsafe { self.writer.set_null_unchecked(self.row)? };
+        self.writer.set_null(self.row)?;
         self.written = true;
         Ok(())
     }
 
     /// Write the group's result; `None` writes NULL.
     #[inline(always)]
-    pub fn set_option(&mut self, value: Option<&T::Write>) -> Result<()> {
+    pub fn set_option(&mut self, value: Option<&<T::Writer<'w> as RowWriter>::Value>) -> Result<()> {
         match value {
             Some(value) => self.set(value),
             None => self.set_null(),
         }
+    }
+}
+
+impl<'w, T> AggregateTarget<'_, 'w, List<T>>
+where
+    T: WithWriter + for<'x> Borrow<<T::Writer<'x> as RowWriter>::Value> + 'w,
+{
+    /// Write the group's result as a `LIST` of `values`, without collecting them first; `None` is a NULL element.
+    #[inline]
+    pub fn set_elements<'v, I>(&mut self, values: I) -> Result<()>
+    where
+        I: IntoIterator<Item = Option<&'v <T::Writer<'w> as RowWriter>::Value>>,
+        <T::Writer<'w> as RowWriter>::Value: 'v,
+    {
+        self.writer.set_elements(self.row, values)?;
+        self.written = true;
+        Ok(())
+    }
+}
+
+impl<'w, K, V> AggregateTarget<'_, 'w, Map<K, V>>
+where
+    K: WithWriter + for<'x> Borrow<<K::Writer<'x> as RowWriter>::Value> + 'w,
+    V: WithWriter + for<'x> Borrow<<V::Writer<'x> as RowWriter>::Value> + 'w,
+{
+    /// Write the group's result as a `MAP` of `entries`, without collecting them first; `None` is a NULL value.
+    #[inline]
+    pub fn set_entries<'v, I>(&mut self, entries: I) -> Result<()>
+    where
+        I: IntoIterator<
+            Item = (
+                &'v <K::Writer<'w> as RowWriter>::Value,
+                Option<&'v <V::Writer<'w> as RowWriter>::Value>,
+            ),
+        >,
+        <K::Writer<'w> as RowWriter>::Value: 'v,
+        <V::Writer<'w> as RowWriter>::Value: 'v,
+    {
+        self.writer.set_entries(self.row, entries)?;
+        self.written = true;
+        Ok(())
+    }
+}
+
+impl<'w, T: WithWriter + 'w> std::fmt::Debug for AggregateTarget<'_, 'w, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AggregateTarget").field("row", &self.row).finish()
     }
 }
 
@@ -216,11 +263,11 @@ unsafe fn update_rows<'r, 'a, U: UnaryAggregate>(
 
 /// Write the result of `states[i]` to row `offset + i`, which `writer` must cover.
 #[inline(always)]
-fn finalize_rows<U: UnaryAggregate>(
+fn finalize_rows<'w, U: UnaryAggregate>(
     aggregate: &U,
     bind_data: Option<&U::BindData>,
     states: &[&U::State],
-    writer: &mut VectorWriter<'_, U::Output>,
+    writer: &mut <U::Output as WithWriter>::Writer<'w>,
     offset: usize,
 ) -> Result<()> {
     let end = offset + states.len();
@@ -231,15 +278,14 @@ fn finalize_rows<U: UnaryAggregate>(
         )));
     }
     for (row, state) in (offset..end).zip(states) {
-        let mut target = AggregateTarget {
+        let mut target = AggregateTarget::<U::Output> {
             writer: &mut *writer,
             row,
             written: false,
         };
         aggregate.finalize(bind_data, state, &mut target)?;
         if !target.written {
-            // SAFETY: the row is in bounds.
-            unsafe { writer.set_null_unchecked(row)? };
+            writer.set_null(row)?;
         }
     }
     Ok(())
@@ -350,28 +396,48 @@ fn finalize_callback<U: UnaryAggregate>(info: ffi::duckdb_v2_aggregate_function_
     let offset =
         check_api_call!(ffi::duckdb_v2_aggregate_function_finalize_get_result_offset, info, RET).map(|x| x as usize)?;
     let view = flat_view(handle)?;
-    // Like DuckDB's own aggregates, write rows `offset..end` regardless of the result's size: window
-    // operators set it only after finalizing, and DuckDB allocates every row it finalizes.
     let end = offset + count;
+    let checked = bound.is_some_and(|bound| bound.output.load(Ordering::Relaxed));
 
-    let mut result = match bound {
-        Some(bound) if bound.output.load(Ordering::Relaxed) => {
+    if !U::Output::HAS_CHILDREN {
+        // Like DuckDB's own aggregates, write rows `offset..end` regardless of the result's size: window
+        // operators set it only after finalizing, and DuckDB allocates every row it finalizes.
+        let mut result = match checked {
             // SAFETY: an earlier finalize validated the result of this call site, whose type never changes.
-            unsafe { Vector::<U::Output>::from_validated_handle(handle, Access::Writable, StorageKind::Flat, end) }
-        }
-        _ => {
+            true => unsafe {
+                Vector::<U::Output>::from_validated_handle(handle, Access::Writable, StorageKind::Flat, end)
+            },
             // SAFETY: as above, the result's storage covers every finalized row.
-            let result = unsafe { Vector::from_known_handle(&handle, Access::Writable, Some(end), None)? };
-            if let Some(bound) = bound {
-                bound.output.store(true, Ordering::Relaxed);
+            false => {
+                let result = unsafe { Vector::from_known_handle(&handle, Access::Writable, Some(end), None)? };
+                bound.inspect(|bound| bound.output.store(true, Ordering::Relaxed));
+                result
             }
+        };
+        // SAFETY: `result` is flat writable output, and nothing changed it since `view` was taken.
+        let mut writer = unsafe { U::Output::row_writer_from_view(NonNull::from(&mut result), view)? };
+        return finalize_rows(&user_data.0, data(bound), states, &mut writer, offset);
+    }
+
+    // Nested writers check rows against their children's sizes, so the result must cover every row.
+    let mut result = match checked {
+        // SAFETY: as above; the result is flat since `flat_view`.
+        true => unsafe {
+            Vector::<U::Output>::from_validated_handle(handle, Access::Writable, StorageKind::Flat, vector_len(handle)?)
+        },
+        // SAFETY: the result is a live vector of this callback.
+        false => {
+            let result = unsafe { Vector::from_known_handle(&handle, Access::Writable, None, None)? };
+            bound.inspect(|bound| bound.output.store(true, Ordering::Relaxed));
             result
         }
     };
-
-    // SAFETY: `result` is flat writable output, and nothing changed it since `view` was taken.
-    let mut writer = unsafe { VectorWriter::from_view(&mut result, view) };
-
+    if result.len() < end {
+        result.set_size(end)?;
+    }
+    // SAFETY: `result` is exclusively borrowed writable output, validated as `U::Output`. Earlier finalize
+    // calls may have filled `LIST` and `MAP` children, so this writer appends after their elements.
+    let mut writer = unsafe { U::Output::row_writer_appending(NonNull::from(&mut result))? };
     finalize_rows(&user_data.0, data(bound), states, &mut writer, offset)
 }
 
@@ -391,12 +457,6 @@ impl<U: UnaryAggregate> AggregateFunctionBuilder<Unary<U>> {
     ///
     /// The bound argument and result must have logical types that `Input` and `Output` accept.
     pub fn unary_with_signature(name: impl Into<String>, signature: SignatureBuilder, implementation: U) -> Self {
-        const {
-            assert!(
-                !U::Output::HAS_CHILDREN,
-                "unary aggregates do not support nested output types"
-            );
-        }
         let mut builder = Self::new(name, signature, Unary(implementation));
         builder.update_callback = callback_trampoline! {
             U = UnaryAggregate,
@@ -479,7 +539,12 @@ impl<U: UnaryAggregate> AggregateCallbacks for Unary<U> {
         result_offset: usize,
     ) -> Result<()> {
         let mut result = result.cast::<U::Output>()?;
-        finalize_rows(&self.0, data(bind_data), states, &mut result.writer()?, result_offset)
+        if !result.is_writable() {
+            return Err(Error::invalid_input("aggregate result vector is not writable"));
+        }
+        // SAFETY: `result` is exclusively borrowed writable output, validated as `U::Output`.
+        let mut writer = unsafe { U::Output::row_writer_appending(NonNull::from(&mut result))? };
+        finalize_rows(&self.0, data(bind_data), states, &mut writer, result_offset)
     }
 }
 
@@ -490,9 +555,8 @@ impl<U: UnaryAggregate> AggregateCallbacks for Unary<U> {
 /// writes each state's result with [`Self::finalize`]. Register it with
 /// [`AggregateFunctionBuilder::unary`] or [`AggregateFunctionBuilder::unary_with_signature`].
 ///
-/// `Input` may be nested, e.g. a `LIST`, `MAP` or derived struct, whose rows are read through its
-/// [`WithReader::Reader`]. `Output` must be a type without child vectors, such as a number, string or
-/// decimal; aggregates with nested results implement [`AggregateCallbacks`].
+/// `Input` and `Output` may be nested, e.g. a `LIST`, `MAP` or derived struct: rows are read through the
+/// input's [`WithReader::Reader`] and written through the output's [`WithWriter::Writer`].
 ///
 /// ```
 /// use duckdb_neo::{
@@ -552,7 +616,7 @@ pub trait UnaryAggregate: Sized + Send + Sync + 'static {
     /// [`List<i64>`](crate::types::List).
     type Input: WithReader + 'static;
     /// The result's element type.
-    type Output: WritableNativeElement + 'static;
+    type Output: WithWriter + 'static;
     /// Data shared from binding through execution.
     type BindData: Any + Send + Sync + PartialEq;
     /// The state of one group. States that need no drop let DuckDB stream running window aggregates.

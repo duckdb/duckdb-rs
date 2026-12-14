@@ -183,15 +183,21 @@ pub mod __derive {
         })
     }
 
-    /// Prepare the writer of a child returned by [`children`].
+    /// Prepare the writer of a child returned by [`children`], appending as [`WithWriter::row_writer_appending`] with `append`.
     ///
     /// # Safety
     /// As for [`WithWriter::row_writer`]; the child must have been validated as `T`.
     pub unsafe fn child_writer<'w, T: WithWriter + 'w>(
         child: NonNull<Vector<'w, Unknown>>,
+        append: bool,
     ) -> crate::Result<T::Writer<'w>> {
         // SAFETY: the caller upholds the borrow contract and the child's type.
-        unsafe { T::row_writer(child.cast()) }
+        unsafe {
+            match append {
+                true => T::row_writer_appending(child.cast()),
+                false => T::row_writer(child.cast()),
+            }
+        }
     }
 
     /// Mark a row valid or NULL without touching its children.

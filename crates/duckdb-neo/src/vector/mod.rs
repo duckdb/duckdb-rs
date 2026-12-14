@@ -772,7 +772,7 @@ pub(crate) fn storage_kind(handle: ffi::duckdb_v2_vector_handle) -> Result<Stora
     check_api_call!(ffi::duckdb_v2_vector_get_vector_type, handle, RET).map(StorageKind::try_from)?
 }
 
-fn vector_len(handle: ffi::duckdb_v2_vector_handle) -> Result<usize> {
+pub(crate) fn vector_len(handle: ffi::duckdb_v2_vector_handle) -> Result<usize> {
     check_api_call!(ffi::duckdb_v2_vector_get_size, handle, RET).map(|len| len as usize)
 }
 

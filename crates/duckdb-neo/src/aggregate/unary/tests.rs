@@ -9,7 +9,7 @@ use crate::{
     environment::{Environment, StorageLocation},
     error::Error,
     signature::{FunctionParameter, SignatureBuilder},
-    types::{List, Map, UncheckedString},
+    types::{Array, List, Map, UncheckedString},
 };
 
 /// Sums `BIGINT`s, failing on overflow; a group without non-NULL rows is NULL.
@@ -593,5 +593,297 @@ fn with_reader_flattens_unreadable_children() -> Result<()> {
         Ok(())
     })?;
     assert_eq!(values, [Some(10), Some(11)]);
+    Ok(())
+}
+
+/// Collects the non-NULL values into a `LIST`, or NULL without any.
+struct Collect;
+
+impl UnaryAggregate for Collect {
+    type Input = i64;
+    type Output = List<i64>;
+    type BindData = ();
+    type State = Vec<i64>;
+
+    fn bind(&self, _: &Context, _: BindArguments<'_>, _: ReturnTypeHandle<'_>) -> Result<()> {
+        Ok(())
+    }
+
+    fn init(&self, _: Option<&()>) -> Vec<i64> {
+        Vec::new()
+    }
+
+    fn update(&self, _: Option<&()>, state: &mut Vec<i64>, value: &i64) -> Result<()> {
+        state.push(*value);
+        Ok(())
+    }
+
+    fn combine(&self, _: Option<&()>, source: &Vec<i64>, target: &mut Vec<i64>) -> Result<()> {
+        target.extend(source);
+        Ok(())
+    }
+
+    fn finalize(
+        &self,
+        _: Option<&()>,
+        state: &Vec<i64>,
+        target: &mut AggregateTarget<'_, '_, List<i64>>,
+    ) -> Result<()> {
+        if !state.is_empty() {
+            target.set_elements(state.iter().map(Some))?;
+        }
+        Ok(())
+    }
+}
+
+/// Collects the non-NULL strings into a `LIST`, or NULL without any.
+struct CollectStrings;
+
+impl UnaryAggregate for CollectStrings {
+    type Input = UncheckedString;
+    type Output = List<String>;
+    type BindData = ();
+    type State = Vec<String>;
+
+    fn bind(&self, _: &Context, _: BindArguments<'_>, _: ReturnTypeHandle<'_>) -> Result<()> {
+        Ok(())
+    }
+
+    fn init(&self, _: Option<&()>) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn update(&self, _: Option<&()>, state: &mut Vec<String>, value: &str) -> Result<()> {
+        state.push(value.to_owned());
+        Ok(())
+    }
+
+    fn combine(&self, _: Option<&()>, source: &Vec<String>, target: &mut Vec<String>) -> Result<()> {
+        target.extend(source.iter().cloned());
+        Ok(())
+    }
+
+    fn finalize(
+        &self,
+        _: Option<&()>,
+        state: &Vec<String>,
+        target: &mut AggregateTarget<'_, '_, List<String>>,
+    ) -> Result<()> {
+        if !state.is_empty() {
+            target.set_elements(state.iter().map(|value| Some(value.as_str())))?;
+        }
+        Ok(())
+    }
+}
+
+/// Counts each value in a `MAP`, like `histogram`.
+struct Histogram;
+
+impl UnaryAggregate for Histogram {
+    type Input = i64;
+    type Output = Map<i64, i64>;
+    type BindData = ();
+    type State = std::collections::BTreeMap<i64, i64>;
+
+    fn bind(&self, _: &Context, _: BindArguments<'_>, _: ReturnTypeHandle<'_>) -> Result<()> {
+        Ok(())
+    }
+
+    fn init(&self, _: Option<&()>) -> Self::State {
+        Self::State::new()
+    }
+
+    fn update(&self, _: Option<&()>, state: &mut Self::State, value: &i64) -> Result<()> {
+        *state.entry(*value).or_default() += 1;
+        Ok(())
+    }
+
+    fn combine(&self, _: Option<&()>, source: &Self::State, target: &mut Self::State) -> Result<()> {
+        for (value, count) in source {
+            *target.entry(*value).or_default() += count;
+        }
+        Ok(())
+    }
+
+    fn finalize(
+        &self,
+        _: Option<&()>,
+        state: &Self::State,
+        target: &mut AggregateTarget<'_, '_, Map<i64, i64>>,
+    ) -> Result<()> {
+        if !state.is_empty() {
+            target.set_entries(state.iter().map(|(value, count)| (value, Some(count))))?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(AsDuckDB)]
+#[duckdb(writer)]
+struct Summary {
+    lo: Option<i64>,
+    hi: Option<i64>,
+    values: List<i64>,
+}
+
+/// Summarizes the non-NULL values in a `STRUCT` with a `LIST` field, or NULL without any.
+struct Summarize;
+
+impl UnaryAggregate for Summarize {
+    type Input = i64;
+    type Output = Summary;
+    type BindData = ();
+    type State = Vec<i64>;
+
+    fn bind(&self, _: &Context, _: BindArguments<'_>, _: ReturnTypeHandle<'_>) -> Result<()> {
+        Ok(())
+    }
+
+    fn init(&self, _: Option<&()>) -> Vec<i64> {
+        Vec::new()
+    }
+
+    fn update(&self, _: Option<&()>, state: &mut Vec<i64>, value: &i64) -> Result<()> {
+        state.push(*value);
+        Ok(())
+    }
+
+    fn combine(&self, _: Option<&()>, source: &Vec<i64>, target: &mut Vec<i64>) -> Result<()> {
+        target.extend(source);
+        Ok(())
+    }
+
+    fn finalize(&self, _: Option<&()>, state: &Vec<i64>, target: &mut AggregateTarget<'_, '_, Summary>) -> Result<()> {
+        if !state.is_empty() {
+            target.set(&Summary {
+                lo: state.iter().min().copied(),
+                hi: state.iter().max().copied(),
+                values: List(state.iter().copied().map(Some).collect()),
+            })?;
+        }
+        Ok(())
+    }
+}
+
+/// The smallest and largest non-NULL values as an `ARRAY`, or NULL without any.
+struct Bounds;
+
+impl UnaryAggregate for Bounds {
+    type Input = i64;
+    type Output = Array<i64, 2>;
+    type BindData = ();
+    type State = Option<(i64, i64)>;
+
+    fn bind(&self, _: &Context, _: BindArguments<'_>, _: ReturnTypeHandle<'_>) -> Result<()> {
+        Ok(())
+    }
+
+    fn init(&self, _: Option<&()>) -> Self::State {
+        None
+    }
+
+    fn update(&self, _: Option<&()>, state: &mut Self::State, value: &i64) -> Result<()> {
+        let (lo, hi) = state.get_or_insert((*value, *value));
+        (*lo, *hi) = ((*lo).min(*value), (*hi).max(*value));
+        Ok(())
+    }
+
+    fn combine(&self, bind_data: Option<&()>, source: &Self::State, target: &mut Self::State) -> Result<()> {
+        if let Some((lo, hi)) = source {
+            self.update(bind_data, target, lo)?;
+            self.update(bind_data, target, hi)?;
+        }
+        Ok(())
+    }
+
+    fn finalize(
+        &self,
+        _: Option<&()>,
+        state: &Self::State,
+        target: &mut AggregateTarget<'_, '_, Array<i64, 2>>,
+    ) -> Result<()> {
+        if let Some((lo, hi)) = state {
+            target.set(&Array([Some(*lo), Some(*hi)]))?;
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn unary_aggregate_writes_nested_outputs() -> Result<()> {
+    let (_env, conn) = connection()?;
+    AggregateFunctionBuilder::unary("collect", Collect).register(&conn)?;
+    AggregateFunctionBuilder::unary("collect_strings", CollectStrings).register(&conn)?;
+    AggregateFunctionBuilder::unary("unary_histogram", Histogram).register(&conn)?;
+    AggregateFunctionBuilder::unary("summary", Summarize).register(&conn)?;
+    AggregateFunctionBuilder::unary("bounds", Bounds).register(&conn)?;
+    let signature = SignatureBuilder::new()
+        .param(FunctionParameter::new::<i64>("input"))
+        .return_type(List::<i64>::logical_type(&conn)?);
+    AggregateFunctionBuilder::new("vector_collect", signature, Unary(Collect)).register(&conn)?;
+
+    let cases = [
+        ("list_sort(collect(x))", "list_sort(list(x) FILTER (x IS NOT NULL))"),
+        (
+            "list_sort(vector_collect(x))",
+            "list_sort(list(x) FILTER (x IS NOT NULL))",
+        ),
+        (
+            "list_sort(collect_strings(s))",
+            "list_sort(list(s) FILTER (s IS NOT NULL))",
+        ),
+        ("unary_histogram(x)", "histogram(x)::MAP(BIGINT, BIGINT)"),
+        (
+            "CASE WHEN summary(x) IS NOT NULL
+                  THEN {'lo': summary(x).lo, 'hi': summary(x).hi, 'values': list_sort(summary(x).values)} END",
+            "CASE WHEN count(x) > 0 THEN {'lo': min(x), 'hi': max(x), 'values': list_sort(list(x) FILTER (x IS NOT NULL))} END",
+        ),
+        (
+            "bounds(x)",
+            "CASE WHEN count(x) > 0 THEN [min(x), max(x)]::BIGINT[2] END",
+        ),
+    ];
+    for group in ["", "GROUP BY few", "GROUP BY many"] {
+        for (actual, expected) in cases {
+            assert_matches(
+                &conn,
+                &format!("SELECT {actual} AS actual, {expected} AS expected FROM input {group}"),
+            )?;
+        }
+    }
+    // Streaming windows finalize into one result vector a row at a time, so every row's `LIST` and `MAP`
+    // elements must follow the earlier rows'. Sliding windows finalize whole frames at once.
+    for frame in [
+        "ROWS UNBOUNDED PRECEDING",
+        "PARTITION BY few ORDER BY i ROWS BETWEEN 3 PRECEDING AND CURRENT ROW",
+    ] {
+        for (actual, expected) in [
+            (
+                "list_sort(collect(x) OVER w)",
+                "list_sort(list(x) FILTER (x IS NOT NULL) OVER w)",
+            ),
+            (
+                "list_sort(collect_strings(s) OVER w)",
+                "list_sort(list(s) FILTER (s IS NOT NULL) OVER w)",
+            ),
+            (
+                "unary_histogram(x) OVER w",
+                "(histogram(x) OVER w)::MAP(BIGINT, BIGINT)",
+            ),
+            (
+                "list_sort((summary(x) OVER w).values)",
+                "list_sort(list(x) FILTER (x IS NOT NULL) OVER w)",
+            ),
+        ] {
+            let rows = assert_matches(
+                &conn,
+                &format!(
+                    "SELECT {actual} AS actual, {expected} AS expected
+                     FROM (FROM input WHERE i < 600) WINDOW w AS ({frame})"
+                ),
+            )?;
+            assert_eq!(rows, 600, "{actual} over {frame}");
+        }
+    }
     Ok(())
 }
