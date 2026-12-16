@@ -246,13 +246,17 @@ mod download_lib {
     /// `DUCKDB_DOWNLOAD_LIB=1` forces a download and `DUCKDB_DOWNLOAD_LIB=0`
     /// forbids one. When unset, a download happens whenever the crate ships a
     /// `.duckdb-release` pin, so that a plain `cargo build` links against the
-    /// exact DuckDB the pregenerated bindings were generated from.
+    /// exact DuckDB the pregenerated bindings were generated from. docs.rs
+    /// builds have no network and rustdoc links nothing, so they skip it.
     pub(super) fn wants() -> bool {
+        println!("cargo:rerun-if-env-changed=DOCS_RS");
         match env::var("DUCKDB_DOWNLOAD_LIB") {
             Ok(value) => matches!(value.to_ascii_lowercase().as_str(), "1" | "true"),
             // Loadable extensions never link against a library, so there is
             // nothing to download by default.
-            Err(_) => !is_loadable_extension() && DownloadSource::pinned().is_some(),
+            Err(_) => {
+                !is_loadable_extension() && env::var_os("DOCS_RS").is_none() && DownloadSource::pinned().is_some()
+            }
         }
     }
 
