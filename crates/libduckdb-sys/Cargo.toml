@@ -77,4 +77,5 @@ tar = { workspace = true }
 tempfile = { workspace = true }
 
 [package.metadata.docs.rs]
-features = ["capi-v2"]
+no-default-features = true
+features = ["capi-v1", "capi-v2"]
