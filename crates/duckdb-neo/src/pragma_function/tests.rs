@@ -5,7 +5,8 @@ use std::sync::{
 
 use crate::{
     DuckDBType, FromValue, Parameters,
-    connection::Connection,
+    bind_arguments::BindArguments,
+    connection::{Connection, Context},
     environment::{Environment, StorageLocation},
     error::{DuckDBError, Error},
     signature::{FunctionDocumentationBuilder, FunctionParameter, FunctionParameterKind, SignatureBuilder},

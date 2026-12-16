@@ -3,8 +3,9 @@ use crate::{
     connection::Context,
     environment::{Environment, StorageLocation},
     instance::{AttachBuilder, InstanceBuilder},
-    logical_type::LogicalTypeID,
+    logical_type::{LogicalType, LogicalTypeID},
     signature::{FunctionParameter, FunctionParameterKind, SignatureBuilder},
+    stats::Stats,
     types::FromValue,
     value::Value,
 };

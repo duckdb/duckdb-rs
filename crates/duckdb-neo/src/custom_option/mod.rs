@@ -14,6 +14,13 @@ use crate::{
     value::Value,
 };
 
+/// Handles SQL SET/RESET and Config writes; registering defaults does not invoke the callback.
+pub trait CustomOptionCallbacks: Send + Sync + 'static {
+    /// Accepts or replaces [`CustomOptionUpdateInput::value`]; DuckDB casts the return to the
+    /// option type, and `Err` refuses the write.
+    fn update(&self, context: &Context, input: CustomOptionUpdateInput<'_>) -> Result<Value>;
+}
+
 /// What [`CustomOptionCallbacks::update`] works with, valid for the callback.
 #[derive(Debug)]
 pub struct CustomOptionUpdateInput<'a> {
@@ -180,13 +187,6 @@ impl<T: CustomOptionCallbacks> CustomOptionBuilder<T> {
         self.build(&handle)?;
         link.register_custom_option_handle(handle)
     }
-}
-
-/// Handles SQL SET/RESET and Config writes; registering defaults does not invoke the callback.
-pub trait CustomOptionCallbacks: Send + Sync + 'static {
-    /// Accepts or replaces [`CustomOptionUpdateInput::value`]; DuckDB casts the return to the
-    /// option type, and `Err` refuses the write.
-    fn update(&self, context: &Context, input: CustomOptionUpdateInput<'_>) -> Result<Value>;
 }
 
 #[cfg(test)]

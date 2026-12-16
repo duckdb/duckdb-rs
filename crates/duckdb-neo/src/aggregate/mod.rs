@@ -6,14 +6,7 @@
 //! [`AggregateFunctionBuilder`]. During execution,
 //! [`States`] provides borrowed access to DuckDB's per-group state pointers.
 
-use std::{
-    any::Any,
-    cell::OnceCell,
-    collections::HashMap,
-    marker::PhantomData,
-    ops::{Index, IndexMut},
-    panic::AssertUnwindSafe,
-};
+use std::{any::Any, cell::OnceCell, collections::HashMap, marker::PhantomData, panic::AssertUnwindSafe};
 
 use crate::{
     bound::Bound,
@@ -21,10 +14,7 @@ use crate::{
     ffi,
     handles::AggregateFunctionBuilderHandle,
     logical_type::LogicalType,
-    stats::Stats,
 };
-
-use crate::bind_arguments::ArgumentCounts;
 
 use crate::{
     Error, Result,
@@ -34,10 +24,82 @@ use crate::{
     connection::{Context, FunctionRegistrar, HasFactory},
     data_chunk::{RowCount, VectorCollection},
     enums::AggregateFunctionProperty,
-    raw::{FromRaw, RawExt},
+    raw::RawExt,
     signature::SignatureBuilder,
     vector::{Access, Unknown, Vector},
 };
+
+mod destroy;
+mod states;
+mod stats;
+
+pub use destroy::{AggregateDestroyCallbacks, AggregateDestroyInput};
+pub use states::{States, StatesIter};
+pub use stats::{AggregateStatsCallbacks, AggregateStatsInput};
+
+/// Callback lifecycle for a user-defined aggregate function.
+///
+/// DuckDB binds each call site, creates one state per group, updates states
+/// from input batches, combines partial states, and finalizes them into result
+/// vectors. States are dropped when DuckDB releases them; implement
+/// [`AggregateDestroyCallbacks`] to customize that.
+pub trait AggregateCallbacks: Send + Sync + 'static {
+    /// Data shared from binding through execution.
+    type BindData: Any + Send + Sync + PartialEq;
+    /// Mutable state stored for each aggregate group.
+    type StateItem: Any + Send + Sync;
+
+    /// **Bind:** validate a call site and create data shared by later phases.
+    fn bind(&self, context: &Context, input: AggregateBindInput<'_>) -> Result<Self::BindData>;
+
+    /// **Size:** return the allocation size of one aggregate state.
+    ///
+    /// May be larger than `size_of::<StateItem>()` but never smaller; a smaller
+    /// size fails the query. It is rounded up to a multiple of 8.
+    fn size(&self, _input: AggregateSizeInput<'_, Self>) -> Result<usize> {
+        Ok(size_of::<Self::StateItem>())
+    }
+
+    /// **Initialize:** create one empty aggregate state.
+    ///
+    /// Infallible: validate in [`Self::bind`] instead. A panic here aborts the
+    /// process, because DuckDB destroys every state afterwards and a state left
+    /// uninitialized cannot be dropped safely.
+    fn init(&self, input: &AggregateInitInput<'_, Self>) -> Self::StateItem;
+
+    /// **Update:** input row `i` belongs to `states[i]`; rows in one group share a state.
+    /// Repeated states allow mutable access only one at a time through
+    /// [`States`]' [`IndexMut`](std::ops::IndexMut).
+    fn update(
+        &self,
+        input: AggregateUpdateInput<'_, Self>,
+        data: &mut VectorCollection,
+        states: States<'_, Self::StateItem>,
+    ) -> Result<()>;
+
+    /// **Combine:** merge partial source states into target states.
+    ///
+    /// The source view is read-only; the target view offers mutable access one
+    /// state at a time through [`States`]' [`IndexMut`](std::ops::IndexMut)
+    /// implementation.
+    fn combine(
+        &self,
+        input: AggregateCombineInput<'_, Self>,
+        source: &States<'_, Self::StateItem>,
+        target: States<'_, Self::StateItem>,
+    ) -> Result<()>;
+
+    /// **Finalize:** write aggregate states to the result vector.
+    ///
+    /// State `i` belongs in row [`AggregateFinalizeInput::result_offset`] `+ i`; the result
+    /// vector always covers `result_offset + states.len()` rows.
+    fn finalize(
+        &self,
+        input: AggregateFinalizeInput<'_, Self>,
+        states: &[&Self::StateItem],
+        result: Vector<'_, Unknown>,
+    ) -> Result<()>;
+}
 
 /// What [`AggregateCallbacks::bind`] works with, valid for the callback.
 #[derive(Debug)]
@@ -158,166 +220,10 @@ impl<'a, T: AggregateCallbacks + ?Sized> AggregateFinalizeInput<'a, T> {
     }
 }
 
-/// What [`AggregateDestroyCallbacks::destroy`] works with, valid for the callback.
-#[derive(Debug)]
-pub struct AggregateDestroyInput<'a, T: ?Sized> {
-    info: ffi::duckdb_v2_aggregate_function_destroy_info_handle,
-    lifetime: PhantomData<&'a ()>,
-    callbacks: PhantomData<fn(&T)>,
-}
-
-impl<'a, T: AggregateCallbacks + ?Sized> AggregateDestroyInput<'a, T> {
-    /// The call site's bind data.
-    pub fn bind_data(&self) -> Result<Option<&'a T::BindData>> {
-        bound_data::<T>(get_callback_data!(
-            Option<&'a Bound<T::BindData>>,
-            ffi::duckdb_v2_aggregate_function_destroy_get_bind_data,
-            self.info
-        ))
-    }
-}
-
-/// What [`AggregateStatsCallbacks::stats`] works with, valid for the callback.
-#[derive(Debug)]
-pub struct AggregateStatsInput<'a, T: ?Sized> {
-    info: ffi::duckdb_v2_aggregate_function_stats_info_handle,
-    lifetime: PhantomData<&'a ()>,
-    callbacks: PhantomData<fn(&T)>,
-}
-
-impl<'a, T: AggregateCallbacks + ?Sized> AggregateStatsInput<'a, T> {
-    /// The call site's bind data.
-    pub fn bind_data(&self) -> Result<Option<&'a T::BindData>> {
-        bound_data::<T>(get_callback_data!(
-            Option<&'a Bound<T::BindData>>,
-            ffi::duckdb_v2_aggregate_function_stats_get_bind_data,
-            self.info
-        ))
-    }
-
-    /// The sizes of the four parts of the argument list.
-    pub fn argument_counts(&self) -> Result<ArgumentCounts> {
-        ArgumentCounts::from_func(|pf, pv, nf, nv| {
-            check_api_call!(
-                ffi::duckdb_v2_aggregate_function_stats_get_arg_count,
-                self.info,
-                pf,
-                pv,
-                nf,
-                nv
-            )
-        })
-    }
-
-    /// The read-only statistics of the argument at `index < argument_counts()?.total()`.
-    pub fn argument_stats(&self, index: usize) -> Result<Stats<'a>> {
-        check_api_call!(
-            ffi::duckdb_v2_aggregate_function_stats_get_arg_stats,
-            self.info,
-            index as u64,
-            RET
-        )
-        // SAFETY: valid until the callback returns, which `'a` cannot outlive.
-        .map(|handle| unsafe { Stats::from_raw(handle) })
-    }
-}
-
 fn bound_data<T: AggregateCallbacks + ?Sized>(
     bound: Result<Option<&Bound<T::BindData>>>,
 ) -> Result<Option<&T::BindData>> {
     bound.map(|bound| bound.map(|bound| &bound.data))
-}
-
-/// [`States`] is a view over the aggregate states DuckDB passes to a callback.
-///
-/// The same state is shared by every row of a group, so the underlying pointers may repeat.
-/// Mutable access is therefore only offered one element at a time through [`IndexMut`].
-#[derive(Debug)]
-pub struct States<'a, T> {
-    states: &'a [*mut T],
-}
-
-impl<'a, T> States<'a, T> {
-    /// # Safety
-    /// Pointers must be live, aligned, initialized `T`s with no external references throughout `'a`.
-    pub(crate) unsafe fn new(states: &'a [*mut T]) -> Self {
-        States { states }
-    }
-
-    /// The number of states in the view. This matches the number of rows or groups DuckDB supplied.
-    pub fn len(&self) -> usize {
-        self.states.len()
-    }
-
-    /// Whether the view is empty.
-    pub fn is_empty(&self) -> bool {
-        self.states.is_empty()
-    }
-
-    /// The raw state pointers backing the view.
-    pub fn as_ptrs(&self) -> &'a [*mut T] {
-        self.states
-    }
-
-    /// Iterates over shared references to the aggregate states.
-    pub fn iter(&self) -> StatesIter<'_, T> {
-        StatesIter {
-            states: self.states.iter(),
-        }
-    }
-}
-
-impl<'a, T> Index<usize> for States<'a, T> {
-    type Output = T;
-
-    fn index(&self, index: usize) -> &Self::Output {
-        // SAFETY: States::new guarantees live, aligned, initialized pointers.
-        unsafe { &*self.states[index] }
-    }
-}
-
-impl<'a, T> IndexMut<usize> for States<'a, T> {
-    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-        // SAFETY: the exclusive view borrow prevents access through repeated pointers.
-        unsafe { &mut *self.states[index] }
-    }
-}
-
-/// Iterates over aggregate state references.
-#[derive(Debug)]
-pub struct StatesIter<'a, T> {
-    states: std::slice::Iter<'a, *mut T>,
-}
-
-impl<'a, T> Iterator for StatesIter<'a, T> {
-    type Item = &'a T;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        // SAFETY: States::new requires each pointer to remain live during iteration.
-        self.states.next().map(|&state| unsafe { &*state })
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        self.states.size_hint()
-    }
-}
-
-impl<T> DoubleEndedIterator for StatesIter<'_, T> {
-    fn next_back(&mut self) -> Option<Self::Item> {
-        // SAFETY: States::new requires each pointer to remain live during iteration.
-        self.states.next_back().map(|&state| unsafe { &*state })
-    }
-}
-
-impl<T> ExactSizeIterator for StatesIter<'_, T> {}
-
-impl<'s, T> IntoIterator for &'s States<'_, T> {
-    type Item = &'s T;
-    type IntoIter = StatesIter<'s, T>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.iter()
-    }
 }
 
 #[inline]
@@ -590,55 +496,6 @@ fn drop_callback<T: AggregateCallbacks>(info: ffi::duckdb_v2_aggregate_function_
     Ok(())
 }
 
-fn destroy_callback<T: AggregateDestroyCallbacks>(
-    info: ffi::duckdb_v2_aggregate_function_destroy_info_handle,
-) -> Result<()> {
-    let user_data = get_callback_data!(&T, ffi::duckdb_v2_aggregate_function_destroy_get_user_data, info)?;
-
-    let states_count: u64 = check_api_call!(ffi::duckdb_v2_aggregate_function_destroy_get_state_count, info, RET)?;
-
-    let states_ptr: *mut *mut std::ffi::c_void =
-        check_api_call!(ffi::duckdb_v2_aggregate_function_destroy_get_states, info, RET)?;
-
-    // SAFETY: DuckDB supplies states_count state pointers valid for this callback.
-    let states: &[*mut T::StateItem] =
-        unsafe { state_slice(states_ptr as *const *mut T::StateItem, states_count as usize) };
-
-    // SAFETY: the initialized states are exclusively lent to their final destruction callback.
-    let states: States<'_, <T as AggregateCallbacks>::StateItem> = unsafe { States::new(states) };
-
-    let input = AggregateDestroyInput {
-        info,
-        lifetime: PhantomData,
-        callbacks: PhantomData,
-    };
-    let user_destroy = T::destroy(user_data, input, &states);
-
-    if !matches!(user_destroy, Ok(true)) {
-        drop_states(&states);
-    }
-
-    user_destroy.map(|_| ())
-}
-
-fn stats_callback<T: AggregateStatsCallbacks>(
-    context: &Context,
-    info: ffi::duckdb_v2_aggregate_function_stats_info_handle,
-) -> Result<()> {
-    let user_data = get_callback_data!(&T, ffi::duckdb_v2_aggregate_function_stats_get_user_data, info)?;
-
-    let mut stats = check_api_call!(ffi::duckdb_v2_aggregate_function_stats_get_result_stats, info, RET)
-        // SAFETY: DuckDB keeps the result statistics alive until this callback returns.
-        .map(|handle| unsafe { Stats::from_raw(handle) })?;
-
-    let input = AggregateStatsInput {
-        info,
-        lifetime: PhantomData,
-        callbacks: PhantomData,
-    };
-    T::stats(user_data, context, input, &mut stats)
-}
-
 /// Builds and registers a user-defined aggregate function.
 #[derive(Debug)]
 pub struct AggregateFunctionBuilder<T: AggregateCallbacks> {
@@ -792,119 +649,6 @@ impl<T: AggregateCallbacks> AggregateFunctionBuilder<T> {
 
         link.register_aggregate_function(handle)
     }
-}
-
-impl<T: AggregateStatsCallbacks> AggregateFunctionBuilder<T> {
-    /// Enable [`AggregateStatsCallbacks::stats`] during query optimization.
-    pub fn with_stats(mut self) -> Self {
-        self.stats_callback = callback_trampoline! {
-            T = AggregateStatsCallbacks,
-            args = (info: ffi::duckdb_v2_aggregate_function_stats_info_handle),
-            exec = stats_callback,
-        };
-        self
-    }
-}
-
-impl<T: AggregateDestroyCallbacks> AggregateFunctionBuilder<T> {
-    /// Enable [`AggregateDestroyCallbacks::destroy`] when DuckDB releases states.
-    /// A destroy callback stops DuckDB from streaming running window aggregates.
-    pub fn with_destroy(mut self) -> Self {
-        self.destroy_callback = callback_trampoline! {
-            T = AggregateDestroyCallbacks,
-            context = none,
-            args = (info: ffi::duckdb_v2_aggregate_function_destroy_info_handle),
-            exec = destroy_callback,
-        };
-        self
-    }
-}
-
-/// Callback lifecycle for a user-defined aggregate function.
-///
-/// DuckDB binds each call site, creates one state per group, updates states
-/// from input batches, combines partial states, and finalizes them into result
-/// vectors. States are dropped when DuckDB releases them; implement
-/// [`AggregateDestroyCallbacks`] to customize that.
-pub trait AggregateCallbacks: Send + Sync + 'static {
-    /// Data shared from binding through execution.
-    type BindData: Any + Send + Sync + PartialEq;
-    /// Mutable state stored for each aggregate group.
-    type StateItem: Any + Send + Sync;
-
-    /// **Bind:** validate a call site and create data shared by later phases.
-    fn bind(&self, context: &Context, input: AggregateBindInput<'_>) -> Result<Self::BindData>;
-
-    /// **Size:** return the allocation size of one aggregate state.
-    ///
-    /// May be larger than `size_of::<StateItem>()` but never smaller; a smaller
-    /// size fails the query. It is rounded up to a multiple of 8.
-    fn size(&self, _input: AggregateSizeInput<'_, Self>) -> Result<usize> {
-        Ok(size_of::<Self::StateItem>())
-    }
-
-    /// **Initialize:** create one empty aggregate state.
-    ///
-    /// Infallible: validate in [`Self::bind`] instead. A panic here aborts the
-    /// process, because DuckDB destroys every state afterwards and a state left
-    /// uninitialized cannot be dropped safely.
-    fn init(&self, input: &AggregateInitInput<'_, Self>) -> Self::StateItem;
-
-    /// **Update:** input row `i` belongs to `states[i]`; rows in one group share a state.
-    /// Repeated states allow mutable access only one at a time through [`States`]' [`IndexMut`].
-    fn update(
-        &self,
-        input: AggregateUpdateInput<'_, Self>,
-        data: &mut VectorCollection,
-        states: States<'_, Self::StateItem>,
-    ) -> Result<()>;
-
-    /// **Combine:** merge partial source states into target states.
-    ///
-    /// The source view is read-only; the target view offers mutable access one
-    /// state at a time through [`States`]' [`IndexMut`]
-    /// implementation.
-    fn combine(
-        &self,
-        input: AggregateCombineInput<'_, Self>,
-        source: &States<'_, Self::StateItem>,
-        target: States<'_, Self::StateItem>,
-    ) -> Result<()>;
-
-    /// **Finalize:** write aggregate states to the result vector.
-    ///
-    /// State `i` belongs in row [`AggregateFinalizeInput::result_offset`] `+ i`; the result
-    /// vector always covers `result_offset + states.len()` rows.
-    fn finalize(
-        &self,
-        input: AggregateFinalizeInput<'_, Self>,
-        states: &[&Self::StateItem],
-        result: Vector<'_, Unknown>,
-    ) -> Result<()>;
-}
-
-/// Customizes how DuckDB releases an aggregate function's states.
-///
-/// Enable the callback with [`AggregateFunctionBuilder::with_destroy`]; it is ignored,
-/// and never registered, without it. Without it, states are still dropped in place.
-pub trait AggregateDestroyCallbacks: AggregateCallbacks {
-    /// **Destroy:** return `Ok(true)` only after destroying every state to skip automatic cleanup.
-    /// An `Err` is ignored but still cleans up; a panic skips cleanup and leaks the states.
-    fn destroy(&self, input: AggregateDestroyInput<'_, Self>, states: &States<'_, Self::StateItem>) -> Result<bool>;
-}
-
-/// Narrows the statistics of an aggregate function's result during query optimization.
-///
-/// Enable the callback with [`AggregateFunctionBuilder::with_stats`]; it is ignored,
-/// and never registered, without it. DuckDB calls it for each bound call site.
-///
-/// The result statistics start out unknown and describe the result of every group,
-/// including a group without input rows, such as an ungrouped aggregate over an
-/// empty table. Narrowing them is a guarantee DuckDB uses to simplify the query:
-/// a result that breaks it produces wrong query results.
-pub trait AggregateStatsCallbacks: AggregateCallbacks {
-    /// **Stats:** narrow the result `stats` using [`AggregateStatsInput::argument_stats`].
-    fn stats(&self, context: &Context, input: AggregateStatsInput<'_, Self>, stats: &mut Stats<'_>) -> Result<()>;
 }
 
 #[cfg(test)]
