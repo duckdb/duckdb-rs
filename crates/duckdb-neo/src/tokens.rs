@@ -1,7 +1,7 @@
 //! SQL tokenization into typed lexemes with source offsets.
 
 use crate::api;
-use crate::{DropHandle, Result, connection::Connection, enums::TokenType, ffi, raw::RawExt};
+use crate::{AsRaw, DropHandle, FromRaw, Result, connection::Connection, enums::TokenType, ffi, raw::RawExt};
 
 /// One lexical token from a tokenized SQL statement.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,7 +25,7 @@ impl TokenData {
 ///
 /// [`SqlTokenIterator::new`] tokenizes immediately; the iterator then yields stored
 /// tokens without borrowing the SQL text or connection.
-#[derive(Debug, DropHandle)]
+#[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_token_iterator_destroy)]
 pub struct SqlTokenIterator {
     handle: ffi::duckdb_v2_token_iterator_handle,
@@ -40,14 +40,14 @@ impl SqlTokenIterator {
     /// Tokenize `sql` immediately, returning an iterator over the stored tokens.
     pub fn new(conn: &Connection, sql: impl AsRef<str>) -> Result<SqlTokenIterator> {
         let sql = sql.as_ref();
-        api::call!(
+        api::handle!(
+            Self,
             ffi::duckdb_v2_tokenize_sql,
             conn.raw(),
             sql.as_ptr().cast(),
             sql.len() as ffi::idx_t,
             RET
         )
-        .map(|handle| Self { handle })
     }
 
     /// Whether the input ends inside an open string, quoted identifier, block comment or

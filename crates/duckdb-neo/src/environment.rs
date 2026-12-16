@@ -12,19 +12,19 @@ use std::sync::Arc;
 
 use crate::api;
 use crate::{
-    DropHandle, Result, ffi,
+    AsRaw, DropHandle, FromRaw, Result, ffi,
     instance::{AttachBuilder, Instance},
 };
 
 /// A shared handle to a DuckDB environment.
-#[derive(Debug, DropHandle)]
+#[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_environment_destroy)]
 pub struct EnvironmentHandle {
     pub(crate) handle: ffi::duckdb_v2_environment_handle,
 }
 impl EnvironmentHandle {
     fn new() -> Result<Self> {
-        api::call!(ffi::duckdb_v2_environment_create, RET).map(|handle| EnvironmentHandle { handle })
+        api::handle!(EnvironmentHandle, ffi::duckdb_v2_environment_create, RET)
     }
 }
 // SAFETY: the C API supports concurrent instance creation and uses an atomic instance count.

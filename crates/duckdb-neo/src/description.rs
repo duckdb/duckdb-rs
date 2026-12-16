@@ -5,14 +5,15 @@ use crate::ffi;
 
 use crate::ffi_str::DuckDBStr;
 use crate::{
-    DropHandle, Result, connection::Connection, logical_type::LogicalType, qualified_name::QualifiedName, raw::RawExt,
+    AsRaw, DropHandle, FromRaw, Result, connection::Connection, logical_type::LogicalType,
+    qualified_name::QualifiedName, raw::RawExt,
 };
 
 /// An owned snapshot of a table column's name, type, and default or generated status.
 ///
 /// Obtained from [`TableDescription::column`] or [`TableDescription::columns`]
 /// and independent of the table description's lifetime.
-#[derive(Debug, DropHandle)]
+#[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_column_description_destroy)]
 pub struct ColumnDescription {
     handle: ffi::duckdb_v2_column_description_handle,
@@ -76,7 +77,7 @@ impl ColumnDescription {
 /// # Ok(())
 /// # }
 /// ```
-#[derive(Debug, DropHandle)]
+#[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_table_description_destroy)]
 pub struct TableDescription {
     handle: ffi::duckdb_v2_table_description_handle,
@@ -90,13 +91,13 @@ impl TableDescription {
     /// Resolve a base table through the connection's catalog and search path.
     /// Returns an error for missing tables, views, or ambiguous schema/catalog qualifiers.
     pub fn new(connection: &Connection, name: &QualifiedName) -> Result<Self> {
-        api::call!(
+        api::handle!(
+            TableDescription,
             ffi::duckdb_v2_connection_describe_table,
             connection.raw(),
-            name.handle,
+            name.raw(),
             RET
         )
-        .map(|handle| TableDescription { handle })
     }
 
     /// Return the table's fully resolved qualified name.
@@ -117,13 +118,13 @@ impl TableDescription {
     /// Return an owned description at the zero-based index; out-of-range indices return an error.
     /// Columns follow declaration order, including generated columns.
     pub fn column(&self, index: usize) -> Result<ColumnDescription> {
-        api::call!(
+        api::handle!(
+            ColumnDescription,
             ffi::duckdb_v2_table_description_get_column,
             self.handle,
             index as u64,
             RET
         )
-        .map(|handle| ColumnDescription { handle })
     }
 
     /// Return owned descriptions of all columns in declaration order, including generated columns.
