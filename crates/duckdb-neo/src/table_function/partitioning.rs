@@ -81,22 +81,22 @@ ffi_enum_redeclaration! {
 /// operator wants to know about the batch just produced. Valid for the callback.
 #[derive(Debug)]
 pub struct TablePartitionDataInput<'a, T: ?Sized> {
-    info: ffi::duckdb_v2_table_function_partition_data_info_handle,
+    info: ffi::duckdb_v2_data_source_partition_data_info_handle,
     lifetime: PhantomData<&'a ()>,
     callbacks: PhantomData<fn(&T)>,
 }
 
 table_input_accessors!(
     TablePartitionDataInput,
-    bind_data = ffi::duckdb_v2_table_function_partition_data_get_bind_data,
-    global_state = ffi::duckdb_v2_table_function_partition_data_get_global_state,
+    bind_data = ffi::duckdb_v2_data_source_partition_data_get_bind_data,
+    global_state = ffi::duckdb_v2_data_source_partition_data_get_global_state,
 );
 
 impl<'a, T: ?Sized> TablePartitionDataInput<'a, T> {
     /// Return whether a downstream operator needs this batch's ordering position.
     pub fn requires_batch_index(&self) -> Result<bool> {
         check_api_call!(
-            ffi::duckdb_v2_table_function_partition_data_requires_batch_index,
+            ffi::duckdb_v2_data_source_partition_data_requires_batch_index,
             self.info,
             RET
         )
@@ -108,7 +108,7 @@ impl<'a, T: ?Sized> TablePartitionDataInput<'a, T> {
     /// for every index below [`partition_column_count`](Self::partition_column_count).
     pub fn requires_partition_columns(&self) -> Result<bool> {
         check_api_call!(
-            ffi::duckdb_v2_table_function_partition_data_requires_partition_columns,
+            ffi::duckdb_v2_data_source_partition_data_requires_partition_columns,
             self.info,
             RET
         )
@@ -119,7 +119,7 @@ impl<'a, T: ?Sized> TablePartitionDataInput<'a, T> {
     /// Zero when [`requires_partition_columns`](Self::requires_partition_columns) is false.
     pub fn partition_column_count(&self) -> Result<usize> {
         check_api_call!(
-            ffi::duckdb_v2_table_function_partition_data_get_partition_column_count,
+            ffi::duckdb_v2_data_source_partition_data_get_partition_column_count,
             self.info,
             RET
         )
@@ -129,7 +129,7 @@ impl<'a, T: ?Sized> TablePartitionDataInput<'a, T> {
     /// Map a requested partitioning column to its bind-declared column index.
     pub fn partition_column_index(&self, partition_index: usize) -> Result<usize> {
         check_api_call!(
-            ffi::duckdb_v2_table_function_partition_data_get_partition_column_index,
+            ffi::duckdb_v2_data_source_partition_data_get_partition_column_index,
             self.info,
             partition_index as u64,
             RET
@@ -146,7 +146,7 @@ impl<'a, T: ?Sized> TablePartitionDataInput<'a, T> {
     /// index whenever these values change.
     pub fn set_partition_value(&self, partition_index: usize, value: &Value) -> Result<()> {
         check_api_call!(
-            ffi::duckdb_v2_table_function_partition_data_set_partition_value,
+            ffi::duckdb_v2_data_source_partition_data_set_partition_value,
             self.info,
             partition_index as u64,
             value.handle
@@ -193,12 +193,12 @@ impl<'a, T: ?Sized> TablePartitioningInput<'a, T> {
 
 fn partition_data_callback<T: TablePartitioningCallbacks>(
     context: &Context,
-    info: ffi::duckdb_v2_table_function_partition_data_info_handle,
+    info: ffi::duckdb_v2_data_source_partition_data_info_handle,
 ) -> Result<()> {
-    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_partition_data_get_user_data, info)?;
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_data_source_partition_data_get_user_data, info)?;
     let local_state = get_callback_data!(
         Option<&mut T::LocalState>,
-        ffi::duckdb_v2_table_function_partition_data_get_local_state,
+        ffi::duckdb_v2_data_source_partition_data_get_local_state,
         info
     )?;
     let input = TablePartitionDataInput {
@@ -212,7 +212,7 @@ fn partition_data_callback<T: TablePartitioningCallbacks>(
     // DuckDB validates the batch index on every call, whether or not a
     // downstream operator ends up using it.
     check_api_call!(
-        ffi::duckdb_v2_table_function_partition_data_set_batch_index,
+        ffi::duckdb_v2_data_source_partition_data_set_batch_index,
         info,
         batch_index as u64
     )
@@ -244,7 +244,7 @@ impl<T: TablePartitioningCallbacks> TableFunctionBuilder<T> {
     pub fn with_partitioning(mut self) -> Self {
         self.partition_data_callback = callback_trampoline! {
             T = TablePartitioningCallbacks,
-            args = (info: ffi::duckdb_v2_table_function_partition_data_info_handle),
+            args = (info: ffi::duckdb_v2_data_source_partition_data_info_handle),
             exec = partition_data_callback,
         };
         self.partitioning_callback = callback_trampoline! {

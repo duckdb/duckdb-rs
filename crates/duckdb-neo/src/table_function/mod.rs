@@ -24,7 +24,7 @@ use crate::{
     check_api_call,
     connection::{Context, FunctionRegistrar, HasFactory},
     data_chunk::DataChunk,
-    handles::TableFunctionBuilderHandle,
+    handles::{DataSourceHandle, TableFunctionBuilderHandle},
     logical_type::LogicalType,
     raw::RawExt,
     signature::SignatureBuilder,
@@ -222,34 +222,34 @@ fn bind_callback<T: TableFunctionCallbacks>(
 /// declared columns the query actually uses.
 #[derive(Debug)]
 pub struct TableExecInput<'a, T: ?Sized> {
-    info: ffi::duckdb_v2_table_function_exec_info_handle,
+    info: ffi::duckdb_v2_data_source_exec_info_handle,
     lifetime: PhantomData<&'a ()>,
     callbacks: PhantomData<fn(&T)>,
 }
 
 table_input_accessors!(
     TableExecInput,
-    bind_data = ffi::duckdb_v2_table_function_exec_get_bind_data,
-    global_state = ffi::duckdb_v2_table_function_exec_get_global_state,
+    bind_data = ffi::duckdb_v2_data_source_exec_get_bind_data,
+    global_state = ffi::duckdb_v2_data_source_exec_get_global_state,
     columns = (
-        ffi::duckdb_v2_table_function_exec_get_column_count,
-        ffi::duckdb_v2_table_function_exec_get_column_index
+        ffi::duckdb_v2_data_source_exec_get_column_count,
+        ffi::duckdb_v2_data_source_exec_get_column_index
     ),
 );
 
 fn exec_callback<T: TableFunctionCallbacks>(
     context: &Context,
-    info: ffi::duckdb_v2_table_function_exec_info_handle,
+    info: ffi::duckdb_v2_data_source_exec_info_handle,
 ) -> Result<()> {
-    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_exec_get_user_data, info)?;
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_data_source_exec_get_user_data, info)?;
     let local_state = get_callback_data!(
         Option<&mut T::LocalState>,
-        ffi::duckdb_v2_table_function_exec_get_local_state,
+        ffi::duckdb_v2_data_source_exec_get_local_state,
         info
     )?;
 
     let mut output = DataChunk::borrowed(
-        check_api_call!(ffi::duckdb_v2_table_function_exec_get_output_chunk, info, RET)?,
+        check_api_call!(ffi::duckdb_v2_data_source_exec_get_output_chunk, info, RET)?,
         true,
     )?;
 
@@ -265,43 +265,43 @@ fn exec_callback<T: TableFunctionCallbacks>(
 /// [`TableFunctionCallbacks::max_threads`] work with, valid for the callback.
 #[derive(Debug)]
 pub struct TableInitGlobalInput<'a, T: ?Sized> {
-    info: ffi::duckdb_v2_table_function_init_global_info_handle,
+    info: ffi::duckdb_v2_data_source_init_global_info_handle,
     lifetime: PhantomData<&'a ()>,
     callbacks: PhantomData<fn(&T)>,
 }
 
 table_input_accessors!(
     TableInitGlobalInput,
-    bind_data = ffi::duckdb_v2_table_function_init_global_get_bind_data,
+    bind_data = ffi::duckdb_v2_data_source_init_global_get_bind_data,
     columns = (
-        ffi::duckdb_v2_table_function_init_global_get_column_count,
-        ffi::duckdb_v2_table_function_init_global_get_column_index
+        ffi::duckdb_v2_data_source_init_global_get_column_count,
+        ffi::duckdb_v2_data_source_init_global_get_column_index
     ),
 );
 
 /// What [`TableFunctionCallbacks::init_local_state`] works with, valid for the callback.
 #[derive(Debug)]
 pub struct TableInitLocalInput<'a, T: ?Sized> {
-    info: ffi::duckdb_v2_table_function_init_local_info_handle,
+    info: ffi::duckdb_v2_data_source_init_local_info_handle,
     lifetime: PhantomData<&'a ()>,
     callbacks: PhantomData<fn(&T)>,
 }
 
 table_input_accessors!(
     TableInitLocalInput,
-    bind_data = ffi::duckdb_v2_table_function_init_local_get_bind_data,
-    global_state = ffi::duckdb_v2_table_function_init_local_get_global_state,
+    bind_data = ffi::duckdb_v2_data_source_init_local_get_bind_data,
+    global_state = ffi::duckdb_v2_data_source_init_local_get_global_state,
     columns = (
-        ffi::duckdb_v2_table_function_init_local_get_column_count,
-        ffi::duckdb_v2_table_function_init_local_get_column_index
+        ffi::duckdb_v2_data_source_init_local_get_column_count,
+        ffi::duckdb_v2_data_source_init_local_get_column_index
     ),
 );
 
 fn init_global_callback<T: TableFunctionCallbacks>(
     context: &Context,
-    info: ffi::duckdb_v2_table_function_init_global_info_handle,
+    info: ffi::duckdb_v2_data_source_init_global_info_handle,
 ) -> Result<()> {
-    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_init_global_get_user_data, info)?;
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_data_source_init_global_get_user_data, info)?;
     let input = || TableInitGlobalInput {
         info,
         lifetime: PhantomData,
@@ -313,7 +313,7 @@ fn init_global_callback<T: TableFunctionCallbacks>(
 
     if let Some(global_state) = global_state {
         check_api_call!(
-            ffi::duckdb_v2_table_function_init_global_set_global_state,
+            ffi::duckdb_v2_data_source_init_global_set_global_state,
             info,
             &mut into_opaque(global_state)
         )?;
@@ -321,7 +321,7 @@ fn init_global_callback<T: TableFunctionCallbacks>(
 
     if let Some(max_threads) = max_threads {
         check_api_call!(
-            ffi::duckdb_v2_table_function_init_global_set_max_threads,
+            ffi::duckdb_v2_data_source_init_global_set_max_threads,
             info,
             max_threads.get() as u64
         )?;
@@ -332,9 +332,9 @@ fn init_global_callback<T: TableFunctionCallbacks>(
 
 fn init_local_callback<T: TableFunctionCallbacks>(
     context: &Context,
-    info: ffi::duckdb_v2_table_function_init_local_info_handle,
+    info: ffi::duckdb_v2_data_source_init_local_info_handle,
 ) -> Result<()> {
-    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_init_local_get_user_data, info)?;
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_data_source_init_local_get_user_data, info)?;
     let input = TableInitLocalInput {
         info,
         lifetime: PhantomData,
@@ -343,7 +343,7 @@ fn init_local_callback<T: TableFunctionCallbacks>(
 
     if let Some(local_state) = T::init_local_state(user_data, context, input)? {
         check_api_call!(
-            ffi::duckdb_v2_table_function_init_local_set_local_state,
+            ffi::duckdb_v2_data_source_init_local_set_local_state,
             info,
             &mut into_opaque(local_state)
         )?;
@@ -355,22 +355,22 @@ fn init_local_callback<T: TableFunctionCallbacks>(
 /// What [`TableFunctionCallbacks::progress`] works with, valid for the callback.
 #[derive(Debug)]
 pub struct TableProgressInput<'a, T: ?Sized> {
-    info: ffi::duckdb_v2_table_function_progress_info_handle,
+    info: ffi::duckdb_v2_data_source_progress_info_handle,
     lifetime: PhantomData<&'a ()>,
     callbacks: PhantomData<fn(&T)>,
 }
 
 table_input_accessors!(
     TableProgressInput,
-    bind_data = ffi::duckdb_v2_table_function_progress_get_bind_data,
-    global_state = ffi::duckdb_v2_table_function_progress_get_global_state,
+    bind_data = ffi::duckdb_v2_data_source_progress_get_bind_data,
+    global_state = ffi::duckdb_v2_data_source_progress_get_global_state,
 );
 
 fn progress_callback<T: TableFunctionCallbacks>(
     context: &Context,
-    info: ffi::duckdb_v2_table_function_progress_info_handle,
+    info: ffi::duckdb_v2_data_source_progress_info_handle,
 ) -> Result<()> {
-    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_progress_get_user_data, info)?;
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_data_source_progress_get_user_data, info)?;
     let input = TableProgressInput {
         info,
         lifetime: PhantomData,
@@ -378,7 +378,7 @@ fn progress_callback<T: TableFunctionCallbacks>(
     };
 
     if let Some(progress) = T::progress(user_data, context, input)? {
-        check_api_call!(ffi::duckdb_v2_table_function_progress_set_progress, info, progress)?
+        check_api_call!(ffi::duckdb_v2_data_source_progress_set_progress, info, progress)?
     }
 
     Ok(())
@@ -391,12 +391,12 @@ pub struct TableFunctionBuilder<T: TableFunctionCallbacks> {
     signature: SignatureBuilder,
     user_data: OpaqueHandle<T>,
     projection_pushdown: bool,
-    progress_callback: ffi::duckdb_v2_table_function_progress_callback_fn,
+    progress_callback: ffi::duckdb_v2_data_source_progress_callback_fn,
     filter_pushdown_callback: ffi::duckdb_v2_table_function_filter_pushdown_callback_fn,
-    partition_data_callback: ffi::duckdb_v2_table_function_partition_data_callback_fn,
+    partition_data_callback: ffi::duckdb_v2_data_source_partition_data_callback_fn,
     partitioning_callback: ffi::duckdb_v2_table_function_partitioning_callback_fn,
     stats_callback: ffi::duckdb_v2_table_function_stats_callback_fn,
-    claim_batch_callback: ffi::duckdb_v2_table_function_claim_batch_callback_fn,
+    claim_batch_callback: ffi::duckdb_v2_data_source_claim_batch_callback_fn,
     get_bind_info_callback: ffi::duckdb_v2_table_function_get_bind_info_callback_fn,
 }
 
@@ -434,7 +434,7 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
     pub fn with_progress(mut self) -> Self {
         self.progress_callback = callback_trampoline! {
             T = TableFunctionCallbacks,
-            args = (info: ffi::duckdb_v2_table_function_progress_info_handle),
+            args = (info: ffi::duckdb_v2_data_source_progress_info_handle),
             exec = progress_callback,
         };
         self
@@ -466,28 +466,39 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
             &mut self.user_data.to_handle()
         )?;
 
+        // Without user data of its own, the data source's callbacks read the table function's.
+        let data_source = DataSourceHandle::create(link)?;
+
         register_callback! {
             T = TableFunctionCallbacks,
-            cb = ffi::duckdb_v2_table_function_set_init_local_callback,
-            handle = handle.raw(),
-            args = (info: ffi::duckdb_v2_table_function_init_local_info_handle),
+            cb = ffi::duckdb_v2_data_source_set_init_local_callback,
+            handle = data_source.raw(),
+            args = (info: ffi::duckdb_v2_data_source_init_local_info_handle),
             exec = init_local_callback,
         }?;
 
         register_callback! {
             T = TableFunctionCallbacks,
-            cb = ffi::duckdb_v2_table_function_set_init_global_callback,
-            handle = handle.raw(),
-            args = (info: ffi::duckdb_v2_table_function_init_global_info_handle),
+            cb = ffi::duckdb_v2_data_source_set_init_global_callback,
+            handle = data_source.raw(),
+            args = (info: ffi::duckdb_v2_data_source_init_global_info_handle),
             exec = init_global_callback,
+        }?;
+
+        register_callback! {
+            T = TableFunctionCallbacks,
+            cb = ffi::duckdb_v2_data_source_set_exec_callback,
+            handle = data_source.raw(),
+            args = (info: ffi::duckdb_v2_data_source_exec_info_handle),
+            exec = exec_callback,
         }?;
 
         // Only registered through `with_progress`: once a callback is set,
         // DuckDB reports 0% instead of unknown progress when it sets no value.
         if self.progress_callback.is_some() {
             check_api_call!(
-                ffi::duckdb_v2_table_function_set_progress_callback,
-                handle.raw(),
+                ffi::duckdb_v2_data_source_set_progress_callback,
+                data_source.raw(),
                 self.progress_callback
             )?;
         }
@@ -506,8 +517,8 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
         // The partition data callback also controls batch ordering.
         if self.partition_data_callback.is_some() {
             check_api_call!(
-                ffi::duckdb_v2_table_function_set_partition_data_callback,
-                handle.raw(),
+                ffi::duckdb_v2_data_source_set_partition_data_callback,
+                data_source.raw(),
                 self.partition_data_callback
             )?;
 
@@ -520,11 +531,17 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
 
         if self.claim_batch_callback.is_some() {
             check_api_call!(
-                ffi::duckdb_v2_table_function_set_claim_batch_callback,
-                handle.raw(),
+                ffi::duckdb_v2_data_source_set_claim_batch_callback,
+                data_source.raw(),
                 self.claim_batch_callback
             )?;
         }
+
+        check_api_call!(
+            ffi::duckdb_v2_table_function_set_data_source,
+            handle.raw(),
+            data_source.raw()
+        )?;
 
         if self.get_bind_info_callback.is_some() {
             check_api_call!(
@@ -551,14 +568,6 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
                 result: ffi::duckdb_v2_table_function_bind_info_handle,
             ),
             exec = bind_callback,
-        }?;
-
-        register_callback! {
-            T = TableFunctionCallbacks,
-            cb = ffi::duckdb_v2_table_function_set_exec_callback,
-            handle = handle.raw(),
-            args = (info: ffi::duckdb_v2_table_function_exec_info_handle),
-            exec = exec_callback,
         }
     }
 

@@ -145,7 +145,7 @@ impl<T: CopyToFunctionCallbacks + CopyFromFunctionCallbacks> CopyFunctionBuilder
     pub fn register_to_and_from<C: FunctionRegistrar>(self, link: &C) -> Result<()> {
         let handle = link.create_copy_function_handle()?;
         self.build(&handle)?;
-        self.set_from_callbacks(&handle)?;
+        self.set_from_callbacks(&handle, link)?;
 
         link.register_copy_function_handle(handle)
     }
