@@ -15,9 +15,10 @@ use crate::ffi;
 use crate::bound::Bound;
 use crate::builder_helpers::{ArgCount, OpaqueHandle, register_callback};
 use crate::data_chunk::{RowCount, VectorCollection};
-use crate::enums::FunctionProperty;
+use crate::enums::{FunctionMonotonicity, FunctionProperty};
 use crate::handles::ScalarFunctionBuilderHandle;
 use crate::signature::SignatureBuilder;
+use crate::value::Value;
 use crate::vector::{Access, Unknown, Vector};
 use crate::{
     Result,
@@ -137,6 +138,9 @@ pub struct ScalarFunctionBuilder<T: ScalarCallbacks> {
     name: String,
     signature: SignatureBuilder,
     properties: HashMap<ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY, ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE>,
+    generic_properties: HashMap<String, Value>,
+    argument_monotonicity: HashMap<usize, FunctionMonotonicity>,
+    schema: Option<String>,
     user_data: OpaqueHandle<T>,
     bind_callback: ffi::duckdb_v2_scalar_function_bind_callback_fn,
     init_callback: ffi::duckdb_v2_scalar_function_init_callback_fn,
@@ -151,6 +155,9 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
             name: name.into(),
             signature,
             properties: HashMap::new(),
+            generic_properties: HashMap::new(),
+            argument_monotonicity: HashMap::new(),
+            schema: None,
             user_data: OpaqueHandle::new(implementation),
             bind_callback: None,
             init_callback: None,
@@ -163,6 +170,26 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
     pub fn set_property(mut self, item: FunctionProperty) -> Self {
         let (key, value) = item.into();
         self.properties.insert(key, value);
+        self
+    }
+
+    /// Set a named property read by the engine or extensions, e.g. `duckdb.collation.combinable`.
+    pub fn set_generic_property(mut self, key: impl Into<String>, value: Value) -> Self {
+        self.generic_properties.insert(key.into(), value);
+        self
+    }
+
+    /// Declare how the result changes with the argument at `index`; [`ScalarBindInput`] can override it per call.
+    /// A monotonicity the function does not have produces wrong query results.
+    pub fn set_argument_monotonicity(mut self, index: usize, monotonicity: FunctionMonotonicity) -> Self {
+        self.argument_monotonicity.insert(index, monotonicity);
+        self
+    }
+
+    /// Register in this schema of the system catalog, e.g. `collations`, instead of the default one.
+    /// The schema must exist at registration.
+    pub fn set_schema(mut self, schema: impl Into<String>) -> Self {
+        self.schema = Some(schema.into());
         self
     }
 
@@ -180,8 +207,36 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
             self.name.len() as u64
         )?;
 
+        if let Some(schema) = &self.schema {
+            check_api_call!(
+                ffi::duckdb_v2_scalar_function_set_schema,
+                handle.raw(),
+                schema.as_ptr().cast(),
+                schema.len() as u64
+            )?;
+        }
+
         for (key, value) in &self.properties {
             check_api_call!(ffi::duckdb_v2_scalar_function_set_property, handle.raw(), *key, *value)?;
+        }
+
+        for (key, value) in &self.generic_properties {
+            check_api_call!(
+                ffi::duckdb_v2_scalar_function_set_generic_property,
+                handle.raw(),
+                key.as_ptr().cast(),
+                key.len() as u64,
+                value.raw()
+            )?;
+        }
+
+        for (index, monotonicity) in &self.argument_monotonicity {
+            check_api_call!(
+                ffi::duckdb_v2_scalar_function_set_argument_monotonicity,
+                handle.raw(),
+                *index as u64,
+                (*monotonicity).into()
+            )?;
         }
 
         check_api_call!(

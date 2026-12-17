@@ -9,7 +9,7 @@ use std::{
 use crate::ffi::{DUCKDB_V2_FUNCTION_PROPERTY_KEY, DUCKDB_V2_FUNCTION_PROPERTY_VALUE};
 
 use crate::{
-    DuckDBType, Parameters,
+    DuckDBType, Parameters, ToValue,
     aggregate::{
         AggregateBindInput, AggregateCallbacks, AggregateCombineInput, AggregateDestroyCallbacks,
         AggregateDestroyInput, AggregateFinalizeInput, AggregateFunctionBuilder, AggregateInitInput,
@@ -878,6 +878,148 @@ fn aggregate_test_with_destroy_callbacks() -> crate::Result<()> {
         assert_eq!(live.load(Ordering::SeqCst), 0, "claim_cleanup = {claim_cleanup}");
         assert!(destroyed.load(Ordering::SeqCst) > 0, "claim_cleanup = {claim_cleanup}");
     }
+
+    Ok(())
+}
+
+/// Returns the first non-NULL `x` of `pick(x, key)`; `key` only selects the row.
+struct Pick;
+
+impl AggregateCallbacks for Pick {
+    type BindData = ();
+    type StateItem = Option<i32>;
+
+    fn bind(&self, _context: &Context, _input: AggregateBindInput<'_>) -> crate::Result<Self::BindData> {
+        Ok(())
+    }
+
+    fn init(&self, _input: &AggregateInitInput<'_, Self>) -> Self::StateItem {
+        None
+    }
+
+    fn update(
+        &self,
+        _input: AggregateUpdateInput<'_, Self>,
+        collection: &mut VectorCollection,
+        mut states: States<'_, Self::StateItem>,
+    ) -> crate::Result<()> {
+        let vec = collection.get_vector_at::<i32>(0)?;
+        for (i, val) in vec.reader()?.iter().enumerate() {
+            if states[i].is_none() {
+                states[i] = val.copied();
+            }
+        }
+        Ok(())
+    }
+
+    fn combine(
+        &self,
+        _input: AggregateCombineInput<'_, Self>,
+        source: &States<'_, Self::StateItem>,
+        mut dest: States<'_, Self::StateItem>,
+    ) -> crate::Result<()> {
+        for i in 0..dest.len() {
+            if dest[i].is_none() {
+                dest[i] = source[i];
+            }
+        }
+        Ok(())
+    }
+
+    fn finalize(
+        &self,
+        input: AggregateFinalizeInput<'_, Self>,
+        states: &[&Self::StateItem],
+        result: Vector<'_, Unknown>,
+    ) -> crate::Result<()> {
+        let result_offset = input.result_offset();
+        let mut result = result.cast::<i32>()?;
+        for (index, state) in states.iter().enumerate() {
+            result.writer()?.set_option(result_offset + index, state.as_ref())?;
+        }
+        Ok(())
+    }
+}
+
+fn register_pick(conn: &Connection, name: &str, non_null_selector_domain: bool) -> crate::Result<()> {
+    let mut builder = AggregateFunctionBuilder::new(
+        name,
+        SignatureBuilder::new()
+            .param(FunctionParameter::new::<i32>("x"))
+            .param(FunctionParameter::new::<i64>("key"))
+            .return_type(i32::logical_type(conn)?),
+        Pick,
+    );
+    if non_null_selector_domain {
+        builder = builder.set_generic_property("duckdb.aggregate.non_null_selector_domain", true.value(conn)?);
+    }
+    builder.register(conn)
+}
+
+fn pick_join(function: &str) -> String {
+    let side = format!("SELECT {function}(x, create_sort_key(id, 'ASC NULLS LAST')) AS k FROM pick_input GROUP BY id");
+    format!("SELECT count(*) FROM ({side}) l JOIN ({side}) r USING (k)")
+}
+
+/// The optimizer's cardinality estimate for joining two single-row groups on their `pick` result.
+fn pick_join_estimate(conn: &Connection, function: &str) -> crate::Result<u64> {
+    let mut result = conn.query(
+        format!("EXPLAIN (FORMAT JSON) {}", pick_join(function)),
+        Parameters::None,
+    )?;
+    let chunk = result.next_chunk()?.expect("expected a plan");
+    let plan = chunk
+        .get_vector_at::<String>(1)?
+        .reader()?
+        .get(0)?
+        .expect("plan is not NULL")
+        .to_string();
+
+    let join = plan.find("\"Join Type\"").expect("plan has a join");
+    let prefix = "\"Estimated Cardinality\": \"";
+    let start = plan[join..].find(prefix).expect("join has an estimate") + join + prefix.len();
+    let end = plan[start..].find('"').expect("estimate is terminated") + start;
+    Ok(plan[start..end].parse().expect("estimate is a number"))
+}
+
+#[test]
+fn aggregate_test_generic_property() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let instance = env.open(StorageLocation::InMemory)?;
+    let conn = instance.connect()?;
+    for sql in [
+        "SET explain_output = 'optimized_only'",
+        "CREATE TABLE pick_input (id INTEGER PRIMARY KEY, x INTEGER)",
+        "INSERT INTO pick_input SELECT i, i % 2 FROM range(100) AS t(i)",
+        "ANALYZE",
+    ] {
+        conn.query(sql, Parameters::None)?.drain()?;
+    }
+
+    register_pick(&conn, "pick_plain", false)?;
+    register_pick(&conn, "pick_domain", true)?;
+
+    // Every group is a single row, so the property lets the planner use `x`'s two distinct
+    // values for `k` instead of one distinct value per group.
+    assert_eq!(pick_join_estimate(&conn, "pick_plain")?, 100);
+    assert_eq!(pick_join_estimate(&conn, "pick_domain")?, 5000);
+
+    let chunk = conn
+        .query(pick_join("pick_domain"), Parameters::None)?
+        .next_chunk()?
+        .expect("expected a result chunk");
+    assert_eq!(chunk.get_vector_at::<i64>(0)?.reader()?.get(0)?, Some(&5000));
+
+    let result = AggregateFunctionBuilder::new(
+        "pick_empty_name",
+        SignatureBuilder::new()
+            .param(FunctionParameter::new::<i32>("x"))
+            .return_type(i32::logical_type(&conn)?),
+        Pick,
+    )
+    .set_generic_property("", true.value(&conn)?)
+    .register(&conn);
+    assert!(result.is_err());
 
     Ok(())
 }

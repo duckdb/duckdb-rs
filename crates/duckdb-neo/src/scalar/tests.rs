@@ -1,6 +1,7 @@
 use crate::{
     DuckDBType, Parameters, ToValue,
     connection::{Connection, Context},
+    enums::FunctionPropertyStability,
     environment::{Environment, StorageLocation},
     error::DuckDBError,
     instance::{AttachBuilder, InstanceBuilder},
@@ -212,6 +213,86 @@ fn test_invalid_scalar_function_registration() -> crate::Result<()> {
         .expect_err("missing return types must be rejected");
     assert!(error.message.contains("Return type must be set"), "{error}");
 
+    Ok(())
+}
+
+fn register_lower_collation(conn: &Connection, name: &str, combinable: Option<Value>) -> Result<()> {
+    let mut builder = MicroScalar::create(
+        name,
+        |_ctx, input: Vector<'_, String>, mut output: Vector<'_, String>| {
+            let mut writer = output.writer()?;
+            for (row, value) in input.reader()?.iter().enumerate() {
+                writer.set_option(row, value.map(str::to_lowercase).as_deref())?;
+            }
+            Ok(())
+        },
+    );
+    if let Some(combinable) = combinable {
+        builder = builder.set_generic_property("duckdb.collation.combinable", combinable);
+    }
+    builder.set_schema("collations").register(conn)
+}
+
+#[test]
+fn test_scalar_generic_property() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let instance = env.open(StorageLocation::InMemory)?;
+    let conn = instance.connect()?;
+
+    register_lower_collation(&conn, "neo_combinable", Some(true.value(&conn)?))?;
+    register_lower_collation(&conn, "neo_plain", None)?;
+    register_lower_collation(&conn, "neo_text", Some("true".value(&conn)?))?;
+
+    let compare = |collation: &str| -> Result<Option<bool>> {
+        let sql = format!("SELECT 'A' COLLATE {collation} = 'a'");
+        let chunk = conn
+            .query(&sql, Parameters::None)?
+            .next_chunk()?
+            .expect("expected a result chunk");
+        Ok(chunk.get_vector_at::<bool>(0)?.reader()?.get(0)?.copied())
+    };
+
+    assert_eq!(compare("neo_plain")?, Some(true));
+    // `nfc` is not combinable, so it only applies together with a combinable collation.
+    assert_eq!(compare("nfc.neo_combinable")?, Some(true));
+    // Only a BOOLEAN value marks a collation as combinable.
+    for collation in ["nfc.neo_plain", "nfc.neo_text"] {
+        let err = compare(collation).expect_err("collation is not combinable");
+        assert_eq!(err.code, crate::error::DuckDBError::QueryBinder, "{err}");
+    }
+
+    let result = ScalarFunctionBuilder::new(
+        "empty_property_name",
+        SignatureBuilder::new()
+            .param(FunctionParameter::new::<i32>("input"))
+            .return_type(i32::logical_type(&conn)?),
+        BasicScalarFunction,
+    )
+    .set_generic_property("", true.value(&conn)?)
+    .register(&conn);
+    assert!(result.is_err());
+
+    Ok(())
+}
+
+#[test]
+fn test_scalar_schema() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+
+    register_lower_collation(&conn, "neo_lower", None)?;
+    // A function in the `collations` schema is a collation, not a function of the default schema.
+    let err = conn
+        .query("SELECT neo_lower('A')", Parameters::None)
+        .and_then(|mut result| result.drain())
+        .expect_err("the function is not in the default schema");
+    assert!(err.to_string().contains("neo_lower"), "{err}");
+
+    let err = MicroScalar::create("lost", |_ctx, _input: Vector<'_, i32>, _output: Vector<'_, i32>| Ok(()))
+        .set_schema("no_such_schema")
+        .register(&conn)
+        .expect_err("the schema must exist");
+    assert!(err.to_string().contains("no_such_schema"), "{err}");
     Ok(())
 }
 
@@ -794,5 +875,251 @@ fn test_scalar_stats_assign_and_swap() -> Result<()> {
         assert!(swapped.contains("'has_null': true"), "{swapped}");
         assert!(!swapped.contains("'min'"), "{swapped}");
     }
+    Ok(())
+}
+
+type ProbeBind = fn(&ScalarBindInput<'_>) -> Result<()>;
+
+/// Returns its last BIGINT argument times `factor`, running `bind` per call and recording each
+/// `propagate_monotone_bounds` result when stats are enabled.
+struct HandleProbe {
+    factor: i64,
+    bind: ProbeBind,
+    propagated: std::sync::Arc<std::sync::Mutex<Vec<bool>>>,
+}
+
+impl HandleProbe {
+    fn new(factor: i64, bind: ProbeBind) -> Self {
+        Self {
+            factor,
+            bind,
+            propagated: Default::default(),
+        }
+    }
+}
+
+impl ScalarCallbacks for HandleProbe {
+    type BindData = ();
+    type InitData = ();
+
+    fn exec(
+        &self,
+        _context: &Context,
+        _input: ScalarExecInput<'_, Self>,
+        _init_data: Option<&mut Self::InitData>,
+        vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
+    ) -> Result<()> {
+        let rows = vectors.row_count()?;
+        let last = vectors.col_count() - 1;
+        // `range` produces sequence vectors, which cannot be read in place.
+        let mut input = vectors.get_vector_at_mut::<i64>(last)?;
+        input.flatten()?;
+        let reader = input.reader()?;
+        let mut output = output.cast::<i64>()?;
+        output.set_size(rows)?;
+        let mut writer = output.writer()?;
+        for row in 0..rows {
+            writer.set_option(row, reader.get(row)?.map(|value| value * self.factor).as_ref())?;
+        }
+        Ok(())
+    }
+}
+
+impl ScalarBindCallbacks for HandleProbe {
+    fn bind(&self, _context: &Context, input: ScalarBindInput<'_>) -> Result<()> {
+        (self.bind)(&input)
+    }
+}
+
+impl ScalarStatsCallbacks for HandleProbe {
+    fn stats(&self, _context: &Context, input: ScalarStatsInput<'_, Self>, _stats: &mut Stats<'_>) -> Result<()> {
+        let propagated = input.propagate_monotone_bounds()?;
+        self.propagated.lock().unwrap().push(propagated);
+        Ok(())
+    }
+}
+
+fn no_bind(_: &ScalarBindInput<'_>) -> Result<()> {
+    Ok(())
+}
+
+fn probe_builder(
+    conn: &Connection,
+    name: &str,
+    params: &[&str],
+    probe: HandleProbe,
+) -> Result<ScalarFunctionBuilder<HandleProbe>> {
+    let signature = params
+        .iter()
+        .fold(SignatureBuilder::new(), |signature, param| {
+            signature.param(FunctionParameter::new::<i64>(*param))
+        })
+        .return_type(i64::logical_type(conn)?);
+    Ok(ScalarFunctionBuilder::new(name, signature, probe).with_bind())
+}
+
+fn query_bigints(conn: &Connection, sql: &str) -> Result<Vec<Option<i64>>> {
+    let mut result = conn.query(sql, Parameters::None)?;
+    let mut values = Vec::new();
+    while let Some(chunk) = result.next_chunk()? {
+        values.extend(
+            chunk
+                .get_vector_at::<i64>(0)?
+                .reader()?
+                .iter()
+                .map(|value| value.copied()),
+        );
+    }
+    Ok(values)
+}
+
+fn query_strings(conn: &Connection, sql: &str, column: usize) -> Result<Vec<String>> {
+    let mut result = conn.query(sql, Parameters::None)?;
+    let mut rows = Vec::new();
+    while let Some(chunk) = result.next_chunk()? {
+        let reader = chunk.get_vector_at::<String>(column)?.reader()?;
+        rows.extend(reader.iter().map(|value| value.unwrap_or("NULL").to_owned()));
+    }
+    Ok(rows)
+}
+
+fn query_error(conn: &Connection, sql: &str) -> String {
+    conn.query(sql, Parameters::None)
+        .and_then(|mut result| result.drain())
+        .expect_err("query must fail")
+        .to_string()
+}
+
+fn stats_range_connection(env: &Environment) -> Result<Connection> {
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    conn.execute(
+        "CREATE TABLE stats_range AS SELECT range::BIGINT AS i FROM range(10, 20)",
+        Parameters::None,
+    )?;
+    Ok(conn)
+}
+
+#[test]
+fn test_scalar_bind_replace_call() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    probe_builder(&conn, "times_ten", &["a"], HandleProbe::new(10, no_bind))?.register(&conn)?;
+
+    // A constant selector 10 replaces `pick(selector, value)` with `times_ten(value)`.
+    let pick: ProbeBind = |input| {
+        if input.arguments().arg(0)?.resolved_value::<i64>()?.flatten() == Some(10) {
+            input.replace_call("times_ten", &[1])?;
+        }
+        Ok(())
+    };
+    probe_builder(&conn, "pick", &["selector", "value"], HandleProbe::new(1, pick))?.register(&conn)?;
+
+    let sql = "SELECT pick(10, i) FROM range(3) t(i)";
+    assert_eq!(query_bigints(&conn, sql)?, [Some(0), Some(10), Some(20)]);
+    let plan = query_strings(&conn, &format!("EXPLAIN {sql}"), 1)?.join("\n");
+    assert!(plan.contains("times_ten"), "{plan}");
+    assert_eq!(
+        query_bigints(&conn, "SELECT pick(i, i) FROM range(3) t(i)")?,
+        [Some(0), Some(1), Some(2)]
+    );
+
+    let bad_index: ProbeBind = |input| input.replace_call("times_ten", &[5]);
+    probe_builder(&conn, "bad_index", &["a"], HandleProbe::new(1, bad_index))?.register(&conn)?;
+    let err = query_error(&conn, "SELECT bad_index(1)");
+    assert!(err.contains("out of range"), "{err}");
+
+    let unknown: ProbeBind = |input| input.replace_call("no_such_function", &[0]);
+    probe_builder(&conn, "unknown_name", &["a"], HandleProbe::new(1, unknown))?.register(&conn)?;
+    let err = query_error(&conn, "SELECT unknown_name(1)");
+    assert!(err.contains("no_such_function"), "{err}");
+    Ok(())
+}
+
+#[test]
+fn test_scalar_bind_set_stability() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    probe_builder(&conn, "plain_ten", &["a"], HandleProbe::new(10, no_bind))?.register(&conn)?;
+    let query_stable: ProbeBind = |input| input.set_stability(FunctionPropertyStability::ConsistentWithinQuery);
+    probe_builder(&conn, "query_stable_ten", &["a"], HandleProbe::new(10, query_stable))?.register(&conn)?;
+
+    assert_eq!(query_bigints(&conn, "SELECT query_stable_ten(4)")?, [Some(40)]);
+    conn.execute("CREATE TABLE t (i BIGINT)", Parameters::None)?;
+    conn.execute("CREATE INDEX plain_idx ON t (plain_ten(i))", Parameters::None)?;
+    // A call that is consistent only within a query cannot be an index key.
+    query_error(&conn, "CREATE INDEX stable_idx ON t (query_stable_ten(i))");
+    Ok(())
+}
+
+#[test]
+fn test_scalar_argument_monotonicity() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = stats_range_connection(&env)?;
+    let withdraw: ProbeBind = |input| input.set_argument_monotonicity(0, FunctionMonotonicity::Unknown);
+
+    probe_builder(&conn, "plain_ten", &["a"], HandleProbe::new(10, no_bind))?.register(&conn)?;
+    for (name, bind) in [("mono_ten", no_bind as ProbeBind), ("withdrawn_ten", withdraw)] {
+        probe_builder(&conn, name, &["a"], HandleProbe::new(10, bind))?
+            .set_argument_monotonicity(0, FunctionMonotonicity::StrictlyIncreasing)
+            .register(&conn)?;
+    }
+
+    // Without a stats callback, DuckDB narrows the result through the declared monotonicity.
+    let mono = result_stats(&conn, "mono_ten")?;
+    for field in ["'min': 100", "'max': 190"] {
+        assert!(mono.contains(field), "{mono}");
+    }
+    for name in ["plain_ten", "withdrawn_ten"] {
+        let stats = result_stats(&conn, name)?;
+        assert!(!stats.contains("'max': 190"), "{name}: {stats}");
+    }
+    Ok(())
+}
+
+#[test]
+fn test_scalar_stats_propagate_monotone_bounds() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = stats_range_connection(&env)?;
+    let withdraw: ProbeBind = |input| input.set_argument_monotonicity(0, FunctionMonotonicity::Unknown);
+
+    for (name, bind, expected) in [
+        ("mono_stats", no_bind as ProbeBind, true),
+        ("withdrawn_stats", withdraw, false),
+    ] {
+        let probe = HandleProbe::new(10, bind);
+        let propagated = probe.propagated.clone();
+        probe_builder(&conn, name, &["a"], probe)?
+            .set_argument_monotonicity(0, FunctionMonotonicity::StrictlyIncreasing)
+            .with_stats()
+            .register(&conn)?;
+
+        let stats = result_stats(&conn, name)?;
+        let propagated = propagated.lock().unwrap();
+        assert!(!propagated.is_empty(), "{name}: stats callback did not run");
+        assert!(propagated.iter().all(|&p| p == expected), "{name}: {propagated:?}");
+        assert_eq!(stats.contains("'max': 190"), expected, "{name}: {stats}");
+    }
+    Ok(())
+}
+
+#[test]
+fn test_scalar_argument_monotonicity_index_out_of_range() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+
+    for index in [3, usize::MAX] {
+        let err = probe_builder(&conn, "past_end", &["a"], HandleProbe::new(10, no_bind))?
+            .set_argument_monotonicity(index, FunctionMonotonicity::StrictlyIncreasing)
+            .register(&conn)
+            .expect_err("index names no argument");
+        assert!(err.to_string().contains("monotonicity"), "{err}");
+    }
+
+    // At bind time the index is checked against the arguments of the call.
+    let bad_index: ProbeBind = |input| input.set_argument_monotonicity(3, FunctionMonotonicity::Unknown);
+    probe_builder(&conn, "bind_mono", &["a"], HandleProbe::new(10, bad_index))?.register(&conn)?;
+    let err = query_error(&conn, "SELECT bind_mono(1)");
+    assert!(err.contains("out of range"), "{err}");
     Ok(())
 }
