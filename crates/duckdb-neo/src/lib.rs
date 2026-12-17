@@ -81,6 +81,7 @@ pub mod raw;
 pub mod replacement_scan;
 pub mod scalar;
 pub mod schema;
+pub mod secret;
 pub mod signature;
 pub mod statement;
 pub mod stats;

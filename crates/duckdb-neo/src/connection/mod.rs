@@ -182,6 +182,7 @@ mod sealed {
         + CopyFunctionBuilderLink
         + CustomTypeBuilderLink
         + MultiFileFunctionLink
+        + SecretFunctionBuilderLink
         + ReplacementScanBuilderLink
         + ConnectionOrigin
     {
