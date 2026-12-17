@@ -67,7 +67,6 @@ chrono = { workspace = true, optional = true }
 duckdb-loadable-macros = { workspace = true, features = ["neo"] }
 jiff = { workspace = true, optional = true }
 libduckdb-sys = { workspace = true, features = ["capi-v2"] }
-once_cell = { workspace = true, features = ["alloc"] }
 paste = { workspace = true }
 r2d2 = { workspace = true, optional = true }
 rust_decimal = { workspace = true, optional = true }
