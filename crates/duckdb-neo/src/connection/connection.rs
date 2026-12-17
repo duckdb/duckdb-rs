@@ -2,7 +2,8 @@ use std::cell::{Cell, OnceCell};
 use std::marker::PhantomData;
 use std::sync::{Arc, Mutex};
 
-use crate::connection::{Config, InnerConnection, InterruptHandle, IntoStatement};
+use crate::builder_helpers::copy_render_box;
+use crate::connection::{Config, InnerConnection, InterruptHandle, IntoStatement, ProfilingFormat};
 use crate::instance::{Instance, InstanceHandle};
 use crate::metrics::QueryMetrics;
 use crate::query_result::{ArrowQueryResult, QueryResult};
@@ -135,6 +136,26 @@ impl Connection {
     pub fn query_metrics(&self) -> Result<QueryMetrics> {
         check_api_call!(ffi::duckdb_v2_connection_get_query_metrics, self.raw(), RET)
             .map(|handle| QueryMetrics { handle })
+    }
+
+    /// Render the profile of the last query the connection profiled in `format`.
+    ///
+    /// Without profiling enabled, see [`set_profiling`](Self::set_profiling), this is DuckDB's note that
+    /// profiling is disabled. Returns an error while a query result is still live.
+    pub fn profiling_information(&self, format: ProfilingFormat) -> Result<String> {
+        let format = format.as_str();
+        let mut output = String::new();
+
+        check_api_call!(
+            ffi::duckdb_v2_connection_get_profiling_information,
+            self.raw(),
+            format.as_ptr().cast(),
+            format.len() as u64,
+            Some(copy_render_box),
+            (&raw mut output).cast::<std::os::raw::c_void>(),
+        )?;
+
+        Ok(output)
     }
 }
 
