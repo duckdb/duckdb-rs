@@ -7,7 +7,7 @@ use crate::core::LogicalTypeId;
 #[cfg(feature = "polars")]
 use crate::polars_dataframe::Polars;
 use crate::{
-    StatementType,
+    ResultType, StatementType,
     arrow_batch::{Arrow, ArrowStream},
     error::result_from_duckdb_prepare,
     types::{
@@ -38,8 +38,36 @@ impl Statement<'_> {
     /// DuckDB may rewrite SQL during preparation. For example, `SHOW TABLES` and
     /// `PRAGMA version` are classified as [`StatementType::Select`]. Statements
     /// with a `RETURNING` clause keep their DML type even though they return rows.
+    /// Use [`result_type`](Self::result_type) after execution to distinguish their output.
     pub fn statement_type(&self) -> StatementType {
         self.stmt.statement_type()
+    }
+
+    /// Returns the type of the result currently held by this statement.
+    ///
+    /// Returns `None` before execution or when the result has been cleared.
+    /// This differs from `Some(ResultType::Nothing)`, which means the statement
+    /// executed successfully but produced no output. Once fetching from the
+    /// result fails, DuckDB no longer reports its type and this returns
+    /// `Some(ResultType::Unknown)`.
+    ///
+    /// After a successful [`query`](Self::query), use [`Rows::as_ref`] to inspect
+    /// the result without consuming a row or executing the statement again.
+    ///
+    /// ```
+    /// # use duckdb::{Connection, Result, ResultType};
+    /// # fn main() -> Result<()> {
+    /// let conn = Connection::open_in_memory()?;
+    /// conn.execute_batch("CREATE TABLE t (i INTEGER PRIMARY KEY)")?;
+    /// let mut stmt = conn.prepare("INSERT INTO t VALUES (?) RETURNING i")?;
+    /// let mut rows = stmt.query([42])?;
+    /// assert_eq!(rows.as_ref().unwrap().result_type(), Some(ResultType::QueryResult));
+    /// assert_eq!(rows.next()?.unwrap().get::<_, i32>(0)?, 42);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn result_type(&self) -> Option<ResultType> {
+        self.stmt.result_type()
     }
 
     /// Execute the prepared statement.

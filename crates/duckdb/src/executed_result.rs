@@ -15,7 +15,7 @@ use arrow::{
 
 use super::{Result, ffi};
 use crate::{
-    Error,
+    Error, ResultType,
     core::{LogicalTypeHandle, LogicalTypeId},
     error::{
         arrow_conversion_failure, duckdb_failure_from_message, result_error_message, result_from_duckdb_error_data,
@@ -74,6 +74,10 @@ impl ExecutedResult {
             #[cfg(feature = "polars")]
             polars_arrow_field: OnceCell::new(),
         })
+    }
+
+    pub(crate) fn result_type(&self) -> ResultType {
+        unsafe { ffi::duckdb_result_return_type(self.result.as_handle()) }.into()
     }
 
     pub(crate) fn row_count(&self) -> usize {

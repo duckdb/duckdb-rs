@@ -7,7 +7,7 @@ use arrow::{
 
 use super::{Result, ffi};
 use crate::{
-    Error, StatementType,
+    Error, ResultType, StatementType,
     core::{LogicalTypeHandle, LogicalTypeId},
     error::result_from_duckdb_result,
     executed_result::{ExecutedResult, logical_type_from_duckdb_column, reject_unsupported_result_logical_type},
@@ -235,6 +235,10 @@ impl RawStatement {
 
     pub(crate) fn statement_type(&self) -> StatementType {
         unsafe { ffi::duckdb_prepared_statement_type(self.ptr) }.into()
+    }
+
+    pub(crate) fn result_type(&self) -> Option<ResultType> {
+        self.result.as_ref().map(ExecutedResult::result_type)
     }
 
     fn is_dml_statement(&self) -> bool {
