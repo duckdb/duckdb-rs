@@ -348,7 +348,7 @@ pub struct CopyFromBindInput<'a> {
 impl CopyFromBindInput<'_> {
     /// Return the input path as written in the `COPY FROM` statement.
     pub fn file_path(&self) -> Result<String> {
-        check_api_call!(ffi::duckdb_v2_copy_from_bind_get_file_path, self.handle, RET)
+        check_api_call!(ffi::duckdb_v2_copy_from_bind_get_file_path, self.handle, RET, RET_2)
             .map(|path| DuckDBStr::from_raw(path).as_str().unwrap_or_default().to_owned())
     }
 
@@ -361,13 +361,12 @@ impl CopyFromBindInput<'_> {
     ///
     /// An out-of-range index returns an error.
     pub fn get_column(&self, index: usize) -> Result<(&str, LogicalType)> {
-        let mut name = ffi::duckdb_v2_str::default();
-
-        check_api_call!(
+        let name = check_api_call!(
             ffi::duckdb_v2_copy_from_bind_get_column_name,
             self.handle,
             index as u64,
-            &mut name
+            RET,
+            RET_2
         )?;
 
         check_api_call!(
@@ -392,13 +391,12 @@ impl CopyFromBindInput<'_> {
     /// Return an option's case-preserving name and owned value.
     /// An out-of-range index returns an error.
     pub fn get_option(&self, index: usize) -> Result<(&str, Value)> {
-        let mut name = ffi::duckdb_v2_str::default();
-
-        check_api_call!(
+        let name = check_api_call!(
             ffi::duckdb_v2_copy_from_bind_get_option_name,
             self.handle,
             index as u64,
-            &mut name
+            RET,
+            RET_2
         )?;
 
         check_api_call!(

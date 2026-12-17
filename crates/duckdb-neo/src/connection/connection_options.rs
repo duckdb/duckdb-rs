@@ -51,7 +51,7 @@ unsafe impl Sync for ConfigOption {}
 impl ConfigOption {
     /// Return the canonical option name.
     pub fn canonical_name(&self) -> Result<String> {
-        check_api_call!(ffi::duckdb_v2_option_get_name, self.raw(), RET)
+        check_api_call!(ffi::duckdb_v2_option_get_name, self.raw(), RET, RET_2)
             .map(|name| DuckDBStr::from_raw(name).as_str().unwrap_or_default().to_owned())
     }
 
@@ -59,7 +59,7 @@ impl ConfigOption {
     ///
     /// An out-of-range index returns an error.
     pub fn alias(&self, index: usize) -> Result<String> {
-        check_api_call!(ffi::duckdb_v2_option_get_alias, self.raw(), index as u64, RET)
+        check_api_call!(ffi::duckdb_v2_option_get_alias, self.raw(), index as u64, RET, RET_2)
             .map(|alias| DuckDBStr::from_raw(alias).as_str().unwrap_or_default().to_owned())
     }
 
@@ -83,7 +83,7 @@ impl ConfigOption {
 
     /// Return the option's human-readable description.
     pub fn description(&self) -> Result<String> {
-        check_api_call!(ffi::duckdb_v2_option_get_description, self.raw(), RET)
+        check_api_call!(ffi::duckdb_v2_option_get_description, self.raw(), RET, RET_2)
             .map(|description| DuckDBStr::from_raw(description).as_str().unwrap_or_default().to_owned())
     }
 
@@ -143,7 +143,8 @@ impl Config<'_> {
         let handle = check_api_call!(
             ffi::duckdb_v2_config_get_option_value,
             self.raw(),
-            &mut name.into(),
+            name.as_ptr().cast(),
+            name.len() as u64,
             RET,
             &raw mut scope
         )?;
@@ -178,7 +179,8 @@ impl Config<'_> {
         check_api_call!(
             ffi::duckdb_v2_config_set_option_value,
             self.raw(),
-            &name.into(),
+            name.as_ptr().cast(),
+            name.len() as u64,
             value.raw(),
             scope.into()
         )
@@ -189,16 +191,24 @@ impl Config<'_> {
         check_api_call!(
             ffi::duckdb_v2_config_set_option_text,
             self.raw(),
-            &name.into(),
-            &value.into(),
+            name.as_ptr().cast(),
+            name.len() as u64,
+            value.as_ptr().cast(),
+            value.len() as u64,
             scope.into()
         )
     }
 
     /// Describe an option by canonical name or alias; unknown names return INPUT_INVALID.
     pub fn get_by_name(&self, name: &str) -> Result<ConfigOption> {
-        check_api_call!(ffi::duckdb_v2_config_get_option_by_name, self.raw(), &name.into(), RET)
-            .map(|handle| ConfigOption { handle })
+        check_api_call!(
+            ffi::duckdb_v2_config_get_option_by_name,
+            self.raw(),
+            name.as_ptr().cast(),
+            name.len() as u64,
+            RET
+        )
+        .map(|handle| ConfigOption { handle })
     }
 
     /// Describe an option by index; out-of-range indices return INPUT_INVALID.

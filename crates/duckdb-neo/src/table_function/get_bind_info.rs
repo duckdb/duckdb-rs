@@ -61,7 +61,8 @@ impl<'a, T: ?Sized> TableGetBindInfoInput<'a, T> {
         check_api_call!(
             ffi::duckdb_v2_table_function_get_bind_info_set_option,
             self.info,
-            &mut str.into(),
+            str.as_ptr().cast(),
+            str.len() as u64,
             value.raw()
         )
     }

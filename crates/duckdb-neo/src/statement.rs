@@ -3,11 +3,10 @@
 use std::sync::Arc;
 
 use crate::column_data_collection::ColumnDataCollection;
-use crate::ffi_str::DuckDBStr;
+use crate::ffi_str::{DuckDBStr, str_arrays};
 use crate::{
     AsRaw, DropHandle, FromRaw, Parameters, Result, check_api_call,
     connection::Connection,
-    error::Error,
     ffi,
     parameter::ParameterValue,
     query_result::{ArrowQueryResult, QueryResult, StatementType},
@@ -21,15 +20,22 @@ use crate::{
 struct ParameterBuffers<'a> {
     _values: Vec<ParameterValue<'a>>,
     handles: Vec<ffi::duckdb_v2_value_handle>,
-    names: Option<Vec<ffi::duckdb_v2_str>>,
+    names: Option<(Vec<*const std::os::raw::c_char>, Vec<ffi::idx_t>)>,
 }
 
 impl ParameterBuffers<'_> {
-    fn names_ptr(&self) -> *const ffi::duckdb_v2_str {
+    fn names_ptr(&self) -> *const *const std::os::raw::c_char {
         self.names
             .as_ref()
-            .filter(|names| !names.is_empty())
-            .map_or(std::ptr::null(), |names| names.as_ptr())
+            .filter(|(names, _)| !names.is_empty())
+            .map_or(std::ptr::null(), |(names, _)| names.as_ptr())
+    }
+
+    fn names_lengths_ptr(&self) -> *const ffi::idx_t {
+        self.names
+            .as_ref()
+            .filter(|(_, lengths)| !lengths.is_empty())
+            .map_or(std::ptr::null(), |(_, lengths)| lengths.as_ptr())
     }
 
     fn values_ptr(&self) -> *const ffi::duckdb_v2_value_handle {
@@ -94,13 +100,11 @@ impl Statements {
     }
 
     fn parse_sql(conn: &Connection, sql: &str, invalidate: bool) -> Result<Statements> {
-        let query_str =
-            std::ffi::CString::new(sql).map_err(|_| Error::invalid_input("SQL string contains a NUL byte"))?;
-
         check_api_call!(
             ffi::duckdb_v2_parse_sql,
             conn.raw(),
-            query_str.as_ptr(),
+            sql.as_ptr().cast(),
+            sql.len() as ffi::idx_t,
             invalidate,
             RET
         )
@@ -178,19 +182,24 @@ impl<'a> Statement<'a> {
     /// Columns use their explicit names from [`ColumnParameter::Named`](crate::column_data_collection::ColumnParameter::Named),
     /// or `col1` through `colN` for positional columns; empty column names are rejected.
     pub fn add_collection(mut self, collection: ColumnDataCollection<'a>, name: &str) -> Result<Self> {
-        let name: ffi::duckdb_v2_str = name.into();
-        let column_name_ptrs: Option<Vec<ffi::duckdb_v2_str>> = collection
+        let column_names = collection
             .column_names
             .as_ref()
-            .map(|x| x.iter().map(|x| x.into()).collect::<Vec<_>>());
+            .map(|names| str_arrays(names.iter().map(String::as_str)));
 
         check_api_call!(
             ffi::duckdb_v2_statement_add_collection,
             self.raw(),
-            &name,
+            name.as_ptr().cast(),
+            name.len() as ffi::idx_t,
             collection.raw(),
-            column_name_ptrs.as_ref().map_or(std::ptr::null(), |x| x.as_ptr()),
-            column_name_ptrs.as_ref().map_or(0, |x| x.len() as u64)
+            column_names
+                .as_ref()
+                .map_or(std::ptr::null(), |(ptrs, _)| ptrs.as_ptr()),
+            column_names
+                .as_ref()
+                .map_or(std::ptr::null(), |(_, lengths)| lengths.as_ptr()),
+            column_names.as_ref().map_or(0, |(ptrs, _)| ptrs.len() as u64)
         )?;
 
         self.collections.0.push(Arc::new(collection));
@@ -200,7 +209,7 @@ impl<'a> Statement<'a> {
     fn prepare_params<'p>(conn: &Connection, params: Parameters<'p>) -> Result<ParameterBuffers<'p>> {
         let (names, values) = params.into_values(conn)?;
         let handles = values.iter().map(|value| value.as_value().handle).collect();
-        let names = names.map(|names| names.iter().map(|name| (*name).into()).collect());
+        let names = names.map(str_arrays);
 
         Ok(ParameterBuffers {
             _values: values,
@@ -224,6 +233,7 @@ impl<'a> Statement<'a> {
             conn.raw(),
             self.handle,
             params.names_ptr(),
+            params.names_lengths_ptr(),
             params.values_ptr(),
             params.len(),
             RET
@@ -252,6 +262,7 @@ impl<'a> Statement<'a> {
             conn.raw(),
             self.handle,
             params.names_ptr(),
+            params.names_lengths_ptr(),
             params.values_ptr(),
             params.len(),
             batch_size.unwrap_or_default() as u64,
@@ -287,7 +298,7 @@ impl<'a> Statement<'a> {
     /// Includes the trailing terminator and whitespace, but excludes whitespace
     /// and comments before the first token.
     pub fn get_text(&self) -> Result<&str> {
-        check_api_call!(ffi::duckdb_v2_sql_statement_get_text, self.handle, RET)
+        check_api_call!(ffi::duckdb_v2_sql_statement_get_text, self.handle, RET, RET_2)
             .map(|x| DuckDBStr::from_raw(x).as_str().unwrap_or_default())
     }
 
@@ -311,7 +322,8 @@ impl<'a> Statement<'a> {
             ffi::duckdb_v2_sql_statement_get_parameter_name,
             self.handle,
             index as u64,
-            RET
+            RET,
+            RET_2
         )
         .map(|x| DuckDBStr::from_raw(x).as_str().unwrap_or_default())
     }
@@ -341,19 +353,15 @@ pub struct PreparedStatement<'a> {
 impl<'a> PreparedStatement<'a> {
     /// Execute with optional positional or named parameters.
     pub fn execute(&self, parameters: Parameters<'_>) -> Result<QueryResult<'a>> {
-        let (param_names, param_values) = parameters.into_values(self.connection)?;
-        let param_values = param_values
-            .iter()
-            .map(|value| value.as_value().handle)
-            .collect::<Vec<_>>();
-        let param_names = param_names.map(|x| x.iter().map(|s| (*s).into()).collect::<Vec<ffi::duckdb_v2_str>>());
+        let params = Statement::prepare_params(self.connection, parameters)?;
 
         check_api_call!(
             ffi::duckdb_v2_prepared_statement_execute,
             self.handle,
-            param_names.as_ref().map_or(std::ptr::null(), |v| v.as_ptr()),
-            param_values.as_ptr(),
-            param_values.len() as u64,
+            params.names_ptr(),
+            params.names_lengths_ptr(),
+            params.values_ptr(),
+            params.len(),
             RET
         )
         .map(|handle| QueryResult::new(handle, self.collections.clone()))
@@ -364,19 +372,15 @@ impl<'a> PreparedStatement<'a> {
     /// Arrays hold at most `batch_size` rows; `None` or `Some(0)` selects
     /// DuckDB's default of 131,072.
     pub fn execute_arrow(&self, parameters: Parameters<'_>, batch_size: Option<usize>) -> Result<ArrowQueryResult<'a>> {
-        let (param_names, param_values) = parameters.into_values(self.connection)?;
-        let param_values = param_values
-            .iter()
-            .map(|value| value.as_value().handle)
-            .collect::<Vec<_>>();
-        let param_names = param_names.map(|x| x.iter().map(|s| (*s).into()).collect::<Vec<ffi::duckdb_v2_str>>());
+        let params = Statement::prepare_params(self.connection, parameters)?;
 
         check_api_call!(
             ffi::duckdb_v2_prepared_statement_execute_arrow,
             self.handle,
-            param_names.as_ref().map_or(std::ptr::null(), |v| v.as_ptr()),
-            param_values.as_ptr(),
-            param_values.len() as u64,
+            params.names_ptr(),
+            params.names_lengths_ptr(),
+            params.values_ptr(),
+            params.len(),
             batch_size.unwrap_or_default() as u64,
             RET
         )

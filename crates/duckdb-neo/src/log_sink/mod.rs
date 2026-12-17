@@ -47,8 +47,8 @@ pub struct LogSinkWriteInput<'a> {
     timestamp: i64,
     level: ffi::DUCKDB_V2_LOG_LEVEL,
     scope: ffi::DUCKDB_V2_LOG_SCOPE,
-    log_type: *const ffi::duckdb_v2_str,
-    message: *const ffi::duckdb_v2_str,
+    log_type: DuckDBStr<'a>,
+    message: DuckDBStr<'a>,
     _callback: PhantomData<&'a ()>,
 }
 
@@ -77,14 +77,12 @@ impl<'a> LogSinkWriteInput<'a> {
 
     /// The entry's type, such as `QueryLog`; fails when it is not valid UTF-8.
     pub fn log_type(&self) -> Result<&'a str> {
-        // SAFETY: DuckDB keeps the string alive for the duration of the callback.
-        unsafe { entry_str(self.log_type, "log type") }
+        entry_str(self.log_type, "log type")
     }
 
     /// The logged text; fails when it is not valid UTF-8.
     pub fn message(&self) -> Result<&'a str> {
-        // SAFETY: DuckDB keeps the string alive for the duration of the callback.
-        unsafe { entry_str(self.message, "log message") }
+        entry_str(self.message, "log message")
     }
 
     /// The id of the connection the entry was logged on, if any.
@@ -132,23 +130,22 @@ fn flush_callback<T: LogSinkCallbacks>(
     T::flush(user_data, LogSinkFlushInput { _callback: PhantomData })
 }
 
-unsafe fn entry_str<'a>(text: *const ffi::duckdb_v2_str, what: &str) -> Result<&'a str> {
-    if text.is_null() {
-        return Ok("");
-    }
-    DuckDBStr::from_raw(unsafe { *text })
-        .as_str()
+fn entry_str<'a>(text: DuckDBStr<'a>, what: &str) -> Result<&'a str> {
+    text.as_str()
         .ok_or_else(|| Error::api_error(format!("{what} is not valid UTF-8")))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_callback<T: LogSinkCallbacks>(
     info: ffi::duckdb_v2_log_sink_write_info_handle,
     user_data: *mut ::std::os::raw::c_void,
     timestamp: i64,
     level: ffi::DUCKDB_V2_LOG_LEVEL,
     scope: ffi::DUCKDB_V2_LOG_SCOPE,
-    type_: *const ffi::duckdb_v2_str,
-    message: *const ffi::duckdb_v2_str,
+    type_: *const std::os::raw::c_char,
+    type_length: ffi::idx_t,
+    message: *const std::os::raw::c_char,
+    message_length: ffi::idx_t,
 ) -> Result<()> {
     let user_data = unsafe { &*(user_data as *const T) };
 
@@ -159,8 +156,8 @@ fn write_callback<T: LogSinkCallbacks>(
             timestamp,
             level,
             scope,
-            log_type: type_,
-            message,
+            log_type: DuckDBStr::from_raw((type_, type_length)),
+            message: DuckDBStr::from_raw((message, message_length)),
             _callback: PhantomData,
         },
     )
@@ -184,7 +181,12 @@ impl<T: LogSinkCallbacks> LogSinkBuilder<T> {
     }
 
     fn build(&self, handle: &LogSinkBuilderHandle) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_log_sink_set_name, handle.raw(), &(&self.name).into())?;
+        check_api_call!(
+            ffi::duckdb_v2_log_sink_set_name,
+            handle.raw(),
+            self.name.as_ptr().cast(),
+            self.name.len() as u64
+        )?;
 
         check_api_call!(
             ffi::duckdb_v2_log_sink_set_user_data,
@@ -215,8 +217,10 @@ impl<T: LogSinkCallbacks> LogSinkBuilder<T> {
                 timestamp: i64,
                 level: ffi::DUCKDB_V2_LOG_LEVEL,
                 scope: ffi::DUCKDB_V2_LOG_SCOPE,
-                type_: *const ffi::duckdb_v2_str,
-                message: *const ffi::duckdb_v2_str,
+                type_: *const std::os::raw::c_char,
+                type_length: ffi::idx_t,
+                message: *const std::os::raw::c_char,
+                message_length: ffi::idx_t,
             ),
             exec = write_callback,
         }

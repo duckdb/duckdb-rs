@@ -19,8 +19,8 @@ use crate::{
     vector::{HasDuckDBBytes, NativeElement, ReadableNativeElement, WritableNativeElement},
 };
 /// Copy bytes DuckDB just returned; `raw` must be null or valid for the duration of the call.
-pub(crate) fn owned_bytes(raw: ffi::duckdb_v2_str) -> Result<Vec<u8>> {
-    if raw.len == 0 {
+pub(crate) fn owned_bytes(raw: (*const std::os::raw::c_char, ffi::idx_t)) -> Result<Vec<u8>> {
+    if raw.1 == 0 {
         return Ok(Vec::new());
     }
     DuckDBStr::from_raw(raw)
@@ -31,7 +31,7 @@ pub(crate) fn owned_bytes(raw: ffi::duckdb_v2_str) -> Result<Vec<u8>> {
 
 impl FromValue for String {
     fn _get_inner(value: &Value) -> Result<Self> {
-        let raw = check_api_call!(ffi::duckdb_v2_value_get_varchar, value.raw(), RET)?;
+        let raw = check_api_call!(ffi::duckdb_v2_value_get_varchar, value.raw(), RET, RET_2)?;
         String::from_utf8(owned_bytes(raw)?).map_err(|_| Error::api_error("DuckDB returned invalid UTF-8"))
     }
 }
@@ -70,7 +70,7 @@ pub struct UncheckedString(pub String);
 
 impl FromValue for UncheckedString {
     fn _get_inner(value: &Value) -> Result<Self> {
-        let raw = check_api_call!(ffi::duckdb_v2_value_get_varchar, value.raw(), RET)?;
+        let raw = check_api_call!(ffi::duckdb_v2_value_get_varchar, value.raw(), RET, RET_2)?;
         Ok(unsafe { UncheckedString(String::from_utf8_unchecked(owned_bytes(raw)?)) })
     }
 }
@@ -118,7 +118,7 @@ impl ToValue for Varchar {
 
 impl FromValue for Varchar {
     fn _get_inner(value: &Value) -> Result<Self> {
-        check_api_call!(ffi::duckdb_v2_value_get_varchar, value.raw(), RET)
+        check_api_call!(ffi::duckdb_v2_value_get_varchar, value.raw(), RET, RET_2)
             .and_then(owned_bytes)
             .map(Self)
     }
@@ -150,7 +150,7 @@ impl FromValue for BlobValue {
                 logical_type.to_text()?
             )));
         }
-        let raw = check_api_call!(ffi::duckdb_v2_value_get_blob, value.raw(), RET)?;
+        let raw = check_api_call!(ffi::duckdb_v2_value_get_blob, value.raw(), RET, RET_2)?;
         Ok(Self(owned_bytes(raw)?))
     }
 }
@@ -201,7 +201,7 @@ impl FromValue for BitValue {
                 logical_type.to_text()?
             )));
         }
-        let raw = check_api_call!(ffi::duckdb_v2_value_get_blob, value.raw(), RET)?;
+        let raw = check_api_call!(ffi::duckdb_v2_value_get_blob, value.raw(), RET, RET_2)?;
         Ok(Self(owned_bytes(raw)?))
     }
 }

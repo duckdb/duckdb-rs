@@ -43,7 +43,12 @@ fn query_callback<T: PragmaQueryCallbacks>(
     };
     let query = T::query(user_data, context, input)?;
 
-    check_api_call!(ffi::duckdb_v2_pragma_function_query_set_query, result, &(&query).into())
+    check_api_call!(
+        ffi::duckdb_v2_pragma_function_query_set_query,
+        result,
+        query.as_ptr().cast(),
+        query.len() as u64
+    )
 }
 
 impl<T: PragmaQueryCallbacks> PragmaFunctionBuilder<T> {

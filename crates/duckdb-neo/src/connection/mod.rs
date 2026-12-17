@@ -346,7 +346,8 @@ mod tests {
             let error = conn.query(sql, Parameters::None).unwrap_err();
             assert_eq!(error.code, DuckDBError::InputInvalid);
         }
-        assert!(conn.parse("SELECT '\0'").is_err());
+        // SQL is passed with its length, so an embedded NUL is part of the text.
+        assert!(conn.parse("SELECT '\0'")?.next().unwrap().is_ok());
 
         Ok(())
     }

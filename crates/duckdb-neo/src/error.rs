@@ -101,15 +101,16 @@ impl Error {
     ) -> Self {
         let mut message = String::new();
         if !handle.is_null() {
-            let mut text = ffi::duckdb_v2_str::default();
+            let mut ptr = std::ptr::null();
+            let mut len = 0;
             // SAFETY: the caller supplies a live error handle.
-            if unsafe { ffi::duckdb_v2_error_info_get_text(*handle, &raw mut text) }
+            if unsafe { ffi::duckdb_v2_error_info_get_text(*handle, &raw mut ptr, &raw mut len) }
                 == ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_NONE
-                && !text.ptr.is_null()
-                && text.len > 0
+                && !ptr.is_null()
+                && len > 0
             {
                 // SAFETY: the borrowed text stays valid until the handle is destroyed below.
-                let bytes = unsafe { std::slice::from_raw_parts(text.ptr.cast::<u8>(), text.len as usize) };
+                let bytes = unsafe { std::slice::from_raw_parts(ptr.cast::<u8>(), len as usize) };
                 message = String::from_utf8_lossy(bytes).into_owned();
             }
             // SAFETY: the caller transfers ownership of this live handle.
@@ -201,7 +202,7 @@ macro_rules! check_api_call_no_err {
 /// # Usage
 /// ```ignore
 /// // Without an out-parameter, evaluates to `Result<()>`
-/// check_api_call!(ffi::duckdb_v2_statement_add_collection, handle, &name.into())?;
+/// check_api_call!(ffi::duckdb_v2_error_info_set_text, handle, text.as_ptr().cast(), text.len() as ffi::idx_t)?;
 ///
 /// // With an out-parameter, evaluates to `Result<T>`
 /// let handle = check_api_call!(ffi::duckdb_v2_environment_create, RET)?;
@@ -209,7 +210,7 @@ macro_rules! check_api_call_no_err {
 /// println!("Handle address: {:?}", handle);
 ///
 /// // With two out-parameters, evaluates to `Result<(T, U)>`
-/// let (index, found) = check_api_call!(ffi::duckdb_v2_function_bind_get_arg_index, handle, &name.into(), RET, RET_2)?;
+/// let (text, len) = check_api_call!(ffi::duckdb_v2_value_get_varchar, handle, RET, RET_2)?;
 /// ```
 macro_rules! check_api_call {
     // Entry point. The out-parameter names are minted here so that every later expansion shares their hygiene.
@@ -372,10 +373,15 @@ mod tests {
         for message in ["error detail", ""] {
             let mut handle = std::ptr::null_mut();
             // SAFETY: the byte argument and output slot are valid for this call.
-            let code = unsafe { crate::ffi::duckdb_v2_validate_utf8(&crate::ffi_str::bytes_arg(b"\xff"), &mut handle) };
+            let code = unsafe { crate::ffi::duckdb_v2_validate_utf8(b"\xff".as_ptr().cast(), 1, &mut handle) };
             assert_ne!(code, super::DuckDBError::None.into());
             assert!(!handle.is_null());
-            super::check_api_call_no_err!(crate::ffi::duckdb_v2_error_info_set_text, handle, &message.into())?;
+            super::check_api_call_no_err!(
+                crate::ffi::duckdb_v2_error_info_set_text,
+                handle,
+                message.as_ptr().cast(),
+                message.len() as crate::ffi::idx_t
+            )?;
             // SAFETY: this test owns the live error handle.
             let error = unsafe { super::Error::from_code_and_handle(code, &mut handle) };
             assert!(handle.is_null());

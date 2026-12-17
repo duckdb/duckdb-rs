@@ -146,7 +146,7 @@ impl FromValue for BigNumValue {
             )));
         }
 
-        let raw = check_api_call!(ffi::duckdb_v2_value_get_blob, value.raw(), RET)?;
+        let raw = check_api_call!(ffi::duckdb_v2_value_get_blob, value.raw(), RET, RET_2)?;
         let encoded = owned_bytes(raw)?;
         let (is_negative, magnitude) = Value::decode_bignum(&encoded)?;
         Ok(Self { is_negative, magnitude })

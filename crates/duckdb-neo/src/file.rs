@@ -17,7 +17,8 @@ use crate::{
 };
 
 unsafe extern "C" fn copy_glob_callback(
-    text: *const ffi::duckdb_v2_str,
+    text: *const std::os::raw::c_char,
+    text_length: ffi::idx_t,
     user_data: *mut std::os::raw::c_void,
     err: *mut ffi::duckdb_v2_error_info_handle,
 ) {
@@ -29,11 +30,9 @@ unsafe extern "C" fn copy_glob_callback(
 
             // SAFETY: glob passes its live, exclusively borrowed output Vec as user_data.
             let items = unsafe { &mut *(user_data as *mut Vec<String>) };
-            // SAFETY: DuckDB passes a live string descriptor for the duration of the callback.
-            let text = unsafe { *text };
 
             items.push(
-                DuckDBStr::from_raw(text)
+                DuckDBStr::from_raw((text, text_length))
                     .to_string_lossy()
                     .unwrap_or_default()
                     .into_owned(),
@@ -46,7 +45,8 @@ unsafe extern "C" fn copy_glob_callback(
 }
 
 unsafe extern "C" fn copy_path_callback(
-    text: *const ffi::duckdb_v2_str,
+    text: *const std::os::raw::c_char,
+    text_length: ffi::idx_t,
     user_data: *mut std::os::raw::c_void,
     err: *mut ffi::duckdb_v2_error_info_handle,
 ) {
@@ -58,7 +58,7 @@ unsafe extern "C" fn copy_path_callback(
 
             let string = unsafe { &mut *(user_data as *mut String) };
             string.push_str(
-                &DuckDBStr::from_raw(unsafe { *text })
+                &DuckDBStr::from_raw((text, text_length))
                     .to_string_lossy()
                     .unwrap_or_default(),
             );
@@ -93,12 +93,24 @@ impl<'link> FileSystem<'link> {
 
     /// Whether a file exists at `path`; directories return false.
     pub fn exists(&self, path: &str) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_file_system_path_exists, self.raw(), &path.into(), RET)
+        check_api_call!(
+            ffi::duckdb_v2_file_system_path_exists,
+            self.raw(),
+            path.as_ptr().cast(),
+            path.len() as u64,
+            RET
+        )
     }
 
     /// Whether `path` names a remote file, determined without opening it or loading extensions.
     pub fn is_remote(&self, path: &str) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_file_system_path_is_remote, self.raw(), &path.into(), RET)
+        check_api_call!(
+            ffi::duckdb_v2_file_system_path_is_remote,
+            self.raw(),
+            path.as_ptr().cast(),
+            path.len() as u64,
+            RET
+        )
     }
 
     /// Move a file within one file system; replacement and atomicity depend on that file system.
@@ -106,14 +118,22 @@ impl<'link> FileSystem<'link> {
         check_api_call!(
             ffi::duckdb_v2_file_system_path_move,
             self.raw(),
-            &from.into(),
-            &to.into(),
+            from.as_ptr().cast(),
+            from.len() as u64,
+            to.as_ptr().cast(),
+            to.len() as u64,
         )
     }
 
     /// Remove a file, returning false if it does not exist.
     pub fn remove(&self, path: &str) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_file_system_path_remove, self.raw(), &path.into(), RET)
+        check_api_call!(
+            ffi::duckdb_v2_file_system_path_remove,
+            self.raw(),
+            path.as_ptr().cast(),
+            path.len() as u64,
+            RET
+        )
     }
 
     /// Expand a path, replacing a leading `~` with the configured home directory.
@@ -123,7 +143,8 @@ impl<'link> FileSystem<'link> {
         check_api_call!(
             ffi::duckdb_v2_file_system_path_expand,
             self.raw(),
-            &path.into(),
+            path.as_ptr().cast(),
+            path.len() as u64,
             Some(copy_path_callback),
             (&raw mut string).cast::<std::os::raw::c_void>()
         )?;
@@ -138,7 +159,8 @@ impl<'link> FileSystem<'link> {
         check_api_call!(
             ffi::duckdb_v2_file_system_path_glob,
             self.raw(),
-            &path.into(),
+            path.as_ptr().cast(),
+            path.len() as u64,
             Some(copy_glob_callback),
             (&raw mut items).cast::<std::os::raw::c_void>()
         )?;
@@ -714,7 +736,7 @@ mod tests {
         assert_ne!(code, ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_NONE);
         assert!(!error.is_null());
         // SAFETY: the callback rejects null inputs before dereferencing them; error is live.
-        unsafe { super::copy_glob_callback(std::ptr::null(), std::ptr::null_mut(), &mut error) };
+        unsafe { super::copy_glob_callback(std::ptr::null(), 0, std::ptr::null_mut(), &mut error) };
         let mut code = ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_NONE;
         check_api_call_no_err!(ffi::duckdb_v2_error_info_get_code, error, &mut code)?;
         assert_eq!(code, ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_API);

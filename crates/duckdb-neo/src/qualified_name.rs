@@ -53,16 +53,23 @@ impl QualifiedName {
     /// Parse dot-separated parts; double-quoted parts support dots and doubled quotes, unlike unquoted parts.
     /// Spaces/keywords need no quotes; malformed quoting, zero/empty parts, or over three parts return errors.
     pub fn from_sql(sql: &str) -> Result<Self> {
-        check_api_call!(ffi::duckdb_v2_qname_parse, &sql.into(), RET).map(|handle| QualifiedName { handle })
+        check_api_call!(ffi::duckdb_v2_qname_parse, sql.as_ptr().cast(), sql.len() as u64, RET)
+            .map(|handle| QualifiedName { handle })
     }
 
     /// Create a name from identifier parts, outermost first, with the object name last.
     /// Returns an error for zero parts, more than three parts, or any empty part.
     pub fn from_parts(parts: &[&str]) -> Result<Self> {
-        let parts: Vec<ffi::duckdb_v2_str> = parts.iter().map(|s| (*s).into()).collect();
+        let (part_ptrs, part_lengths) = crate::ffi_str::str_arrays(parts.iter().copied());
 
-        check_api_call!(ffi::duckdb_v2_qname_create, parts.as_ptr(), parts.len() as u64, RET)
-            .map(|handle| QualifiedName { handle })
+        check_api_call!(
+            ffi::duckdb_v2_qname_create,
+            part_ptrs.as_ptr(),
+            part_lengths.as_ptr(),
+            part_ptrs.len() as u64,
+            RET
+        )
+        .map(|handle| QualifiedName { handle })
     }
 
     /// Return a hash suitable for in-process lookup.
@@ -107,7 +114,7 @@ impl QualifiedName {
     /// Parts are ordered outermost first. An out-of-range index returns an
     /// error.
     pub fn part(&self, index: usize) -> Result<String> {
-        check_api_call!(ffi::duckdb_v2_qname_get_part, self.handle, index as u64, RET)
+        check_api_call!(ffi::duckdb_v2_qname_get_part, self.handle, index as u64, RET, RET_2)
             .map(|data| DuckDBStr::from_raw(data).as_str().unwrap_or_default().to_owned())
     }
 

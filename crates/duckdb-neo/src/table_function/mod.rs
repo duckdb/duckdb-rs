@@ -168,7 +168,8 @@ impl<'a> TableBindInput<'a> {
         check_api_call!(
             ffi::duckdb_v2_table_function_bind_add_result_column,
             self.result,
-            &name.into(),
+            name.as_ptr().cast(),
+            name.len() as u64,
             logical_type.raw()
         )
     }
@@ -443,7 +444,8 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
         check_api_call!(
             ffi::duckdb_v2_table_function_set_name,
             handle.raw(),
-            &mut (&self.name).into()
+            self.name.as_ptr().cast(),
+            self.name.len() as u64
         )?;
 
         let signature = check_api_call!(ffi::duckdb_v2_table_function_get_signature, handle.raw(), RET)?;

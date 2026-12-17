@@ -70,7 +70,8 @@ impl MacroFunctionBuilder {
         check_api_call!(
             ffi::duckdb_v2_macro_function_set_name,
             handle.raw(),
-            &mut (&self.name).into()
+            self.name.as_ptr().cast(),
+            self.name.len() as u64
         )?;
 
         let signature = check_api_call!(ffi::duckdb_v2_macro_function_get_signature, handle.raw(), RET)?;
@@ -82,7 +83,8 @@ impl MacroFunctionBuilder {
         check_api_call!(
             ffi::duckdb_v2_macro_function_set_body,
             handle.raw(),
-            &mut self.body.sql().into()
+            self.body.sql().as_ptr().cast(),
+            self.body.sql().len() as u64
         )
     }
 

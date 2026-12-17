@@ -31232,7 +31232,7 @@ pub unsafe fn duckdb_rs_extension_api_v2_init(
     let Some(get_api) = input.get_api else {
         return Err("get_api is NULL: loadable extensions cannot be statically linked");
     };
-    let p_api = get_api(input.extension, version_c_string.as_ptr())
+    let p_api = get_api(input.extension, version_c_string.as_ptr(), version.len() as u64)
         as *const duckdb_ext_api_v2;
     if p_api.is_null() {
         return Ok(false);

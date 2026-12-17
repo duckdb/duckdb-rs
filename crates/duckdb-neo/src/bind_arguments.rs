@@ -82,7 +82,8 @@ impl<'a> BindArguments<'a> {
         check_api_call!(
             ffi::duckdb_v2_function_bind_get_arg_index,
             self.handle,
-            &name.into(),
+            name.as_ptr().cast(),
+            name.len() as u64,
             &raw mut index,
             &raw mut found
         )?;
@@ -120,7 +121,8 @@ impl BindArgument<'_> {
             ffi::duckdb_v2_function_bind_get_arg_name,
             self.handle,
             self.index as u64,
-            RET
+            RET,
+            RET_2
         )
         .map(DuckDBStr::from_raw)?;
 

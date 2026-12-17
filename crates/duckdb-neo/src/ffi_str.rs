@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::marker::PhantomData;
+use std::os::raw::c_char;
 
 use crate::ffi;
 
@@ -10,15 +11,17 @@ use crate::ffi;
 /// Callers pick `'a` in [`Self::from_raw`]: tie it to the owning handle, or `'static` for static strings.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct DuckDBStr<'a> {
-    raw: ffi::duckdb_v2_str,
+    ptr: *const c_char,
+    len: ffi::idx_t,
     _owner: PhantomData<&'a [u8]>,
 }
 
 impl<'a> DuckDBStr<'a> {
-    /// `raw` must be null or point to `len` UTF-8 bytes that stay valid and unchanged for `'a`.
-    pub(crate) fn from_raw(raw: ffi::duckdb_v2_str) -> Self {
+    /// `ptr` must be null or point to `len` UTF-8 bytes that stay valid and unchanged for `'a`.
+    pub(crate) fn from_raw((ptr, len): (*const c_char, ffi::idx_t)) -> Self {
         Self {
-            raw,
+            ptr,
+            len,
             _owner: PhantomData,
         }
     }
@@ -39,14 +42,14 @@ impl<'a> DuckDBStr<'a> {
 
     /// Return the bytes, or `None` for a null pointer with nonzero length.
     pub(crate) fn as_bytes(&self) -> Option<&'a [u8]> {
-        if self.raw.len == 0 {
+        if self.len == 0 {
             return Some(&[]);
         }
-        if self.raw.ptr.is_null() {
+        if self.ptr.is_null() {
             return None;
         }
         // SAFETY: `from_raw` requires `len` bytes valid for `'a`.
-        Some(unsafe { std::slice::from_raw_parts(self.raw.ptr.cast(), self.raw.len as usize) })
+        Some(unsafe { std::slice::from_raw_parts(self.ptr.cast(), self.len as usize) })
     }
 }
 
@@ -56,30 +59,12 @@ impl From<DuckDBStr<'_>> for Option<String> {
     }
 }
 
-impl<'a> From<&'a str> for DuckDBStr<'a> {
-    fn from(value: &str) -> Self {
-        DuckDBStr::from_raw(ffi::duckdb_v2_str {
-            ptr: value.as_ptr().cast(),
-            len: value.len() as ffi::idx_t,
-        })
-    }
-}
-
-impl<'a> From<&'a String> for DuckDBStr<'a> {
-    fn from(value: &String) -> Self {
-        DuckDBStr::from_raw(ffi::duckdb_v2_str {
-            ptr: value.as_ptr().cast(),
-            len: value.len() as ffi::idx_t,
-        })
-    }
-}
-
-/// Build a C string argument from bytes that need not be UTF-8, e.g. BLOB data.
-pub(crate) fn bytes_arg(bytes: &[u8]) -> ffi::duckdb_v2_str {
-    ffi::duckdb_v2_str {
-        ptr: bytes.as_ptr().cast(),
-        len: bytes.len() as ffi::idx_t,
-    }
+/// Split strings into the parallel pointer and length arrays the C API takes; the pointers borrow from `items`.
+pub(crate) fn str_arrays<'a>(items: impl IntoIterator<Item = &'a str>) -> (Vec<*const c_char>, Vec<ffi::idx_t>) {
+    items
+        .into_iter()
+        .map(|item| (item.as_ptr().cast(), item.len() as ffi::idx_t))
+        .unzip()
 }
 
 /// Return the bytes of a `duckdb_v2_bytes` read from a vector.
@@ -101,14 +86,10 @@ pub(crate) fn bytes_view(value: &ffi::duckdb_v2_bytes) -> &[u8] {
 #[cfg(test)]
 mod tests {
     use super::DuckDBStr;
-    use crate::ffi;
 
     #[test]
     fn canonical_empty_view_is_empty() {
-        let text = DuckDBStr::from_raw(ffi::duckdb_v2_str {
-            ptr: std::ptr::null(),
-            len: 0,
-        });
+        let text = DuckDBStr::from_raw((std::ptr::null(), 0));
         assert_eq!(text.as_bytes(), Some(b"".as_slice()));
         assert_eq!(text.as_str(), Some(""));
         assert_eq!(text.to_string_lossy().as_deref(), Some(""));

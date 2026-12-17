@@ -171,12 +171,18 @@ impl Value {
                 create_value!(ffi::duckdb_v2_value_create_uhugeint, factory.raw(), &value)
             }
             ValueInput::Varchar(value) => {
-                create_value!(ffi::duckdb_v2_value_create_varchar, factory.raw(), &value.into())
+                create_value!(
+                    ffi::duckdb_v2_value_create_varchar,
+                    factory.raw(),
+                    value.as_ptr().cast(),
+                    value.len() as u64
+                )
             }
             ValueInput::Blob(value) => create_value!(
                 ffi::duckdb_v2_value_create_blob,
                 factory.raw(),
-                &crate::ffi_str::bytes_arg(value)
+                value.as_ptr().cast(),
+                value.len() as u64
             ),
             ValueInput::Type(logical_type) => {
                 create_value!(ffi::duckdb_v2_value_create_type, factory.raw(), logical_type.raw())
@@ -213,20 +219,22 @@ impl Value {
                     ffi::duckdb_v2_value_create_decimal,
                     factory.raw(),
                     &hugeint(value),
-                    width,
-                    scale
+                    width.into(),
+                    scale.into()
                 )
             }
             ValueInput::Uuid(value) => create_value!(ffi::duckdb_v2_value_create_uuid, factory.raw(), &hugeint(value)),
             ValueInput::Bit(value) => create_value!(
                 ffi::duckdb_v2_value_create_bit,
                 factory.raw(),
-                &crate::ffi_str::bytes_arg(value)
+                value.as_ptr().cast(),
+                value.len() as u64
             ),
             ValueInput::BigNum(value) => create_value!(
                 ffi::duckdb_v2_value_create_bignum,
                 factory.raw(),
-                &crate::ffi_str::bytes_arg(value)
+                value.as_ptr().cast(),
+                value.len() as u64
             ),
             ValueInput::List { child_type, children } => {
                 let children = value_handles(children);
@@ -250,12 +258,13 @@ impl Value {
             }
             ValueInput::Struct { names, children } => {
                 check_same_len("STRUCT names and children", names.len(), children.len())?;
-                let names = names.iter().map(|name| (*name).into()).collect::<Vec<_>>();
+                let (name_ptrs, name_lengths) = crate::ffi_str::str_arrays(names.iter().copied());
                 let children = value_handles(children);
                 create_value!(
                     ffi::duckdb_v2_value_create_struct,
                     factory.raw(),
-                    names.as_ptr(),
+                    name_ptrs.as_ptr(),
+                    name_lengths.as_ptr(),
                     children.as_ptr(),
                     children.len() as u64
                 )

@@ -416,8 +416,8 @@ impl ToValue for DecimalValue {
 
 impl FromValue for DecimalValue {
     fn _get_inner(value: &Value) -> Result<Self> {
-        let mut width: u8 = 0;
-        let mut scale: u8 = 0;
+        let mut width: u32 = 0;
+        let mut scale: u32 = 0;
 
         check_api_call!(
             ffi::duckdb_v2_value_get_decimal,
@@ -428,8 +428,8 @@ impl FromValue for DecimalValue {
         )
         .map(|raw| Self {
             value: crate::value::from_hugeint(raw),
-            width,
-            scale,
+            width: width as u8,
+            scale: scale as u8,
         })
     }
 }
