@@ -324,7 +324,8 @@ mod tests {
             let vec = chunk.get_vector_at::<TimestampValue>(0)?;
             let val = *(vec.reader()?.get(0)?.unwrap());
             let timestamp = Option::<::chrono::NaiveDateTime>::from(val).unwrap();
-            assert_eq!(timestamp, naive("1992-09-20 11:30:00.123456"));
+            // DuckDB rounds digits beyond microsecond precision.
+            assert_eq!(timestamp, naive("1992-09-20 11:30:00.123457"));
         }
         {
             let mut result = conn.query("SELECT TIMESTAMP_MS '1992-09-20 11:30:00.123456789';", Parameters::None)?;
@@ -353,7 +354,7 @@ mod tests {
             let timestamp = Option::<::chrono::DateTime<::chrono::Utc>>::from(val).unwrap();
             assert_eq!(
                 timestamp,
-                ::chrono::DateTime::parse_from_rfc3339("1992-09-20T11:30:00.123456Z")
+                ::chrono::DateTime::parse_from_rfc3339("1992-09-20T11:30:00.123457Z")
                     .unwrap()
                     .with_timezone(&::chrono::Utc)
             );
@@ -369,7 +370,7 @@ mod tests {
             let timestamp = Option::<::chrono::DateTime<::chrono::Utc>>::from(val).unwrap();
             assert_eq!(
                 timestamp,
-                ::chrono::DateTime::parse_from_rfc3339("1992-09-20T12:30:00.123456+01:00")
+                ::chrono::DateTime::parse_from_rfc3339("1992-09-20T12:30:00.123457+01:00")
                     .unwrap()
                     .with_timezone(&::chrono::Utc)
             );

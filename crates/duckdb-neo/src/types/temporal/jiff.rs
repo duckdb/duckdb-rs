@@ -335,7 +335,8 @@ mod tests {
             let chunk = result.next_chunk()?.unwrap();
             let vec = chunk.get_vector_at::<TimestampValue>(0)?;
             let value = Option::<civil::DateTime>::from(*vec.reader()?.get(0)?.unwrap()).unwrap();
-            assert_eq!(value, datetime("1992-09-20 11:30:00.123456"));
+            // DuckDB rounds digits beyond microsecond precision.
+            assert_eq!(value, datetime("1992-09-20 11:30:00.123457"));
         }
         {
             let mut result = conn.query("SELECT TIMESTAMP_MS '1992-09-20 11:30:00.123456789';", Parameters::None)?;
@@ -359,7 +360,7 @@ mod tests {
             let chunk = result.next_chunk()?.unwrap();
             let vec = chunk.get_vector_at::<TimestampTzValue>(0)?;
             let value = Option::<Timestamp>::from(*vec.reader()?.get(0)?.unwrap()).unwrap();
-            assert_eq!(value, timestamp("1992-09-20T11:30:00.123456Z"));
+            assert_eq!(value, timestamp("1992-09-20T11:30:00.123457Z"));
         }
         {
             let mut result = conn.query(
