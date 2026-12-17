@@ -82,6 +82,7 @@ pub use crate::{
     inner_connection::InterruptHandle,
     params::{Params, ParamsFromIter, params_from_iter},
     progress::{ProgressHandle, QueryProgress},
+    result_type::ResultType,
     row::{AndThenRows, Map, MappedRows, Row, RowIndex, Rows},
     statement::Statement,
     statement_type::StatementType,
@@ -123,6 +124,7 @@ mod pragma;
 #[cfg(feature = "r2d2")]
 mod r2d2;
 mod raw_statement;
+mod result_type;
 mod row;
 mod statement;
 mod statement_type;
