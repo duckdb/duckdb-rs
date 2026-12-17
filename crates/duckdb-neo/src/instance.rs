@@ -2,30 +2,89 @@
 
 use std::{
     borrow::Borrow,
-    sync::{Arc, Mutex, OnceLock},
+    ffi::c_void,
+    sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
 use crate::{
-    AsRaw, DropHandle, Factory, Result, check_api_call,
+    AsRaw, DropHandle, Error, Factory, Result,
+    builder_helpers::handle_unwind,
+    check_api_call,
     connection::{Config, Connection, HasFactory},
     environment::{Environment, EnvironmentHandle, StorageLocation},
     ffi,
     raw::RawExt,
 };
 
+unsafe extern "C" fn open_shared_init_callback<F: FnOnce(&Instance) -> Result<()>>(
+    instance: ffi::duckdb_v2_instance_handle,
+    user_data: *mut c_void,
+    err: *mut ffi::duckdb_v2_error_info_handle,
+) {
+    handle_unwind(
+        || {
+            // SAFETY: `user_data` is the `OpenSharedInit<F>` of the `open_shared_init` call that is running.
+            let state = unsafe { &mut *user_data.cast::<OpenSharedInit<'_, F>>() };
+            let init = state
+                .init
+                .take()
+                .ok_or_else(|| Error::api_error("the init callback of open_shared_init ran twice"))?;
+            let lent = LentInstance(Instance::from_handle(InstanceHandle {
+                handle: instance,
+                _env: state.environment.handle.clone(),
+                owned: false,
+            }));
+            init(&lent.0)
+        },
+        err,
+    );
+}
+
+struct OpenSharedInit<'env, F> {
+    init: Option<F>,
+    environment: &'env Environment,
+}
+
+/// The instance an `open_shared_init` callback borrows, which DuckDB frees when the callback returns.
+///
+/// Its handle is cleared then, so that a clone kept past the callback, e.g. by a connection pool,
+/// gets an error instead of using the freed handle.
+struct LentInstance(Instance);
+
+impl Drop for LentInstance {
+    fn drop(&mut self) {
+        self.0.handle.lock().unwrap_or_else(PoisonError::into_inner).handle = std::ptr::null_mut();
+    }
+}
+
 /// A shared handle to a DuckDB instance.
-#[derive(Debug, DropHandle)]
-#[drop_handle(ffi::duckdb_v2_instance_destroy)]
+#[derive(Debug)]
 pub struct InstanceHandle {
     /// The DuckDB instance handle.
     pub(crate) handle: ffi::duckdb_v2_instance_handle,
 
     /// The environment kept alive by this instance.
     pub(crate) _env: Arc<EnvironmentHandle>,
+
+    owned: bool,
 }
 
 // SAFETY: an instance handle may be used and destroyed on any thread.
 unsafe impl Send for InstanceHandle {}
+
+impl Drop for InstanceHandle {
+    fn drop(&mut self) {
+        if !self.owned {
+            return;
+        }
+        // SAFETY: the wrapper owns the handle, and nothing uses it after drop.
+        let code = unsafe { ffi::duckdb_v2_instance_destroy(&mut self.handle) };
+        assert!(
+            code == ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_NONE,
+            "Failed to destroy InstanceHandle: {code:?}"
+        );
+    }
+}
 
 #[derive(Debug, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_attach_options_destroy)]
@@ -81,7 +140,7 @@ impl InstanceBuilder {
         let environment = environment.borrow();
         let (names, name_lengths) = crate::ffi_str::str_arrays(self.options.iter().map(|(key, _)| key.as_str()));
         let (values, value_lengths) = crate::ffi_str::str_arrays(self.options.iter().map(|(_, value)| value.as_str()));
-        let handle = check_api_call!(
+        check_api_call!(
             ffi::duckdb_v2_instance_create_with_options,
             environment.handle.handle,
             names.as_ptr(),
@@ -90,14 +149,56 @@ impl InstanceBuilder {
             value_lengths.as_ptr(),
             self.options.len() as u64,
             RET
-        )?;
-        Ok(Instance {
-            handle: Arc::new(Mutex::new(InstanceHandle {
-                handle,
-                _env: environment.handle.clone(),
-            })),
-            factory: OnceLock::new(),
-        })
+        )
+        .map(|handle| Instance::owned(handle, environment))
+    }
+
+    /// Open `location` in the instance of `environment` that has it open, or else in a new one with these options.
+    /// An instance with other startup options fails with `ResourceInUse`; `InMemory` always opens a new instance.
+    pub fn open_shared(self, environment: impl Borrow<Environment>, location: StorageLocation) -> Result<Instance> {
+        self.open_shared_internal::<fn(&Instance) -> Result<()>>(environment.borrow(), location, None)
+    }
+
+    /// Like [`Self::open_shared`], running `init` on a new instance before any other call can share it.
+    /// `init` borrows the instance and must not open `location` again, which would wait for `init` to return.
+    pub fn open_shared_init<F: FnOnce(&Instance) -> Result<()>>(
+        self,
+        environment: impl Borrow<Environment>,
+        location: StorageLocation,
+        init: F,
+    ) -> Result<Instance> {
+        self.open_shared_internal(environment.borrow(), location, Some(init))
+    }
+
+    fn open_shared_internal<F: FnOnce(&Instance) -> Result<()>>(
+        self,
+        environment: &Environment,
+        location: StorageLocation,
+        init: Option<F>,
+    ) -> Result<Instance> {
+        let (names, name_lengths) = crate::ffi_str::str_arrays(self.options.iter().map(|(key, _)| key.as_str()));
+        let (values, value_lengths) = crate::ffi_str::str_arrays(self.options.iter().map(|(_, value)| value.as_str()));
+        let path = location.as_str();
+        let callback: ffi::duckdb_v2_instance_init_callback_fn = match init {
+            Some(_) => Some(open_shared_init_callback::<F>),
+            None => None,
+        };
+        let mut state = OpenSharedInit { init, environment };
+        check_api_call!(
+            ffi::duckdb_v2_instance_open_shared,
+            environment.handle.handle,
+            path.as_ptr().cast(),
+            path.len() as u64,
+            names.as_ptr(),
+            name_lengths.as_ptr(),
+            values.as_ptr(),
+            value_lengths.as_ptr(),
+            self.options.len() as u64,
+            callback,
+            (&raw mut state).cast::<c_void>(),
+            RET
+        )
+        .map(|handle| Instance::owned(handle, environment))
     }
 }
 
@@ -243,6 +344,21 @@ impl HasFactory for Instance {
 }
 
 impl Instance {
+    fn owned(handle: ffi::duckdb_v2_instance_handle, environment: &Environment) -> Self {
+        Self::from_handle(InstanceHandle {
+            handle,
+            _env: environment.handle.clone(),
+            owned: true,
+        })
+    }
+
+    fn from_handle(handle: InstanceHandle) -> Self {
+        Self {
+            handle: Arc::new(Mutex::new(handle)),
+            factory: OnceLock::new(),
+        }
+    }
+
     /// Create an empty instance with default startup options.
     /// Accepts either an owned or borrowed environment, which the instance keeps alive.
     pub fn new(environment: impl Borrow<Environment>) -> Result<Self> {
