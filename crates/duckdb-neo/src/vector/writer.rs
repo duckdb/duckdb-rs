@@ -690,7 +690,12 @@ fn writable_buffers<T: NativeElement>(vector: &Vector<'_, T>) -> Result<(*mut st
     // A flat view borrows the buffers `get_data_mutable` and `flat_get_validity_mutable` return once the
     // mask exists, so one call replaces both, and a missing mask stays unallocated.
     let view = check_api_call!(ffi::duckdb_v2_vector_get_view, vector.raw(), RET)?;
-    Ok((view.data.cast_mut(), view.validity.cast_mut()))
+    let data = match view.data.cast_mut() {
+        // DuckDB allocates a vector's data lazily, on the first mutable access.
+        data if data.is_null() => check_api_call!(ffi::duckdb_v2_vector_get_data_mutable, vector.raw(), RET)?,
+        data => data,
+    };
+    Ok((data, view.validity.cast_mut()))
 }
 
 fn writable_validity<T: NativeElement>(vector: &mut Vector<'_, T>) -> Result<*mut u64> {
