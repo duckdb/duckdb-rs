@@ -415,17 +415,11 @@ impl LogicalTypeHandle {
     }
 
     pub(crate) fn contains_type_id(&self, id: LogicalTypeId) -> bool {
-        if self.id() == id {
-            return true;
-        }
+        self.contains(&|logical_type| logical_type.id() == id)
+    }
 
-        for idx in 0..self.num_children() {
-            if self.child(idx).contains_type_id(id) {
-                return true;
-            }
-        }
-
-        false
+    pub(crate) fn contains(&self, predicate: &dyn Fn(&Self) -> bool) -> bool {
+        predicate(self) || (0..self.num_children()).any(|idx| self.child(idx).contains(predicate))
     }
 
     /// Alias of the logical type.
