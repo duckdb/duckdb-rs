@@ -83,6 +83,7 @@ pub mod replacement_scan;
 pub mod scalar;
 pub mod schema;
 pub mod signature;
+pub mod state;
 pub mod statement;
 pub mod stats;
 pub mod table_function;

@@ -301,6 +301,59 @@ macro_rules! callback_trampoline {
 
         Some(trampoline::<$generic>)
     }};
+    // A bare `context` in `args` marks where the context handle goes; `err = none` is for callbacks that cannot
+    // fail, whose errors and panics are dropped.
+    (
+        $generic:ident = $bound:path,
+        $(err = $no_err:ident,)?
+        args = ($($args:tt)*),
+        exec = $exec:ident $(,)?
+    ) => {
+        $crate::builder_helpers::callback_trampoline!(@munch [$generic, $bound, $exec, [$($no_err)?]] [] [] [] $($args)*)
+    };
+    (@munch $meta:tt [$($params:tt)*] [$($calls:tt)*] [] $context:ident $(, $($rest:tt)*)?) => {
+        $crate::builder_helpers::callback_trampoline!(
+            @munch $meta
+            [$($params)* $context: $crate::ffi::duckdb_v2_context_handle,]
+            [$($calls)* &$context,]
+            [$context]
+            $($($rest)*)?
+        )
+    };
+    (@munch $meta:tt [$($params:tt)*] [$($calls:tt)*] $found:tt $arg:ident: $arg_type:ty $(, $($rest:tt)*)?) => {
+        $crate::builder_helpers::callback_trampoline!(
+            @munch $meta [$($params)* $arg: $arg_type,] [$($calls)* $arg,] $found $($($rest)*)?
+        )
+    };
+    (@munch [$generic:ident, $bound:path, $exec:ident, []] [$($params:tt)*] [$($calls:tt)*] [$context:ident]) => {{
+        unsafe extern "C" fn trampoline<$generic: $bound>(
+            $($params)*
+            err: *mut $crate::ffi::duckdb_v2_error_info_handle,
+        ) {
+            $crate::builder_helpers::handle_unwind(
+                || -> $crate::Result<()> {
+                    let $context = unsafe { <$crate::connection::Context as $crate::raw::FromRaw>::from_raw($context) };
+                    $exec::<$generic>($($calls)*)
+                },
+                err,
+            );
+        }
+
+        Some(trampoline::<$generic>)
+    }};
+    (@munch [$generic:ident, $bound:path, $exec:ident, [none]] [$($params:tt)*] [$($calls:tt)*] [$context:ident]) => {{
+        unsafe extern "C" fn trampoline<$generic: $bound>($($params)*) {
+            $crate::builder_helpers::handle_unwind(
+                || -> $crate::Result<()> {
+                    let $context = unsafe { <$crate::connection::Context as $crate::raw::FromRaw>::from_raw($context) };
+                    $exec::<$generic>($($calls)*)
+                },
+                ::std::ptr::null_mut(),
+            );
+        }
+
+        Some(trampoline::<$generic>)
+    }};
 }
 
 macro_rules! register_callback {
