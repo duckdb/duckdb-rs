@@ -378,6 +378,30 @@ mod test {
     }
 
     #[test]
+    fn test_geography_type() -> crate::Result<()> {
+        let conn = Environment::new()?.open(StorageLocation::InMemory)?.connect()?;
+
+        let plain = LogicalType::from_text(&conn, "GEOGRAPHY")?;
+        assert_eq!(plain.id()?, LogicalTypeID::Geography);
+        assert_eq!(plain.to_text()?, "GEOGRAPHY");
+        assert_eq!(plain.param_count()?, 0);
+
+        let crs = LogicalType::from_text(&conn, "GEOGRAPHY('OGC:CRS84')")?;
+        assert_eq!(crs.id()?, LogicalTypeID::Geography);
+        assert_eq!(crs.to_text()?, "GEOGRAPHY('OGC:CRS84')");
+        assert_eq!(crs.param_count()?, 1);
+        assert_eq!(crs.get_param(0)?.1.get::<String>()?.as_deref(), Some("OGC:CRS84"));
+        assert_ne!(plain, crs);
+
+        let schema = conn
+            .query("SELECT 'POINT (1 2)'::GEOGRAPHY AS g", Parameters::None)?
+            .schema()?;
+        assert_eq!(schema.name(0)?, "g");
+        assert_eq!(schema.field_type(0)?, plain);
+        Ok(())
+    }
+
+    #[test]
     fn test_logical_type_alias() -> crate::Result<()> {
         let env = Environment::new()?;
         let instance = env.open(StorageLocation::InMemory)?;
