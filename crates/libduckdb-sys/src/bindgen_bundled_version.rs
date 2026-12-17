@@ -115,6 +115,8 @@ pub const DUCKDB_TYPE_DUCKDB_TYPE_GEOMETRY: DUCKDB_TYPE = 40;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_VARIANT: DUCKDB_TYPE = 41;
 #[doc = "! duckdb_timestamp (nanoseconds)"]
 pub const DUCKDB_TYPE_DUCKDB_TYPE_TIMESTAMP_TZ_NS: DUCKDB_TYPE = 42;
+#[doc = "! GEOGRAPHY type, WKB blob with spherical edges"]
+pub const DUCKDB_TYPE_DUCKDB_TYPE_GEOGRAPHY: DUCKDB_TYPE = 43;
 #[doc = " An enum over DuckDB's internal types.\n\n history:\n - stable: v0.1.0"]
 pub type DUCKDB_TYPE = ::std::os::raw::c_uint;
 pub const duckdb_pending_state_DUCKDB_PENDING_RESULT_READY: duckdb_pending_state = 0;
@@ -350,7 +352,7 @@ pub struct duckdb_uhugeint {
     pub lower: u64,
     pub upper: u64,
 }
-#[doc = " DECIMAL is composed of a width and a scale. Value is stored in a HUGEINT.\n\n history:\n - stable: v0.3.3"]
+#[doc = " DECIMAL is composed of a width and a scale. Value is stored in a HUGEINT. Decimals wider than 38 digits store their\n value as BIGNUM; a duckdb_decimal can only carry those whose width fits in the uint8_t and whose value fits in 128\n bits, the exact value is available through the VARCHAR conversions.\n\n history:\n - stable: v0.3.3"]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct duckdb_decimal {
@@ -2068,7 +2070,7 @@ unsafe extern "C" {
     ) -> duckdb_logical_type;
 }
 unsafe extern "C" {
-    #[doc = " Creates a DECIMAL type with the specified width and scale. The resulting type should be destroyed with\n `duckdb_destroy_logical_type`.\n\n history:\n - stable: v0.3.3\n\n @param width The width of the decimal type\n @param scale The scale of the decimal type\n @return duckdb_logical_type"]
+    #[doc = " Creates a DECIMAL type with the specified width and scale. The resulting type should be destroyed with\n `duckdb_destroy_logical_type`.\n\n The uint8_t parameters reach widths up to 255; widths above 38 create wide decimals stored as BIGNUM.\n\n history:\n - stable: v0.3.3\n\n @param width The width of the decimal type\n @param scale The scale of the decimal type\n @return duckdb_logical_type"]
     pub fn duckdb_create_decimal_type(width: u8, scale: u8) -> duckdb_logical_type;
 }
 unsafe extern "C" {
@@ -2076,15 +2078,15 @@ unsafe extern "C" {
     pub fn duckdb_get_type_id(type_: duckdb_logical_type) -> duckdb_type;
 }
 unsafe extern "C" {
-    #[doc = " Retrieves the width of a decimal type.\n\n history:\n - stable: v0.3.3\n\n @param type The logical type object\n @return uint8_t"]
+    #[doc = " Retrieves the width of a decimal type.\n\n The uint8_t reaches widths up to 255; a wider decimal reports 0, its values are best read through their VARCHAR\n conversion.\n\n history:\n - stable: v0.3.3\n\n @param type The logical type object\n @return uint8_t"]
     pub fn duckdb_decimal_width(type_: duckdb_logical_type) -> u8;
 }
 unsafe extern "C" {
-    #[doc = " Retrieves the scale of a decimal type.\n\n history:\n - stable: v0.3.3\n\n @param type The logical type object\n @return uint8_t"]
+    #[doc = " Retrieves the scale of a decimal type.\n\n Reports 0 for a decimal whose width does not fit in a uint8_t, like `duckdb_decimal_width`.\n\n history:\n - stable: v0.3.3\n\n @param type The logical type object\n @return uint8_t"]
     pub fn duckdb_decimal_scale(type_: duckdb_logical_type) -> u8;
 }
 unsafe extern "C" {
-    #[doc = " Retrieves the internal storage type of a decimal type.\n\n history:\n - stable: v0.3.3\n\n @param type The logical type object\n @return duckdb_type"]
+    #[doc = " Retrieves the internal storage type of a decimal type.\n\n Decimals of up to 38 digits are stored as SMALLINT, INTEGER, BIGINT or HUGEINT. Wider decimals store their unscaled\n value as BIGNUM, which is what their vectors hold.\n\n history:\n - stable: v0.3.3\n\n @param type The logical type object\n @return duckdb_type"]
     pub fn duckdb_decimal_internal_type(type_: duckdb_logical_type) -> duckdb_type;
 }
 unsafe extern "C" {
@@ -2156,7 +2158,7 @@ unsafe extern "C" {
     ) -> duckdb_state;
 }
 unsafe extern "C" {
-    #[doc = " Gets the CRS (Coordinate Reference System) of a GEOMETRY type. Result must be freed with `duckdb_free`.\n\n history:\n - unstable: v1.5.2\n - stable: v1.5.6\n\n @param type The GEOMETRY type.\n @return char*"]
+    #[doc = " Gets the CRS (Coordinate Reference System) of a GEOMETRY or GEOGRAPHY type. Result must be freed with `duckdb_free`.\n\n history:\n - unstable: v1.5.2\n - stable: v1.5.6\n\n @param type The GEOMETRY or GEOGRAPHY type.\n @return char*"]
     pub fn duckdb_geometry_type_get_crs(type_: duckdb_logical_type) -> *mut ::std::os::raw::c_char;
 }
 unsafe extern "C" {
@@ -3136,7 +3138,7 @@ unsafe extern "C" {
     pub fn duckdb_create_bignum(input: duckdb_bignum) -> duckdb_value;
 }
 unsafe extern "C" {
-    #[doc = " Creates a DECIMAL value from a duckdb_decimal\n\n history:\n - stable: v1.2.0\n\n @param input The duckdb_decimal value\n @return duckdb_value"]
+    #[doc = " Creates a DECIMAL value from a duckdb_decimal. The uint8_t fields of a duckdb_decimal reach widths up to 255 digits;\n widths above 38 create a wide decimal whose unscaled value is the 128-bit value of the duckdb_decimal.\n\n history:\n - stable: v1.2.0\n\n @param input The duckdb_decimal value\n @return duckdb_value"]
     pub fn duckdb_create_decimal(input: duckdb_decimal) -> duckdb_value;
 }
 unsafe extern "C" {
@@ -3252,7 +3254,7 @@ unsafe extern "C" {
     pub fn duckdb_get_bignum(val: duckdb_value) -> duckdb_bignum;
 }
 unsafe extern "C" {
-    #[doc = " Returns the duckdb_decimal value of the given value.\n\n history:\n - stable: v1.2.0\n\n @param val A duckdb_value containing a DECIMAL\n @return duckdb_decimal"]
+    #[doc = " Returns the duckdb_decimal value of the given value. A decimal wider than 38 digits is only representable when its\n unscaled value fits in 128 bits; use `duckdb_get_varchar` for the exact value otherwise.\n\n history:\n - stable: v1.2.0\n\n @param val A duckdb_value containing a DECIMAL\n @return duckdb_decimal"]
     pub fn duckdb_get_decimal(val: duckdb_value) -> duckdb_decimal;
 }
 unsafe extern "C" {

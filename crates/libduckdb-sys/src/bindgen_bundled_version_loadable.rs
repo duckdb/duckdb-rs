@@ -115,6 +115,8 @@ pub const DUCKDB_TYPE_DUCKDB_TYPE_GEOMETRY: DUCKDB_TYPE = 40;
 pub const DUCKDB_TYPE_DUCKDB_TYPE_VARIANT: DUCKDB_TYPE = 41;
 #[doc = "! duckdb_timestamp (nanoseconds)"]
 pub const DUCKDB_TYPE_DUCKDB_TYPE_TIMESTAMP_TZ_NS: DUCKDB_TYPE = 42;
+#[doc = "! GEOGRAPHY type, WKB blob with spherical edges"]
+pub const DUCKDB_TYPE_DUCKDB_TYPE_GEOGRAPHY: DUCKDB_TYPE = 43;
 #[doc = " An enum over DuckDB's internal types.\n\n history:\n - stable: v0.1.0"]
 pub type DUCKDB_TYPE = ::std::os::raw::c_uint;
 pub const duckdb_pending_state_DUCKDB_PENDING_RESULT_READY: duckdb_pending_state = 0;
@@ -350,7 +352,7 @@ pub struct duckdb_uhugeint {
     pub lower: u64,
     pub upper: u64,
 }
-#[doc = " DECIMAL is composed of a width and a scale. Value is stored in a HUGEINT.\n\n history:\n - stable: v0.3.3"]
+#[doc = " DECIMAL is composed of a width and a scale. Value is stored in a HUGEINT. Decimals wider than 38 digits store their\n value as BIGNUM; a duckdb_decimal can only carry those whose width fits in the uint8_t and whose value fits in 128\n bits, the exact value is available through the VARCHAR conversions.\n\n history:\n - stable: v0.3.3"]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct duckdb_decimal {

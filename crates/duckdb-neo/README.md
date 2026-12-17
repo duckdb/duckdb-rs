@@ -138,6 +138,10 @@ If you encounter any shortcomings in the bindings that force an `libduckdb-sys` 
 `duckdb-neo` can also be used to write DuckDB extensions, loadable with `LOAD` or statically linked
 into a binary. See [extensions.md](extensions.md) or the [extension template](https://github.com/duckdb/extension-template-rs).
 
+## Versioning
+
+`duckdb-neo` follows the `duckdb` crate's versioning with a `0.` major version: `0.20001.x` targets DuckDB `v2.0.1`. Betas of the next DuckDB version, such as `0.20100.0-beta.N`, are published from the `main` branch and may break the API between betas, so pin them exactly (`"=0.20100.0-beta.N"`). See the [duckdb-rs README](https://github.com/duckdb/duckdb-rs#versioning) for details.
+
 ## Rust version compatibility
 
 `duckdb-neo` shares its MSRV (minimum supported Rust version) and update policy with the `duckdb` crate. It is currently Rust 1.88.

@@ -7,8 +7,47 @@ env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: full
 jobs:
+  check:
+    name: Check release tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # Betas of the next DuckDB version come from main; stable releases come
+      # from release branches.
+      - name: Match the tag to the crate versions and branch
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          neo_version=$(python3 -c 'import tomllib; print(tomllib.load(open("crates/duckdb-neo/Cargo.toml", "rb"))["package"]["version"])')
+          if [[ "${TAG}" != "v${version}" ]]; then
+            echo "::error::Tag ${TAG} does not match the workspace version ${version}"
+            exit 1
+          fi
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          on_main=false
+          git merge-base --is-ancestor "${GITHUB_SHA}" origin/main && on_main=true
+          if [[ "${version}" == *-* || "${neo_version}" == *-* ]]; then
+            if [[ "${version}" != *-* || "${neo_version}" != *-* ]]; then
+              echo "::error::Workspace ${version} and duckdb-neo ${neo_version} must both be prereleases or both be stable"
+              exit 1
+            fi
+            if [[ "${on_main}" != true ]]; then
+              echo "::error::Prerelease ${version} must be tagged on main"
+              exit 1
+            fi
+          elif [[ "${on_main}" == true ]]; then
+            echo "::error::main only publishes prereleases; tag ${version} on its release branch"
+            exit 1
+          fi
+
   ci:
     name: CI
+    needs: check
     uses: ./.github/workflows/rust.yaml
 
   release:
@@ -31,4 +70,5 @@ jobs:
           ignore-unpublished-changes: true
 
 # NOTE: After running this action, manually create a new release via https://github.com/duckdb/duckdb-rs/releases/new
+# (mark beta releases as a pre-release).
 # TODO: Automate the entire release process
