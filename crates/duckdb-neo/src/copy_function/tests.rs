@@ -7,8 +7,8 @@ use crate::{
     copy_function::{
         CopyFromBindInput, CopyFromCardinality, CopyFromExecInput, CopyFromFunctionCallbacks, CopyFromInitGlobalInput,
         CopyFromInitLocalInput, CopyFunctionBuilder, CopyToBatchInput, CopyToBatchSizeInput, CopyToBindInput,
-        CopyToFinalizeInput, CopyToFlushInput, CopyToFunctionCallbacks, CopyToInitInput, CopyToStatistics,
-        CopyToStatisticsCallbacks, CopyToStatisticsInput,
+        CopyToFileSizeCallbacks, CopyToFileSizeInput, CopyToFinalizeInput, CopyToFlushInput, CopyToFunctionCallbacks,
+        CopyToInitInput, CopyToStatistics, CopyToStatisticsCallbacks, CopyToStatisticsInput,
     },
     data_chunk::DataChunk,
     environment::{Environment, StorageLocation},
@@ -661,6 +661,12 @@ impl CopyToFunctionCallbacks for EchoFormat {
     }
 }
 
+impl CopyToFileSizeCallbacks for EchoFormat {
+    fn file_size(&self, input: CopyToFileSizeInput<'_, Self>) -> crate::Result<usize> {
+        Ok(input.init_data()?.lock().unwrap().tell()? as usize)
+    }
+}
+
 impl CopyFromFunctionCallbacks for EchoFormat {
     type BindData = ();
     type LocalState = usize;
@@ -847,5 +853,49 @@ pub fn test_copy_file_extension() -> crate::Result<()> {
         "0,2,"
     );
 
+    Ok(())
+}
+
+#[test]
+fn test_copy_file_size_rotates_files() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    conn.execute("SET threads = 1", Parameters::None)?;
+
+    CopyFunctionBuilder::new("echo_sized", EchoFormat)
+        .with_fallback_extension("echo")
+        .with_file_size()
+        .register(&conn)?;
+    CopyFunctionBuilder::new("echo_unsized", EchoFormat).register(&conn)?;
+
+    let dir = TempDir::new("copy_file_size");
+    let copy = |format: &str, target: &str| {
+        conn.execute(
+            format!(
+                "COPY (SELECT i FROM range(5000) t(i)) TO '{}' (FORMAT {format}, FILE_SIZE_BYTES 10000)",
+                dir.join(target)
+            )
+            .as_str(),
+            Parameters::None,
+        )
+    };
+
+    let error = copy("echo_unsized", "unsized").unwrap_err();
+    assert!(error.message.contains("FILE_SIZE_BYTES not implemented"), "{error}");
+
+    copy("echo_sized", "sized")?;
+    let files = dir.files("sized");
+    assert!(files.len() > 1, "{files:?}");
+    let mut values = Vec::new();
+    for (index, file) in files.iter().enumerate() {
+        let output = fs::read_to_string(dir.join(&format!("sized/{file}"))).unwrap();
+        // A file rotates once the reported size reaches the limit.
+        if index + 1 < files.len() {
+            assert!(output.len() >= 10000, "{file}: {} bytes", output.len());
+        }
+        values.extend(output.split_terminator(',').map(|value| value.parse::<i64>().unwrap()));
+    }
+    values.sort();
+    assert_eq!(values, (0..5000).collect::<Vec<_>>());
     Ok(())
 }

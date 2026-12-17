@@ -8,7 +8,7 @@
 //! state, and produce output chunks. A type may implement either trait, or both
 //! to support the format's name on both sides of `COPY`. Register with
 //! [`CopyFunctionBuilder`]; opt into reporting `RETURN_STATS` statistics with
-//! [`CopyToStatisticsCallbacks`].
+//! [`CopyToStatisticsCallbacks`], and into `FILE_SIZE_BYTES` with [`CopyToFileSizeCallbacks`].
 
 use crate::{
     Result, builder_helpers::OpaqueHandle, check_api_call, connection::FunctionRegistrar, ffi,
@@ -77,7 +77,9 @@ pub use from::{
     CopyFromBindInput, CopyFromCardinality, CopyFromExecInput, CopyFromFunctionCallbacks, CopyFromInitGlobalInput,
     CopyFromInitLocalInput, CopyFromProgressInput,
 };
-pub use statistics::{CopyToStatistics, CopyToStatisticsCallbacks, CopyToStatisticsInput};
+pub use statistics::{
+    CopyToFileSizeCallbacks, CopyToFileSizeInput, CopyToStatistics, CopyToStatisticsCallbacks, CopyToStatisticsInput,
+};
 pub use to::{
     CopyToBatchInput, CopyToBatchSizeInput, CopyToBindInput, CopyToFinalizeInput, CopyToFlushInput,
     CopyToFunctionCallbacks, CopyToInitInput,
@@ -91,6 +93,7 @@ pub struct CopyFunctionBuilder<T> {
     progress: bool,
     fallback_file_extension: Option<String>,
     statistics_callback: ffi::duckdb_v2_copy_to_statistics_callback_fn,
+    file_size_callback: ffi::duckdb_v2_copy_to_file_size_callback_fn,
 }
 
 impl<T> CopyFunctionBuilder<T> {
@@ -102,6 +105,7 @@ impl<T> CopyFunctionBuilder<T> {
             progress: false,
             fallback_file_extension: None,
             statistics_callback: None,
+            file_size_callback: None,
         }
     }
 
