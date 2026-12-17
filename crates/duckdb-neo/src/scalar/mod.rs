@@ -98,7 +98,8 @@ fn exec_callback<T: ScalarCallbacks>(
     })?;
     let type_ids = bound
         .map(|bound| bound.arg_type_ids(info.cast(), exec_arg))
-        .transpose()?;
+        .transpose()?
+        .flatten();
     let row_count = check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_row_count, info, RET)? as usize;
 
     // SAFETY: DuckDB keeps the exec info and its arguments alive until this callback returns,
