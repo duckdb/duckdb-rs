@@ -239,6 +239,60 @@ impl From<FunctionProperty>
     }
 }
 
+#[repr(u32)]
+/// How a query names the rows of a table function.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TableFunctionReturnType {
+    /// The call is a table, which an alias names.
+    Table = ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_TABLE_RETURN_TYPE_TABLE as u32,
+    /// The call is a set of values, as PostgreSQL's `generate_series`: an alias of a call with a single
+    /// column names that column.
+    Set = ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_TABLE_RETURN_TYPE_SET as u32,
+}
+
+impl From<TableFunctionReturnType> for ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE {
+    fn from(value: TableFunctionReturnType) -> Self {
+        match value {
+            TableFunctionReturnType::Table => {
+                ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_TABLE_RETURN_TYPE_TABLE
+            }
+            TableFunctionReturnType::Set => {
+                ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_TABLE_RETURN_TYPE_SET
+            }
+        }
+    }
+}
+
+/// An optimizer property to apply when registering a table function.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TableFunctionProperty {
+    /// Set scan stability; defaults to [`FunctionPropertyStability::Volatile`].
+    /// [`FunctionPropertyStability::ConsistentWithinQuery`] lets the optimizer share identical scans.
+    Stability(FunctionPropertyStability),
+    /// Set how a query names the function's rows; defaults to [`TableFunctionReturnType::Table`].
+    ReturnType(TableFunctionReturnType),
+}
+
+impl From<TableFunctionProperty>
+    for (
+        ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY,
+        ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE,
+    )
+{
+    fn from(property: TableFunctionProperty) -> Self {
+        match property {
+            TableFunctionProperty::Stability(stability) => (
+                ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY::DUCKDB_V2_FUNCTION_PROPERTY_STABILITY,
+                stability.into(),
+            ),
+            TableFunctionProperty::ReturnType(return_type) => (
+                ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY::DUCKDB_V2_FUNCTION_PROPERTY_TABLE_RETURN_TYPE,
+                return_type.into(),
+            ),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,5 +377,7 @@ mod tests {
         assert_traits::<FunctionPropertyCollation>();
         assert_traits::<FunctionProperty>();
         assert_traits::<AggregateFunctionProperty>();
+        assert_traits::<TableFunctionReturnType>();
+        assert_traits::<TableFunctionProperty>();
     };
 }

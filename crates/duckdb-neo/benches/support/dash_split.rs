@@ -119,8 +119,8 @@ impl TableFunctionCallbacks for DashSplit {
         };
 
         for position in 0..info.column_count()? {
-            match info.column_index(position)? {
-                0 => {
+            match info.column_index(position)?.declared() {
+                Some(0) => {
                     let mut vector = output.get_vector_at_mut::<i64>(position)?;
                     // SAFETY: the loop below writes every row.
                     unsafe { vector.set_size_uninit(parts.len())? };
