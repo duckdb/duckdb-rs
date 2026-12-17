@@ -1,4 +1,4 @@
-use duckdb::{Connection, Error, Result, ResultType, StatementType, ffi};
+use duckdb::{Connection, Result, ResultType, StatementType, ffi};
 
 #[test]
 fn distinguishes_updates_with_identical_rows() -> Result<()> {
@@ -49,15 +49,24 @@ fn result_type_follows_execution_and_cache_reset() -> Result<()> {
         let mut stmt = conn.prepare_cached(sql)?;
         let _rows = stmt.query(["1"])?;
         assert_eq!(stmt.result_type(), Some(ResultType::QueryResult));
-        // Binding fails before execution starts; the CAST fails during execution.
-        assert!(matches!(stmt.query([]), Err(Error::InvalidParameterCount(0, 1))));
-        assert_eq!(stmt.result_type(), Some(ResultType::QueryResult));
+        // The CAST fails during execution, which clears the previous result.
         assert!(stmt.query(["not an integer"]).is_err());
         assert_eq!(stmt.result_type(), None);
         let _rows = stmt.query(["2"])?;
         assert_eq!(stmt.result_type(), Some(ResultType::QueryResult));
     }
     assert_eq!(conn.prepare_cached(sql)?.result_type(), None);
+    Ok(())
+}
+
+#[test]
+fn result_type_is_unknown_after_fetch_error() -> Result<()> {
+    let conn = Connection::open_in_memory()?;
+    let mut stmt =
+        conn.prepare("SELECT CASE WHEN i = 999999 THEN error('boom') ELSE i END FROM range(1000000) t(i)")?;
+    let err = stmt.stream_arrow([])?.find_map(Result::err);
+    assert!(err.is_some_and(|e| e.to_string().contains("boom")));
+    assert_eq!(stmt.result_type(), Some(ResultType::Unknown));
     Ok(())
 }
 

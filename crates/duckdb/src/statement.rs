@@ -47,8 +47,9 @@ impl Statement<'_> {
     ///
     /// Returns `None` before execution or when the result has been cleared.
     /// This differs from `Some(ResultType::Nothing)`, which means the statement
-    /// executed successfully but produced no output. If parameter binding
-    /// fails, execution never starts and a previous result may still be present.
+    /// executed successfully but produced no output. Once fetching from the
+    /// result fails, DuckDB no longer reports its type and this returns
+    /// `Some(ResultType::Unknown)`.
     ///
     /// After a successful [`query`](Self::query), use [`Rows::as_ref`] to inspect
     /// the result without consuming a row or executing the statement again.

@@ -4,7 +4,7 @@ use crate::ffi;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ResultType {
-    /// DuckDB reported an invalid or unrecognized result type.
+    /// DuckDB reported an unrecognized result type, or fetching the result failed.
     Unknown,
     /// The number of rows changed, as for an `INSERT` without `RETURNING`.
     ChangedRows,
