@@ -190,7 +190,9 @@ mod tests {
         pragma_function::{PragmaFunctionBuilder, PragmaQueryCallbacks, PragmaQueryInput},
         scalar::{ScalarBindCallbacks, ScalarBindInput, ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
         signature::{FunctionParameter, FunctionParameterKind, SignatureBuilder},
-        table_function::{TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks},
+        table_function::{
+            TableBindCallbacks, TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks,
+        },
         vector::{Unknown, Vector},
     };
 
@@ -318,10 +320,8 @@ mod tests {
 
     struct TableProbe(Snapshots);
 
-    impl TableFunctionCallbacks for TableProbe {
+    impl TableBindCallbacks for TableProbe {
         type BindData = ();
-        type GlobalState = ();
-        type LocalState = ();
 
         fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<()> {
             let arguments = input.arguments();
@@ -329,6 +329,11 @@ mod tests {
             input.add_result_column("x", &i32::logical_type(context)?)?;
             Ok(())
         }
+    }
+
+    impl TableFunctionCallbacks for TableProbe {
+        type GlobalState = ();
+        type LocalState = ();
 
         fn exec(
             &self,

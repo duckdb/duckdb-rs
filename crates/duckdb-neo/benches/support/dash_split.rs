@@ -9,8 +9,8 @@ use duckdb_neo::{
     data_chunk::DataChunk,
     signature::{FunctionParameter, SignatureBuilder},
     table_function::{
-        TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks, TableInitGlobalInput,
-        TableInitLocalInput,
+        TableBindCallbacks, TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks,
+        TableInitGlobalInput, TableInitLocalInput,
     },
     types::UncheckedString,
 };
@@ -27,11 +27,8 @@ pub struct SplitScan {
     cursor: Mutex<Option<(usize, usize)>>,
 }
 
-impl TableFunctionCallbacks for DashSplit {
+impl TableBindCallbacks for DashSplit {
     type BindData = SplitBind;
-    type GlobalState = SplitScan;
-    /// Byte ranges of the parts in the current chunk.
-    type LocalState = Vec<(usize, usize)>;
 
     fn bind(&self, context: &Context, info: TableBindInput<'_>) -> Result<Self::BindData> {
         let arguments = info.arguments();
@@ -60,6 +57,12 @@ impl TableFunctionCallbacks for DashSplit {
         info.set_cardinality(parts.min(limit), true)?;
         Ok(SplitBind { input, limit })
     }
+}
+
+impl TableFunctionCallbacks for DashSplit {
+    type GlobalState = SplitScan;
+    /// Byte ranges of the parts in the current chunk.
+    type LocalState = Vec<(usize, usize)>;
 
     fn init_global_state(
         &self,

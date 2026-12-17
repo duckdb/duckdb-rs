@@ -196,7 +196,8 @@ mod tests {
         expression::ExpressionType,
         signature::SignatureBuilder,
         table_function::{
-            TableBindInput, TableExecInput, TableFilterPushdownInput, TableFunctionBuilder, TableFunctionCallbacks,
+            TableBindCallbacks, TableBindInput, TableExecInput, TableFilterPushdownInput, TableFunctionBuilder,
+            TableFunctionCallbacks,
         },
     };
 
@@ -210,10 +211,8 @@ mod tests {
 
     struct TableFunctionTest;
 
-    impl TableFunctionCallbacks for TableFunctionTest {
+    impl TableBindCallbacks for TableFunctionTest {
         type BindData = ();
-        type GlobalState = ();
-        type LocalState = ();
 
         fn bind(&self, context: &Context, input: TableBindInput<'_>) -> crate::Result<Self::BindData> {
             for i in 0..3 {
@@ -222,6 +221,11 @@ mod tests {
 
             Ok(())
         }
+    }
+
+    impl TableFunctionCallbacks for TableFunctionTest {
+        type GlobalState = ();
+        type LocalState = ();
 
         fn exec(
             &self,

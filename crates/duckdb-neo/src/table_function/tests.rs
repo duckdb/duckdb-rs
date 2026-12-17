@@ -19,12 +19,12 @@ use crate::{
     signature::{FunctionParameter, SignatureBuilder},
     stats::Stats,
     table_function::{
-        ColumnIndex, OrderPreservation, ScanMetric, TableBindInput, TableClaimBatchCallbacks, TableClaimBatchInput,
-        TableExecInput, TableFilterPushdownCallbacks, TableFilterPushdownInput, TableFunctionBuilder,
-        TableFunctionCallbacks, TableInitGlobalInput, TableInitLocalInput, TableMetricsCallbacks, TableMetricsInput,
-        TablePartitionDataInput, TablePartitionInfo, TablePartitioningCallbacks, TablePartitioningInput,
-        TableProgressInput, TableStatsCallbacks, TableStatsInput, TableToStringCallbacks, TableToStringInput,
-        TableVirtualColumn,
+        ColumnIndex, OrderPreservation, ScanMetric, TableBindCallbacks, TableBindInput, TableClaimBatchCallbacks,
+        TableClaimBatchInput, TableExecInput, TableFilterPushdownCallbacks, TableFilterPushdownInput,
+        TableFunctionBuilder, TableFunctionCallbacks, TableInitGlobalInput, TableInitLocalInput, TableMetricsCallbacks,
+        TableMetricsInput, TablePartitionDataInput, TablePartitionInfo, TablePartitioningCallbacks,
+        TablePartitioningInput, TableProgressInput, TableStatsCallbacks, TableStatsInput, TableToStringCallbacks,
+        TableToStringInput, TableVirtualColumn,
     },
     types::HugeInt,
     value::{Value, ValueInput},
@@ -48,10 +48,8 @@ fn test_table_function() -> Result<()> {
         progress_called: Arc<AtomicBool>,
     }
 
-    impl TableFunctionCallbacks for MyTableFunction {
+    impl TableBindCallbacks for MyTableFunction {
         type BindData = BindData;
-        type GlobalState = GlobalStateCounter;
-        type LocalState = i32;
 
         fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
             let arguments = input.arguments();
@@ -71,6 +69,11 @@ fn test_table_function() -> Result<()> {
                 accepted_threshold: Mutex::new(None),
             })
         }
+    }
+
+    impl TableFunctionCallbacks for MyTableFunction {
+        type GlobalState = GlobalStateCounter;
+        type LocalState = i32;
 
         fn init_global_state(
             &self,
@@ -277,10 +280,8 @@ fn test_table_function_partitioning() -> Result<()> {
         local_init_calls: Arc<AtomicUsize>,
     }
 
-    impl TableFunctionCallbacks for PartitionedFunction {
+    impl TableBindCallbacks for PartitionedFunction {
         type BindData = ();
-        type GlobalState = AtomicUsize;
-        type LocalState = Option<ProducedBatch>;
 
         fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
             input.add_result_column("part", &i32::logical_type(context)?)?;
@@ -289,6 +290,11 @@ fn test_table_function_partitioning() -> Result<()> {
 
             Ok(())
         }
+    }
+
+    impl TableFunctionCallbacks for PartitionedFunction {
+        type GlobalState = AtomicUsize;
+        type LocalState = Option<ProducedBatch>;
 
         fn init_global_state(
             &self,
@@ -539,10 +545,8 @@ struct ProjectionScan {
     _lifetime: TableLifecycleToken,
 }
 
-impl TableFunctionCallbacks for ProjectionScan {
+impl TableBindCallbacks for ProjectionScan {
     type BindData = ProjectionBindData;
-    type GlobalState = TableLifecycleToken;
-    type LocalState = TableLifecycleToken;
 
     fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
         let arguments = input.arguments();
@@ -557,6 +561,11 @@ impl TableFunctionCallbacks for ProjectionScan {
             _lifetime: TableLifecycleToken::new(&self.counters[1]),
         })
     }
+}
+
+impl TableFunctionCallbacks for ProjectionScan {
+    type GlobalState = TableLifecycleToken;
+    type LocalState = TableLifecycleToken;
 
     fn init_global_state(
         &self,
@@ -713,10 +722,8 @@ struct BatchedRange {
     exec_calls: Arc<AtomicUsize>,
 }
 
-impl TableFunctionCallbacks for BatchedRange {
+impl TableBindCallbacks for BatchedRange {
     type BindData = (usize, Option<usize>);
-    type GlobalState = AtomicUsize;
-    type LocalState = Option<std::ops::Range<usize>>;
 
     fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
         let arguments = input.arguments();
@@ -727,6 +734,11 @@ impl TableFunctionCallbacks for BatchedRange {
         input.add_result_column("i", &i64::logical_type(context)?)?;
         Ok((argument(0)?.unwrap(), argument(1)?))
     }
+}
+
+impl TableFunctionCallbacks for BatchedRange {
+    type GlobalState = AtomicUsize;
+    type LocalState = Option<std::ops::Range<usize>>;
 
     fn init_global_state(
         &self,
@@ -854,15 +866,18 @@ fn test_table_function_list_output_child_starts_empty() -> Result<()> {
     #[derive(Default)]
     struct Pairs(Arc<Mutex<Vec<(usize, usize)>>>);
 
-    impl TableFunctionCallbacks for Pairs {
+    impl TableBindCallbacks for Pairs {
         type BindData = ();
-        type GlobalState = AtomicUsize;
-        type LocalState = ();
 
         fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<()> {
             input.add_result_column("l", &List::<i32>::logical_type(context)?)?;
             Ok(())
         }
+    }
+
+    impl TableFunctionCallbacks for Pairs {
+        type GlobalState = AtomicUsize;
+        type LocalState = ();
 
         fn init_global_state(
             &self,
@@ -923,10 +938,8 @@ fn test_table_function_list_output_child_starts_empty() -> Result<()> {
 fn test_table_function_bind_data_chunk_and_swapped_output() -> Result<()> {
     struct CachedRows;
 
-    impl TableFunctionCallbacks for CachedRows {
+    impl TableBindCallbacks for CachedRows {
         type BindData = Mutex<DataChunk<'static>>;
-        type GlobalState = AtomicBool;
-        type LocalState = ();
 
         fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
             input.add_result_column("v", &i32::logical_type(context)?)?;
@@ -938,6 +951,11 @@ fn test_table_function_bind_data_chunk_and_swapped_output() -> Result<()> {
             }
             Ok(Mutex::new(rows))
         }
+    }
+
+    impl TableFunctionCallbacks for CachedRows {
+        type GlobalState = AtomicBool;
+        type LocalState = ();
 
         fn init_global_state(&self, _: &Context, _input: TableInitGlobalInput<'_, Self>) -> Result<Option<AtomicBool>> {
             Ok(Some(AtomicBool::new(false)))
@@ -1000,10 +1018,8 @@ fn test_table_function_stats_callback() -> Result<()> {
         seen_columns: Arc<Mutex<Vec<usize>>>,
     }
 
-    impl TableFunctionCallbacks for NullScan {
+    impl TableBindCallbacks for NullScan {
         type BindData = i32;
-        type GlobalState = AtomicBool;
-        type LocalState = ();
 
         fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<i32> {
             let logical_type = i32::logical_type(context)?;
@@ -1011,6 +1027,11 @@ fn test_table_function_stats_callback() -> Result<()> {
             input.add_result_column("maybe_null", &logical_type)?;
             Ok(7)
         }
+    }
+
+    impl TableFunctionCallbacks for NullScan {
+        type GlobalState = AtomicBool;
+        type LocalState = ();
 
         fn init_global_state(&self, _: &Context, _input: TableInitGlobalInput<'_, Self>) -> Result<Option<AtomicBool>> {
             Ok(Some(AtomicBool::new(false)))
@@ -1110,15 +1131,18 @@ fn test_table_function_metrics_callback() -> Result<()> {
         reports: Arc<AtomicUsize>,
     }
 
-    impl TableFunctionCallbacks for MetricScan {
+    impl TableBindCallbacks for MetricScan {
         type BindData = usize;
-        type GlobalState = ScanCounters;
-        type LocalState = ();
 
         fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<usize> {
             input.add_result_column("i", &i64::logical_type(context)?)?;
             Ok(input.arguments().arg(0)?.resolved_value::<i32>()?.flatten().unwrap() as usize)
         }
+    }
+
+    impl TableFunctionCallbacks for MetricScan {
+        type GlobalState = ScanCounters;
+        type LocalState = ();
 
         fn init_global_state(&self, _: &Context, _: TableInitGlobalInput<'_, Self>) -> Result<Option<ScanCounters>> {
             Ok(Some(ScanCounters::default()))
@@ -1270,10 +1294,8 @@ struct PlanBindData {
     label: String,
 }
 
-impl TableFunctionCallbacks for PlanFunction {
+impl TableBindCallbacks for PlanFunction {
     type BindData = PlanBindData;
-    type GlobalState = AtomicBool;
-    type LocalState = ();
 
     fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
         input.add_result_column("x", &i64::logical_type(context)?)?;
@@ -1286,6 +1308,11 @@ impl TableFunctionCallbacks for PlanFunction {
             label: "the label".into(),
         })
     }
+}
+
+impl TableFunctionCallbacks for PlanFunction {
+    type GlobalState = AtomicBool;
+    type LocalState = ();
 
     fn init_global_state(
         &self,

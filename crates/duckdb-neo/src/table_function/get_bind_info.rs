@@ -21,7 +21,8 @@ use crate::{
 /// when [`TableFunctionBuilder::with_get_bind_info`] is called.
 pub trait TableGetBindInfoCallbacks: TableFunctionCallbacks {
     /// **Bind info:** report column identifiers and reader metadata through `input`.
-    /// May run multiple times per bind; report only information established by [`bind`](TableFunctionCallbacks::bind).
+    /// May run multiple times per bind; report only information established by
+    /// [`bind`](super::TableBindCallbacks::bind).
     fn bind_info(&self, context: &Context, input: TableGetBindInfoInput<'_, Self>) -> Result<()>;
 }
 
