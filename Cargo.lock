@@ -962,7 +962,6 @@ dependencies = [
  "jiff",
  "libduckdb-sys",
  "memchr",
- "once_cell",
  "paste",
  "r2d2",
  "rust_decimal",

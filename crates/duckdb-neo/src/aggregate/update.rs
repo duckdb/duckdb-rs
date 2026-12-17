@@ -50,7 +50,8 @@ pub(super) fn update_callback<T: AggregateCallbacks>(
     })?;
     let type_ids = bound
         .map(|bound| bound.arg_type_ids(info.cast(), update_arg))
-        .transpose()?;
+        .transpose()?
+        .flatten();
 
     // SAFETY: DuckDB keeps the update info and its arguments alive until this callback returns,
     // and the call site's bind data keeps its argument types.
