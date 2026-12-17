@@ -299,6 +299,20 @@ define_handle! {
     },
 }
 
+define_handle! {
+    name: CryptoProviderBuilderHandle,
+    link: CryptoProviderBuilderLink,
+    create: create_crypto_provider_handle,
+    register: register_crypto_provider_handle,
+    handle: ffi::duckdb_v2_crypto_provider_handle,
+    destroy: ffi::duckdb_v2_crypto_provider_destroy,
+    factory: ffi::duckdb_v2_crypto_provider_create,
+    registerers: {
+        Extension => ffi::duckdb_v2_extension_register_crypto_provider,
+        Instance => ffi::duckdb_v2_instance_register_crypto_provider,
+    },
+}
+
 define_handle_column_data_collection! {
     name: ColumnDataCollectionAppendStateHandle,
     link: ColumnDataCollectionAppendLink,
