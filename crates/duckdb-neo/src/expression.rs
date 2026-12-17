@@ -2,7 +2,10 @@
 
 use crate::ffi;
 
+use crate::connection::Context;
 use crate::ffi_str::DuckDBStr;
+use crate::raw::RawExt;
+use crate::stats::Stats;
 use crate::{
     Result, builder_helpers::ffi_enum_redeclaration, cast::CastMode, check_api_call, logical_type::LogicalType,
     qualified_name::QualifiedName, value::Value,
@@ -63,6 +66,22 @@ ffi_enum_redeclaration! {
     }
 }
 
+ffi_enum_redeclaration! {
+    /// What column statistics decide about a predicate, as [`Expression::check_statistics`] reports.
+    pub enum FilterPropagateResult <- ffi::DUCKDB_V2_FILTER_PROPAGATE_RESULT {
+    /// Statistics cannot prune any rows.
+    NoPruningPossible = DUCKDB_V2_FILTER_PROPAGATE_RESULT_NO_PRUNING_POSSIBLE,
+    /// Every row passes the predicate.
+    AlwaysTrue = DUCKDB_V2_FILTER_PROPAGATE_RESULT_ALWAYS_TRUE,
+    /// No row passes the predicate.
+    AlwaysFalse = DUCKDB_V2_FILTER_PROPAGATE_RESULT_ALWAYS_FALSE,
+    /// Every row passes the predicate or evaluates it to `NULL`.
+    TrueOrNull = DUCKDB_V2_FILTER_PROPAGATE_RESULT_TRUE_OR_NULL,
+    /// No row passes the predicate: each evaluates it to false or to `NULL`.
+    FalseOrNull = DUCKDB_V2_FILTER_PROPAGATE_RESULT_FALSE_OR_NULL,
+    }
+}
+
 /// A borrowed node in DuckDB's bound expression tree.
 ///
 /// The lifetime ties the node and its children to the callback data that
@@ -82,6 +101,19 @@ impl<'a> Expression<'a> {
             handle,
             _marker: std::marker::PhantomData,
         })
+    }
+
+    /// Check this predicate over one column against the statistics of that column, e.g. to skip a row group.
+    /// Every column reference in the predicate stands for the column `stats` describes.
+    pub fn check_statistics(&self, context: &Context, stats: &Stats<'_>) -> Result<FilterPropagateResult> {
+        check_api_call!(
+            ffi::duckdb_v2_expression_check_statistics,
+            context.raw(),
+            self.handle,
+            stats.raw(),
+            RET
+        )?
+        .try_into()
     }
 
     /// Return the number of child expressions.

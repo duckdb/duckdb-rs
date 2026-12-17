@@ -1,13 +1,14 @@
 use crate::{
-    DuckDBType, Parameters,
-    connection::Context,
+    DuckDBType, Parameters, ToValue,
+    connection::{Connection, Context},
     environment::{Environment, StorageLocation},
+    error::DuckDBError,
     instance::{AttachBuilder, InstanceBuilder},
     logical_type::{LogicalType, LogicalTypeID},
     signature::{FunctionParameter, FunctionParameterKind, SignatureBuilder},
     stats::Stats,
     types::FromValue,
-    value::Value,
+    value::{Value, ValueInput},
 };
 
 use super::*;
@@ -668,6 +669,130 @@ fn test_scalar_grown_variant_rows_are_null() -> crate::Result<()> {
         let chunk = result.next_chunk()?.expect("one row");
         assert_eq!(chunk.get_vector_at::<i64>(0)?.reader()?.get(0)?, Some(&5000));
         assert_eq!(chunk.get_vector_at::<i64>(1)?.reader()?.get(0)?, Some(&2500));
+    }
+    Ok(())
+}
+
+/// Passes its BIGINT argument through, reporting result statistics according to `mode`.
+struct ReportedStats {
+    mode: ReportMode,
+}
+
+#[derive(Clone, Copy)]
+enum ReportMode {
+    /// Assign statistics built with `Stats::new`: the range [0, 100] without NULLs.
+    AssignBuilt,
+    /// Assign the argument's statistics.
+    AssignArgument,
+    /// Swap an owned `Stats` into the result slot, which must neither crash nor change the result.
+    Swap,
+}
+
+impl ScalarCallbacks for ReportedStats {
+    type BindData = ();
+    type InitData = ();
+
+    fn exec(
+        &self,
+        _context: &Context,
+        _input: ScalarExecInput<'_, Self>,
+        _init_data: Option<&mut Self::InitData>,
+        vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
+    ) -> Result<()> {
+        let rows = vectors.row_count()?;
+        let input = vectors.get_vector_at::<i64>(0)?;
+        let reader = input.reader()?;
+        let mut output = output.cast::<i64>()?;
+        output.set_size(rows)?;
+        let mut writer = output.writer()?;
+        for row in 0..rows {
+            if let Some(value) = reader.get(row)? {
+                writer.set(row, value)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl ScalarStatsCallbacks for ReportedStats {
+    fn stats(&self, context: &Context, input: ScalarStatsInput<'_, Self>, stats: &mut Stats<'_>) -> Result<()> {
+        let mut argument = input.argument_stats(0)?;
+        assert_eq!(
+            argument.set_can_have_null(true).unwrap_err().code,
+            DuckDBError::InputInvalid
+        );
+        match self.mode {
+            ReportMode::AssignBuilt => {
+                let mut built = Stats::new(context, &i64::logical_type(context)?)?;
+                let bounds = Value::create(
+                    context,
+                    ValueInput::Struct {
+                        names: &["min", "max", "has_null"],
+                        children: &[0_i64.value(context)?, 100_i64.value(context)?, false.value(context)?],
+                    },
+                )?;
+                built.set_value(&bounds)?;
+                stats.assign(&built)
+            }
+            ReportMode::AssignArgument => stats.assign(&argument),
+            ReportMode::Swap => {
+                let mut owned = Stats::new(context, &i64::logical_type(context)?)?;
+                owned.set_can_have_null(false)?;
+                std::mem::swap(stats, &mut owned);
+                Ok(())
+            }
+        }
+    }
+}
+
+fn register_reported_stats(conn: &Connection, name: &str, mode: ReportMode) -> Result<()> {
+    ScalarFunctionBuilder::new(
+        name,
+        SignatureBuilder::new()
+            .param(FunctionParameter::new::<i64>("x"))
+            .return_type(i64::logical_type(conn)?),
+        ReportedStats { mode },
+    )
+    .with_stats()
+    .register(conn)
+}
+
+/// The result statistics DuckDB propagates for `name(i)`, as the SQL function `stats()` shows them.
+fn result_stats(conn: &Connection, name: &str) -> Result<String> {
+    // A column argument keeps DuckDB from folding the call into a constant before stats propagation.
+    let sql = format!("SELECT stats({name}(i))::VARCHAR FROM stats_range LIMIT 1");
+    let mut result = conn.query(sql.as_str(), Parameters::None)?;
+    let chunk = result.next_chunk()?.expect("a result chunk");
+    Ok(chunk.get_vector_at::<String>(0)?.reader()?.get(0)?.unwrap().to_owned())
+}
+
+#[test]
+fn test_scalar_stats_assign_and_swap() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    conn.execute(
+        "CREATE TABLE stats_range AS SELECT range::BIGINT AS i FROM range(10, 20)",
+        Parameters::None,
+    )?;
+    register_reported_stats(&conn, "stats_assign_built", ReportMode::AssignBuilt)?;
+    register_reported_stats(&conn, "stats_assign_argument", ReportMode::AssignArgument)?;
+    register_reported_stats(&conn, "stats_swap", ReportMode::Swap)?;
+
+    let built = result_stats(&conn, "stats_assign_built")?;
+    for field in ["'min': 0", "'max': 100", "'has_null': false"] {
+        assert!(built.contains(field), "{built}");
+    }
+    let argument = result_stats(&conn, "stats_assign_argument")?;
+    for field in ["'min': 10", "'max': 19"] {
+        assert!(argument.contains(field), "{argument}");
+    }
+
+    // The swapped-in statistics are not the result's: DuckDB keeps its unknown result statistics.
+    for _ in 0..20 {
+        let swapped = result_stats(&conn, "stats_swap")?;
+        assert!(swapped.contains("'has_null': true"), "{swapped}");
+        assert!(!swapped.contains("'min'"), "{swapped}");
     }
     Ok(())
 }
