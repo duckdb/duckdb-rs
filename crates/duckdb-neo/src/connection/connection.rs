@@ -32,7 +32,6 @@ use crate::{
 #[derive(Debug)]
 pub struct Connection {
     pub(crate) inner: Arc<InnerConnection>,
-    pub(crate) instance: Arc<Mutex<InstanceHandle>>,
     // Not `Sync`: settings and connection-level registrations are not locked on the C side.
     pub(crate) _not_sync: PhantomData<Cell<()>>,
 
@@ -41,12 +40,19 @@ pub struct Connection {
 
 impl Connection {
     pub(crate) fn new(instance: &Instance) -> Result<Self> {
-        check_api_call!(ffi::duckdb_v2_connection_create, instance.raw(), RET).map(|handle| Connection {
-            inner: Arc::new(InnerConnection { handle }),
-            instance: instance.handle.clone(),
+        check_api_call!(ffi::duckdb_v2_connection_create, instance.raw(), RET)
+            .map(|handle| Self::from_handle(handle, Some(instance.handle.clone())))
+    }
+
+    pub(crate) fn from_handle(
+        handle: ffi::duckdb_v2_connection_handle,
+        instance: Option<Arc<Mutex<InstanceHandle>>>,
+    ) -> Self {
+        Connection {
+            inner: Arc::new(InnerConnection { handle, instance }),
             _not_sync: PhantomData,
             factory: OnceCell::new(),
-        })
+        }
     }
 
     /// Parse SQL to run into an iterator over its statements; see [`Statements::parse`].

@@ -3,7 +3,7 @@
 use std::{any::Any, sync::Arc};
 
 use crate::{
-    connection::{Connection, Context},
+    connection::{Connection, Context, ContextConnection},
     extension::Extension,
     ffi,
     instance::Instance,
@@ -14,15 +14,21 @@ pub(crate) type KeepAlive = Arc<dyn Any + Send + Sync>;
 
 /// What an object allocated through a link must hold to keep its connection and instance alive.
 ///
-/// A [`Context`] or [`Extension`] gives none: they only exist inside callbacks or the entrypoint,
-/// whose connection or instance outlives them.
+/// A [`Context`], [`ContextConnection`] or [`Extension`] gives none: they only exist inside callbacks or
+/// the entrypoint, whose connection or instance outlives them.
 pub(crate) trait InstanceKeepAlive {
     fn keep_alive(&self) -> Option<KeepAlive>;
 }
 
 impl InstanceKeepAlive for Connection {
     fn keep_alive(&self) -> Option<KeepAlive> {
-        Some(Arc::new((self.inner.clone(), self.instance.clone())))
+        self.inner.instance.is_some().then(|| self.inner.clone() as KeepAlive)
+    }
+}
+
+impl InstanceKeepAlive for ContextConnection<'_> {
+    fn keep_alive(&self) -> Option<KeepAlive> {
+        None
     }
 }
 
@@ -58,6 +64,12 @@ pub(crate) trait ConnectionOrigin {
 }
 
 impl ConnectionOrigin for Connection {
+    fn connection_origin(&self) -> Option<ffi::duckdb_v2_connection_handle> {
+        Some(self.inner.handle)
+    }
+}
+
+impl ConnectionOrigin for ContextConnection<'_> {
     fn connection_origin(&self) -> Option<ffi::duckdb_v2_connection_handle> {
         Some(self.inner.handle)
     }
@@ -122,6 +134,7 @@ define_link! {
     args: (RET),
     implementations: {
         Connection => ffi::duckdb_v2_connection_get_file_system,
+        ContextConnection<'_> => ffi::duckdb_v2_connection_get_file_system,
         Context => ffi::duckdb_v2_context_get_file_system,
         Instance => ffi::duckdb_v2_instance_get_file_system,
     },

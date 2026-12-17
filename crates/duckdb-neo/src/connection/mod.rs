@@ -9,15 +9,20 @@
 //!
 //! This module also provides option inspection and mutation, query
 //! interruption, and [`Context`], the non-owning connection-like handle passed
-//! to extension callbacks.
+//! to extension callbacks, which can open a [`ContextConnection`] in its transaction.
 
-use std::{cell::Cell, marker::PhantomData, sync::Weak};
+use std::{
+    cell::Cell,
+    marker::PhantomData,
+    sync::{Arc, Mutex, Weak},
+};
 
 use crate::{
     AsRaw, DropHandle, FromRaw, Result,
     builder_helpers::ffi_enum_redeclaration,
     error::{Error, check_api_call},
     ffi,
+    instance::InstanceHandle,
     statement::{Statement, Statements},
 };
 
@@ -28,7 +33,7 @@ mod context;
 
 pub use connection::Connection;
 pub use connection_options::{Config, ConfigOption};
-pub use context::Context;
+pub use context::{Context, ContextConnection};
 
 ffi_enum_redeclaration! {
     /// The scope an option is written at or read from.
@@ -113,10 +118,15 @@ impl InterruptHandle {
     }
 }
 
+/// A connection handle and the instance it keeps alive, which is released after the handle is destroyed.
+///
+/// `instance` is `None` for a [`ContextConnection`]: it must close before its callback returns,
+/// so nothing created through it keeps it open.
 #[derive(Debug, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_connection_destroy)]
 pub(crate) struct InnerConnection {
     pub handle: ffi::duckdb_v2_connection_handle,
+    pub instance: Option<Arc<Mutex<InstanceHandle>>>,
 }
 
 // SAFETY: `Connection` is `!Sync`, so the only concurrent calls on this handle come from
