@@ -1,4 +1,4 @@
-use std::ptr::NonNull;
+use core::ptr::NonNull;
 
 use crate::{AsRaw, FromRaw, Result, bytes::DuckDBBytes, error::check_api_call, ffi, raw::RawExt};
 

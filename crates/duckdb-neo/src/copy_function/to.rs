@@ -1,4 +1,5 @@
-use std::{any::Any, collections::HashMap, marker::PhantomData, num::NonZeroUsize, sync::Arc};
+use alloc::{borrow::ToOwned, collections::BTreeMap, string::String, sync::Arc, vec::Vec};
+use core::{any::Any, marker::PhantomData, num::NonZeroUsize};
 
 use super::CopyFunctionBuilder;
 use crate::ffi_str::DuckDBStr;
@@ -405,11 +406,11 @@ impl CopyToBindInput<'_> {
         Ok((DuckDBStr::from_raw(name).as_str().unwrap_or_default(), Value { handle }))
     }
 
-    /// Return format-specific options in an unordered map with case-preserving keys.
+    /// Return format-specific options in a map with case-preserving keys.
     /// Engine-handled options are excluded; bare options yield `true`, lists unnamed structs.
-    pub fn options(&self) -> Result<HashMap<String, Value>> {
+    pub fn options(&self) -> Result<BTreeMap<String, Value>> {
         let len = self.option_count()?;
-        let mut items: HashMap<String, Value> = HashMap::with_capacity(len);
+        let mut items = BTreeMap::new();
 
         for i in 0..len {
             let (name, value) = self.get_option(i)?;

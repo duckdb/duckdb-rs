@@ -1,4 +1,5 @@
-use std::marker::PhantomData;
+use alloc::format;
+use core::marker::PhantomData;
 
 use crate::{
     Result,
@@ -67,8 +68,8 @@ pub struct DuckDBBytes<'arena> {
     _marker: PhantomData<&'arena ()>,
 }
 
-impl std::fmt::Debug for DuckDBBytes<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Debug for DuckDBBytes<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("DuckDBBytes")
             .field("size", &self.size())
             .finish_non_exhaustive()
@@ -90,7 +91,7 @@ impl<'arena> DuckDBBytes<'arena> {
         parts: &[&P],
         arena: impl FnOnce() -> Result<&'arena Arena>,
     ) -> Result<Self> {
-        let mut bytes = std::mem::MaybeUninit::uninit();
+        let mut bytes = core::mem::MaybeUninit::uninit();
         // SAFETY: the local is valid for one write, which write_parts performs on success.
         unsafe {
             Self::write_parts(bytes.as_mut_ptr(), parts, arena)?;
@@ -119,7 +120,7 @@ impl<'arena> DuckDBBytes<'arena> {
                 slot.cast::<u32>().write(length);
                 let inlined = slot
                     .cast::<u8>()
-                    .add(std::mem::offset_of!(DuckDBV2BytesInlined, inlined));
+                    .add(core::mem::offset_of!(DuckDBV2BytesInlined, inlined));
                 match parts {
                     [part] => copy_short(part.as_ref(), inlined),
                     _ => copy_parts(parts, inlined, length as usize),
@@ -158,14 +159,14 @@ impl<'arena> DuckDBBytes<'arena> {
     pub fn get_data(&self) -> &[u8] {
         if unsafe { self.data.value.inlined.length } <= ffi::DUCKDB_V2_BYTES_INLINE_LENGTH {
             unsafe {
-                std::slice::from_raw_parts(
+                core::slice::from_raw_parts(
                     self.data.value.inlined.inlined.as_ptr().cast(),
                     self.data.value.inlined.length as usize,
                 )
             }
         } else {
             unsafe {
-                std::slice::from_raw_parts(
+                core::slice::from_raw_parts(
                     self.data.value.pointer.ptr.cast(),
                     self.data.value.pointer.length as usize,
                 )
@@ -234,7 +235,7 @@ unsafe fn copy_parts<P: AsRef<[u8]> + ?Sized>(parts: &[&P], destination: *mut u8
         let part = part.as_ref();
         let take = part.len().min(limit - offset);
         // SAFETY: `offset + take <= limit`, within the destination.
-        unsafe { std::ptr::copy_nonoverlapping(part.as_ptr(), destination.add(offset), take) };
+        unsafe { core::ptr::copy_nonoverlapping(part.as_ptr(), destination.add(offset), take) };
         offset += take;
     }
 }

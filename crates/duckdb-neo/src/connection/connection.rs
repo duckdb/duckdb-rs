@@ -1,6 +1,6 @@
-use std::cell::{Cell, OnceCell};
-use std::marker::PhantomData;
-use std::sync::{Arc, Mutex};
+use alloc::sync::Arc;
+use core::cell::{Cell, OnceCell};
+use core::marker::PhantomData;
 
 use crate::connection::{Config, InnerConnection, InterruptHandle, IntoStatement};
 use crate::instance::{Instance, InstanceHandle};
@@ -32,7 +32,7 @@ use crate::{
 #[derive(Debug)]
 pub struct Connection {
     pub(crate) inner: Arc<InnerConnection>,
-    pub(crate) instance: Arc<Mutex<InstanceHandle>>,
+    pub(crate) instance: Arc<InstanceHandle>,
     // Not `Sync`: settings and connection-level registrations are not locked on the C side.
     pub(crate) _not_sync: PhantomData<Cell<()>>,
 

@@ -7,13 +7,13 @@
 //! result type depends on the arguments implement [`ScalarResolveTypesCallbacks`]
 //! on top.
 
-use std::any::Any;
-use std::collections::HashMap;
+use alloc::string::String;
+use core::any::Any;
 
 use crate::ffi;
 
 use crate::bound::Bound;
-use crate::builder_helpers::{ArgCount, OpaqueHandle, register_callback};
+use crate::builder_helpers::{ArgCount, FunctionProperties, OpaqueHandle, register_callback};
 use crate::data_chunk::{RowCount, VectorCollection};
 use crate::enums::FunctionProperty;
 use crate::handles::ScalarFunctionBuilderHandle;
@@ -60,7 +60,7 @@ pub trait ScalarCallbacks: Send + Sync + 'static {
     ) -> Result<()>;
 }
 
-fn exec_arg(info: *mut std::ffi::c_void, index: usize) -> Result<ffi::duckdb_v2_vector_handle> {
+fn exec_arg(info: *mut core::ffi::c_void, index: usize) -> Result<ffi::duckdb_v2_vector_handle> {
     check_api_call!(
         ffi::duckdb_v2_scalar_function_exec_get_arg,
         info.cast(),
@@ -98,7 +98,8 @@ fn exec_callback<T: ScalarCallbacks>(
     })?;
     let type_ids = bound
         .map(|bound| bound.arg_type_ids(info.cast(), exec_arg))
-        .transpose()?;
+        .transpose()?
+        .flatten();
     let row_count = check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_row_count, info, RET)? as usize;
 
     // SAFETY: DuckDB keeps the exec info and its arguments alive until this callback returns,
@@ -136,7 +137,7 @@ impl<'a, T: ScalarCallbacks + ?Sized> ScalarExecInput<'a, T> {
 pub struct ScalarFunctionBuilder<T: ScalarCallbacks> {
     name: String,
     signature: SignatureBuilder,
-    properties: HashMap<ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY, ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE>,
+    properties: FunctionProperties,
     user_data: OpaqueHandle<T>,
     bind_callback: ffi::duckdb_v2_scalar_function_bind_callback_fn,
     init_callback: ffi::duckdb_v2_scalar_function_init_callback_fn,
@@ -150,7 +151,7 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
         Self {
             name: name.into(),
             signature,
-            properties: HashMap::new(),
+            properties: FunctionProperties::default(),
             user_data: OpaqueHandle::new(implementation),
             bind_callback: None,
             init_callback: None,
@@ -161,8 +162,7 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
 
     /// Set a DuckDB function property.
     pub fn set_property(mut self, item: FunctionProperty) -> Self {
-        let (key, value) = item.into();
-        self.properties.insert(key, value);
+        self.properties.insert(item.into());
         self
     }
 
@@ -171,7 +171,7 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
 
         let docs = check_api_call!(ffi::duckdb_v2_scalar_function_get_docs, handle.raw(), RET)?;
 
-        std::mem::take(&mut self.signature).build(link, &signature, &docs)?;
+        core::mem::take(&mut self.signature).build(link, &signature, &docs)?;
 
         check_api_call!(
             ffi::duckdb_v2_scalar_function_set_name,
@@ -180,7 +180,7 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
             self.name.len() as u64
         )?;
 
-        for (key, value) in &self.properties {
+        for (key, value) in self.properties.iter() {
             check_api_call!(ffi::duckdb_v2_scalar_function_set_property, handle.raw(), *key, *value)?;
         }
 
