@@ -9,14 +9,12 @@
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let env = Environment::new()?;
 //! let instance = env.open(StorageLocation::InMemory)?;
-//! let pool = r2d2::Pool::builder().build(ConnectionManager::new(&instance))?;
+//! let pool = r2d2::Pool::builder().build(ConnectionManager::new(instance))?;
 //! let conn = pool.get()?;
 //! conn.execute("SELECT 1", Parameters::None)?;
 //! # Ok(())
 //! # }
 //! ```
-
-use std::sync::OnceLock;
 
 use crate::{Parameters, Result, connection::Connection, error::Error, instance::Instance};
 
@@ -27,15 +25,10 @@ pub struct ConnectionManager {
 }
 
 impl ConnectionManager {
-    /// Create a manager that opens connections to `instance` and keeps it alive.
+    /// Create a manager that owns `instance` and opens connections to it.
     /// Checked-out connections retain their session state when returned to the pool.
-    pub fn new(instance: &Instance) -> Self {
-        Self {
-            instance: Instance {
-                handle: instance.handle.clone(),
-                factory: OnceLock::new(),
-            },
-        }
+    pub fn new(instance: Instance) -> Self {
+        Self { instance }
     }
 }
 
@@ -71,7 +64,7 @@ mod tests {
 
         let env = Environment::new()?;
         let instance = env.open(StorageLocation::InMemory)?;
-        let manager = ConnectionManager::new(&instance);
+        let manager = ConnectionManager::new(instance);
         let mut conn = manager.connect()?;
         conn.execute("BEGIN", Parameters::None)?;
         assert!(
@@ -94,7 +87,7 @@ mod tests {
 
         let pool = r2d2::Pool::builder()
             .max_size(2)
-            .build(ConnectionManager::new(&instance))
+            .build(ConnectionManager::new(instance))
             .expect("Failed to create pool");
 
         {

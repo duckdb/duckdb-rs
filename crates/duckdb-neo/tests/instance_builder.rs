@@ -388,23 +388,18 @@ fn open_shared_init_runs_once_per_new_instance() -> Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "r2d2")]
 #[test]
-fn open_shared_init_instance_is_unusable_after_init() -> Result<()> {
-    use r2d2::ManageConnection;
-
+fn open_shared_init_connection_outlives_init() -> Result<()> {
     let directory = tempfile::tempdir().unwrap();
     let location = StorageLocation::OnDisk(directory.path().join("lent.duckdb").to_str().unwrap().to_owned());
     let env = Environment::new()?;
-    let manager = RefCell::new(None);
+    let connection = RefCell::new(None);
     let instance = InstanceBuilder::new().open_shared_init(&env, location, |instance| {
-        let pool = duckdb_neo::r2d2::ConnectionManager::new(instance);
-        assert_eq!(select_i32(&pool.connect()?, "SELECT 7")?, Some(7));
-        *manager.borrow_mut() = Some(pool);
+        *connection.borrow_mut() = Some(instance.connect()?);
         Ok(())
     })?;
-    // DuckDB freed the borrowed handle when the callback returned.
-    assert!(manager.borrow().as_ref().unwrap().connect().is_err());
+    // DuckDB freed the borrowed instance handle when the callback returned.
+    assert_eq!(select_i32(connection.borrow().as_ref().unwrap(), "SELECT 7")?, Some(7));
     assert_eq!(select_i32(&instance.connect()?, "SELECT 7")?, Some(7));
     Ok(())
 }

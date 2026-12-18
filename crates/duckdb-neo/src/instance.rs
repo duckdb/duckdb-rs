@@ -3,7 +3,7 @@
 use std::{
     borrow::Borrow,
     ffi::c_void,
-    sync::{Arc, Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use crate::{
@@ -29,12 +29,13 @@ unsafe extern "C" fn open_shared_init_callback<F: FnOnce(&Instance) -> Result<()
                 .init
                 .take()
                 .ok_or_else(|| Error::api_error("the init callback of open_shared_init ran twice"))?;
-            let lent = LentInstance(Instance::from_handle(InstanceHandle {
+            // Borrowed: DuckDB frees the handle when the callback returns, and nothing reachable from
+            // `&Instance` uses it after that.
+            init(&Instance::from_handle(InstanceHandle {
                 handle: instance,
                 _env: state.environment.handle.clone(),
                 owned: false,
-            }));
-            init(&lent.0)
+            }))
         },
         err,
     );
@@ -43,18 +44,6 @@ unsafe extern "C" fn open_shared_init_callback<F: FnOnce(&Instance) -> Result<()
 struct OpenSharedInit<'env, F> {
     init: Option<F>,
     environment: &'env Environment,
-}
-
-/// The instance an `open_shared_init` callback borrows, which DuckDB frees when the callback returns.
-///
-/// Its handle is cleared then, so that a clone kept past the callback, e.g. by a connection pool,
-/// gets an error instead of using the freed handle.
-struct LentInstance(Instance);
-
-impl Drop for LentInstance {
-    fn drop(&mut self) {
-        self.0.handle.lock().unwrap_or_else(PoisonError::into_inner).handle = std::ptr::null_mut();
-    }
 }
 
 /// A shared handle to a DuckDB instance.
