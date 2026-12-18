@@ -12,7 +12,7 @@ use crate::{
     check_api_call,
     connection::{Config, Connection, HasFactory},
     environment::{Environment, EnvironmentHandle, StorageLocation},
-    ffi,
+    ffi, ffi_str,
     raw::RawExt,
 };
 
@@ -138,8 +138,8 @@ impl InstanceBuilder {
     /// Create an empty instance in an owned or borrowed environment.
     pub fn build(self, environment: impl Borrow<Environment>) -> Result<Instance> {
         let environment = environment.borrow();
-        let (names, name_lengths) = crate::ffi_str::str_arrays(self.options.iter().map(|(key, _)| key.as_str()));
-        let (values, value_lengths) = crate::ffi_str::str_arrays(self.options.iter().map(|(_, value)| value.as_str()));
+        let (names, name_lengths) = ffi_str::str_arrays(self.options.iter().map(|(key, _)| key.as_str()));
+        let (values, value_lengths) = ffi_str::str_arrays(self.options.iter().map(|(_, value)| value.as_str()));
         check_api_call!(
             ffi::duckdb_v2_instance_create_with_options,
             environment.handle.handle,
@@ -176,8 +176,8 @@ impl InstanceBuilder {
         location: StorageLocation,
         init: Option<F>,
     ) -> Result<Instance> {
-        let (names, name_lengths) = crate::ffi_str::str_arrays(self.options.iter().map(|(key, _)| key.as_str()));
-        let (values, value_lengths) = crate::ffi_str::str_arrays(self.options.iter().map(|(_, value)| value.as_str()));
+        let (names, name_lengths) = ffi_str::str_arrays(self.options.iter().map(|(key, _)| key.as_str()));
+        let (values, value_lengths) = ffi_str::str_arrays(self.options.iter().map(|(_, value)| value.as_str()));
         let path = location.as_str();
         let callback: ffi::duckdb_v2_instance_init_callback_fn = match init {
             Some(_) => Some(open_shared_init_callback::<F>),

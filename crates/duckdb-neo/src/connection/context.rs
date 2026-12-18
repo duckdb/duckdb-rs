@@ -1,6 +1,4 @@
 use std::cell::OnceCell;
-use std::marker::PhantomData;
-use std::ops::Deref;
 
 use crate::connection::{Config, Connection};
 use crate::raw::RawExt;
@@ -17,6 +15,19 @@ use duckdb_loadable_macros::FromRaw;
 ///
 /// Files opened and chunks copied through it may be kept in bind or init data for later callbacks,
 /// but must not outlive the connection, for example by being stored in a `static`.
+///
+/// [`Context::with_connection_in_transaction`] runs SQL in the callback's transaction. Its connection sees
+/// everything the transaction sees, including uncommitted changes and temporary objects, and its changes are
+/// part of that transaction. A failing statement invalidates the transaction, and it cannot begin, commit or roll
+/// back a transaction itself. It closes before the callback returns, since a transaction committed while it is
+/// open would be rolled back, so chunks and files created through it do not keep it open either:
+///
+/// ```compile_fail
+/// # use duckdb_neo::{Result, connection::{Connection, Context}};
+/// fn escape(context: &Context) -> Result<&Connection> {
+///     context.with_connection_in_transaction(|conn| Ok(conn))
+/// }
+/// ```
 #[derive(AsRaw, FromRaw, Debug)]
 pub struct Context {
     pub(crate) handle: ffi::duckdb_v2_context_handle,
@@ -29,15 +40,11 @@ impl Context {
         check_api_call!(ffi::duckdb_v2_context_get_config, self.raw(), RET).map(Config::new)
     }
 
-    /// Open a connection in this context's transaction, closed before the callback returns.
+    /// Run `f` on a connection in this context's transaction, closed when `f` returns.
     /// Returns an error when the context has no active transaction or it was aborted.
-    pub fn connect_in_transaction(&self) -> Result<ContextConnection<'_>> {
-        check_api_call!(ffi::duckdb_v2_connection_create_in_transaction, self.raw(), RET).map(|handle| {
-            ContextConnection {
-                conn: Connection::from_handle(handle, None),
-                _context: PhantomData,
-            }
-        })
+    pub fn with_connection_in_transaction<R>(&self, f: impl FnOnce(&Connection) -> Result<R>) -> Result<R> {
+        let handle = check_api_call!(ffi::duckdb_v2_connection_create_in_transaction, self.raw(), RET)?;
+        f(&Connection::from_handle(handle, None))
     }
 
     /// Whether the callback's query was interrupted or ran past `max_execution_time`.
@@ -59,51 +66,6 @@ impl HasFactory for Context {
 
         let factory = Factory::new(check_api_call!(ffi::duckdb_v2_context_get_factory, self.raw(), RET)?);
         Ok(self.factory.get_or_init(|| factory))
-    }
-}
-
-/// A [`Connection`] in the transaction of a callback's [`Context`], opened with
-/// [`Context::connect_in_transaction`] and closed when dropped.
-///
-/// It sees everything the context's transaction sees, including uncommitted changes and temporary
-/// objects, and its changes are part of that transaction. A failing statement invalidates the
-/// transaction, and it cannot begin, commit or roll back a transaction itself.
-///
-/// It borrows the context, so it closes before the callback returns: a transaction committed while
-/// it is still open would be rolled back. For the same reason, chunks and files created through it
-/// do not keep it open; like those of a [`Context`], they must not outlive the instance.
-///
-/// It is bound to the callback's thread:
-///
-/// ```compile_fail,E0277
-/// fn assert_send<T: Send>() {}
-/// assert_send::<duckdb_neo::connection::ContextConnection<'static>>();
-/// ```
-#[derive(Debug)]
-pub struct ContextConnection<'ctx> {
-    conn: Connection,
-    _context: PhantomData<&'ctx Context>,
-}
-
-impl Deref for ContextConnection<'_> {
-    type Target = Connection;
-
-    fn deref(&self) -> &Connection {
-        &self.conn
-    }
-}
-
-impl HasFactory for ContextConnection<'_> {
-    fn factory(&self) -> Result<&Factory> {
-        self.conn.factory()
-    }
-}
-
-impl AsRaw for ContextConnection<'_> {
-    type Raw = ffi::duckdb_v2_connection_handle;
-
-    unsafe fn get_raw(&self) -> Self::Raw {
-        unsafe { self.conn.get_raw() }
     }
 }
 
@@ -158,18 +120,17 @@ mod tests {
     impl ScalarBindCallbacks for SqlInBind {
         fn bind(&self, context: &Context, input: ScalarBindInput<'_>) -> Result<i64> {
             let sql = input.arguments().arg(0)?.resolved_value::<String>()?.flatten().unwrap();
-            let conn = context.connect_in_transaction()?;
-            let value = conn
-                .query(sql, Parameters::None)
-                .and_then(|mut result| {
-                    let chunk = result.next_chunk()?.unwrap();
-                    Ok(*chunk.get_vector_at::<i64>(0)?.reader()?.get(0)?.unwrap())
-                })
-                .unwrap_or(-1);
-
-            let handle = conn.interrupt_handle();
-            let chunk = DataChunk::create(&conn, [i64::logical_type(&conn)?], true)?.copy(&conn)?;
-            drop(conn);
+            let (value, handle, chunk) = context.with_connection_in_transaction(|conn| {
+                let value = conn
+                    .query(sql, Parameters::None)
+                    .and_then(|mut result| {
+                        let chunk = result.next_chunk()?.unwrap();
+                        Ok(*chunk.get_vector_at::<i64>(0)?.reader()?.get(0)?.unwrap())
+                    })
+                    .unwrap_or(-1);
+                let chunk = DataChunk::create(conn, [i64::logical_type(conn)?], true)?.copy(conn)?;
+                Ok((value, conn.interrupt_handle(), chunk))
+            })?;
             self.closed.lock().unwrap().push(!handle.is_alive());
             drop(chunk);
             Ok(value)

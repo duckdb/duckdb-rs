@@ -9,7 +9,7 @@
 //!
 //! This module also provides option inspection and mutation, query
 //! interruption, and [`Context`], the non-owning connection-like handle passed
-//! to extension callbacks, which can open a [`ContextConnection`] in its transaction.
+//! to extension callbacks, which can run SQL on a connection in its transaction.
 
 use std::{
     cell::Cell,
@@ -33,7 +33,7 @@ mod context;
 
 pub use connection::Connection;
 pub use connection_options::{Config, ConfigOption};
-pub use context::{Context, ContextConnection};
+pub use context::Context;
 
 ffi_enum_redeclaration! {
     /// The scope an option is written at or read from.
@@ -120,8 +120,8 @@ impl InterruptHandle {
 
 /// A connection handle and the instance it keeps alive, which is released after the handle is destroyed.
 ///
-/// `instance` is `None` for a [`ContextConnection`]: it must close before its callback returns,
-/// so nothing created through it keeps it open.
+/// `instance` is `None` for a connection in a callback's transaction: it must close before its callback
+/// returns, so nothing created through it keeps it open.
 #[derive(Debug, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_connection_destroy)]
 pub(crate) struct InnerConnection {
