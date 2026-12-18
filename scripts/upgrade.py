@@ -46,6 +46,8 @@ CRATES_IO_MAX_UPLOAD_SIZE = 10 * 1024 * 1024
 # A reproducible timestamp that Windows archive tools can restore.
 ARCHIVE_MTIME = 946684800
 VERSION_PATTERN = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+PRERELEASE_IDENTIFIER = r"(?:0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)"
+PRERELEASE_PATTERN = rf"-{PRERELEASE_IDENTIFIER}(?:\.{PRERELEASE_IDENTIFIER})*"
 BINDING_VARIANTS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("bindgen_bundled_version.rs", "bindgen.rs", ("capi-v1",)),
     (
@@ -63,14 +65,16 @@ BINDING_VARIANTS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 
 
 def crate_version(value: str) -> str:
-    if not re.fullmatch(VERSION_PATTERN, value):
-        raise argparse.ArgumentTypeError("expected MAJOR.MINOR.PATCH (e.g. 1.20001.0)")
+    if not re.fullmatch(rf"{VERSION_PATTERN}(?:{PRERELEASE_PATTERN})?", value):
+        raise argparse.ArgumentTypeError(
+            "expected MAJOR.MINOR.PATCH with an optional prerelease suffix "
+            "(e.g. 1.20001.0 or 1.20100.0-beta.0)"
+        )
     return value
 
 
 def core_version(value: str) -> str:
-    identifier = r"(?:0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)"
-    prerelease = rf"(?:-{identifier}(?:\.{identifier})*)?"
+    prerelease = rf"(?:{PRERELEASE_PATTERN})?"
     metadata = r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
     if not re.fullmatch(rf"v?{VERSION_PATTERN}{prerelease}{metadata}", value):
         raise argparse.ArgumentTypeError(
@@ -319,11 +323,14 @@ def update_crate_versions(root: Path, version: str, neo_version: str) -> None:
         encoding="utf-8",
     )
 
+    # The README install examples track the latest stable release, not betas.
     readme = root / "README.md"
     text = readme.read_text(encoding="utf-8")
-    for crate in CRATES:
-        text = replace_version(text, crate, version)
-    text = replace_version(text, "duckdb-neo", neo_version)
+    if "-" not in version:
+        for crate in CRATES:
+            text = replace_version(text, crate, version)
+    if "-" not in neo_version:
+        text = replace_version(text, "duckdb-neo", neo_version)
     readme.write_text(text, encoding="utf-8")
 
     for path, expected in ((workspace, version), (neo, neo_version)):

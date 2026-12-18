@@ -25,7 +25,7 @@ unsafe impl Sync for ColumnDescription {}
 impl ColumnDescription {
     /// Return the column's name with its declared casing.
     pub fn name(&self) -> Result<&str> {
-        check_api_call!(ffi::duckdb_v2_column_description_get_name, self.handle, RET)
+        check_api_call!(ffi::duckdb_v2_column_description_get_name, self.handle, RET, RET_2)
             .map(|name| DuckDBStr::from_raw(name).as_str().unwrap_or_default())
     }
 

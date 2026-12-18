@@ -35,7 +35,9 @@
 //!
 //! Arrow decimal result values use [`Value::Decimal`] and [`ValueRef::Decimal`]
 //! directly except for scale-zero `Decimal128(38, 0)`, which is also the Arrow
-//! shape DuckDB uses for `HUGEINT` and `UHUGEINT`. Top-level result columns use
+//! shape DuckDB uses for `HUGEINT`. `UHUGEINT` arrives as `Decimal256(39, 0)`
+//! and reads as [`Value::UHugeInt`]; results with `DECIMAL` columns wider than
+//! 38 digits are rejected. Top-level result columns use
 //! DuckDB logical metadata to distinguish those cases when DuckDB reports it.
 //! Narrower scale-zero `DECIMAL` widths are unambiguous and materialize as
 //! [`Decimal`] rather than the legacy signed [`Value::HugeInt`] fallback.

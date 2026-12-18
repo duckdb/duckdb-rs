@@ -2,8 +2,6 @@
 
 use std::marker::PhantomData;
 
-use crate::ffi::duckdb_v2_str;
-
 use crate::builder_helpers::copy_render_box;
 use crate::error::Error;
 use crate::{
@@ -379,8 +377,6 @@ impl QueryResult<'_> {
         render_mode: usize,
         limit: usize,
     ) -> Result<String> {
-        let null_value: duckdb_v2_str = "NULL".into();
-
         let mut string = String::new();
 
         // DuckDB nulls the handle once it adopts the result, so `Drop` is then a no-op.
@@ -390,7 +386,8 @@ impl QueryResult<'_> {
             max_rows as u64,
             max_width as u64,
             max_col_width as u64,
-            &null_value,
+            c"NULL".as_ptr(),
+            4,
             render_mode as u64,
             limit as u64,
             Some(copy_render_box),

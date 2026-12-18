@@ -84,6 +84,7 @@ impl Schema {
             self.handle,
             index as u64,
             RET,
+            RET_2,
             &raw mut out_type
         )?;
         Ok((DuckDBStr::from_raw(out_name).as_str().unwrap_or_default(), out_type))

@@ -33,25 +33,25 @@ pub trait TableClaimBatchCallbacks: TableFunctionCallbacks {
 /// What [`TableClaimBatchCallbacks::claim_batch`] works with, valid for the callback.
 #[derive(Debug)]
 pub struct TableClaimBatchInput<'a, T: ?Sized> {
-    info: ffi::duckdb_v2_table_function_claim_batch_info_handle,
+    info: ffi::duckdb_v2_data_source_claim_batch_info_handle,
     lifetime: PhantomData<&'a ()>,
     callbacks: PhantomData<fn(&T)>,
 }
 
 table_input_accessors!(
     TableClaimBatchInput,
-    bind_data = ffi::duckdb_v2_table_function_claim_batch_get_bind_data,
-    global_state = ffi::duckdb_v2_table_function_claim_batch_get_global_state,
+    bind_data = ffi::duckdb_v2_data_source_claim_batch_get_bind_data,
+    global_state = ffi::duckdb_v2_data_source_claim_batch_get_global_state,
 );
 
 fn claim_batch_callback<T: TableClaimBatchCallbacks>(
     context: &Context,
-    info: ffi::duckdb_v2_table_function_claim_batch_info_handle,
+    info: ffi::duckdb_v2_data_source_claim_batch_info_handle,
 ) -> Result<()> {
-    let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_claim_batch_get_user_data, info)?;
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_data_source_claim_batch_get_user_data, info)?;
     let local_state = get_callback_data!(
         Option<&mut T::LocalState>,
-        ffi::duckdb_v2_table_function_claim_batch_get_local_state,
+        ffi::duckdb_v2_data_source_claim_batch_get_local_state,
         info
     )?;
     let input = TableClaimBatchInput {
@@ -62,7 +62,7 @@ fn claim_batch_callback<T: TableClaimBatchCallbacks>(
 
     let result = T::claim_batch(user_data, context, input, local_state)?;
 
-    check_api_call!(ffi::duckdb_v2_table_function_claim_batch_set_claimed, info, result)
+    check_api_call!(ffi::duckdb_v2_data_source_claim_batch_set_claimed, info, result)
 }
 
 impl<T: TableClaimBatchCallbacks> TableFunctionBuilder<T> {
@@ -70,7 +70,7 @@ impl<T: TableClaimBatchCallbacks> TableFunctionBuilder<T> {
     pub fn with_claim_batch(mut self) -> Self {
         self.claim_batch_callback = callback_trampoline! {
             T = TableClaimBatchCallbacks,
-            args = (info: ffi::duckdb_v2_table_function_claim_batch_info_handle),
+            args = (info: ffi::duckdb_v2_data_source_claim_batch_info_handle),
             exec = claim_batch_callback,
         };
         self

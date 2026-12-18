@@ -8,7 +8,7 @@ use crate::{
     Result,
     builder_helpers::handle_unwind,
     check_api_call,
-    error::Error,
+    error::{DuckDBError, Error},
     ffi,
     ffi_str::DuckDBStr,
     links::{FileSystemLink, InstanceKeepAlive, KeepAlive},
@@ -17,7 +17,8 @@ use crate::{
 };
 
 unsafe extern "C" fn copy_glob_callback(
-    text: *const ffi::duckdb_v2_str,
+    text: *const std::os::raw::c_char,
+    text_length: ffi::idx_t,
     user_data: *mut std::os::raw::c_void,
     err: *mut ffi::duckdb_v2_error_info_handle,
 ) {
@@ -29,11 +30,9 @@ unsafe extern "C" fn copy_glob_callback(
 
             // SAFETY: glob passes its live, exclusively borrowed output Vec as user_data.
             let items = unsafe { &mut *(user_data as *mut Vec<String>) };
-            // SAFETY: DuckDB passes a live string descriptor for the duration of the callback.
-            let text = unsafe { *text };
 
             items.push(
-                DuckDBStr::from_raw(text)
+                DuckDBStr::from_raw((text, text_length))
                     .to_string_lossy()
                     .unwrap_or_default()
                     .into_owned(),
@@ -46,7 +45,8 @@ unsafe extern "C" fn copy_glob_callback(
 }
 
 unsafe extern "C" fn copy_path_callback(
-    text: *const ffi::duckdb_v2_str,
+    text: *const std::os::raw::c_char,
+    text_length: ffi::idx_t,
     user_data: *mut std::os::raw::c_void,
     err: *mut ffi::duckdb_v2_error_info_handle,
 ) {
@@ -58,7 +58,7 @@ unsafe extern "C" fn copy_path_callback(
 
             let string = unsafe { &mut *(user_data as *mut String) };
             string.push_str(
-                &DuckDBStr::from_raw(unsafe { *text })
+                &DuckDBStr::from_raw((text, text_length))
                     .to_string_lossy()
                     .unwrap_or_default(),
             );
@@ -93,12 +93,24 @@ impl<'link> FileSystem<'link> {
 
     /// Whether a file exists at `path`; directories return false.
     pub fn exists(&self, path: &str) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_file_system_path_exists, self.raw(), &path.into(), RET)
+        check_api_call!(
+            ffi::duckdb_v2_file_system_path_exists,
+            self.raw(),
+            path.as_ptr().cast(),
+            path.len() as u64,
+            RET
+        )
     }
 
     /// Whether `path` names a remote file, determined without opening it or loading extensions.
     pub fn is_remote(&self, path: &str) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_file_system_path_is_remote, self.raw(), &path.into(), RET)
+        check_api_call!(
+            ffi::duckdb_v2_file_system_path_is_remote,
+            self.raw(),
+            path.as_ptr().cast(),
+            path.len() as u64,
+            RET
+        )
     }
 
     /// Move a file within one file system; replacement and atomicity depend on that file system.
@@ -106,14 +118,22 @@ impl<'link> FileSystem<'link> {
         check_api_call!(
             ffi::duckdb_v2_file_system_path_move,
             self.raw(),
-            &from.into(),
-            &to.into(),
+            from.as_ptr().cast(),
+            from.len() as u64,
+            to.as_ptr().cast(),
+            to.len() as u64,
         )
     }
 
     /// Remove a file, returning false if it does not exist.
     pub fn remove(&self, path: &str) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_file_system_path_remove, self.raw(), &path.into(), RET)
+        check_api_call!(
+            ffi::duckdb_v2_file_system_path_remove,
+            self.raw(),
+            path.as_ptr().cast(),
+            path.len() as u64,
+            RET
+        )
     }
 
     /// Expand a path, replacing a leading `~` with the configured home directory.
@@ -123,7 +143,8 @@ impl<'link> FileSystem<'link> {
         check_api_call!(
             ffi::duckdb_v2_file_system_path_expand,
             self.raw(),
-            &path.into(),
+            path.as_ptr().cast(),
+            path.len() as u64,
             Some(copy_path_callback),
             (&raw mut string).cast::<std::os::raw::c_void>()
         )?;
@@ -138,7 +159,8 @@ impl<'link> FileSystem<'link> {
         check_api_call!(
             ffi::duckdb_v2_file_system_path_glob,
             self.raw(),
-            &path.into(),
+            path.as_ptr().cast(),
+            path.len() as u64,
             Some(copy_glob_callback),
             (&raw mut items).cast::<std::os::raw::c_void>()
         )?;
@@ -152,10 +174,10 @@ impl<'link> FileSystem<'link> {
 /// Access and creation flags are disabled by default and can be composed with
 /// the builder methods before calling [`FileBuilder::open`].
 #[derive(Debug, AsRaw, DropHandle)]
-#[drop_handle(ffi::duckdb_v2_file_open_options_destroy)]
+#[drop_handle(ffi::duckdb_v2_file_metadata_destroy)]
 pub struct FileBuilder<'link> {
     fs: &'link FileSystem<'link>,
-    handle: ffi::duckdb_v2_file_open_options_handle,
+    handle: ffi::duckdb_v2_file_metadata_handle,
     path: String,
     flags: Vec<ffi::DUCKDB_V2_FILE_FLAG>,
 }
@@ -163,7 +185,7 @@ pub struct FileBuilder<'link> {
 impl<'link> FileBuilder<'link> {
     /// Create a builder for `path` with no flags enabled.
     pub fn new(fs: &'link FileSystem<'link>, path: &str) -> Result<FileBuilder<'link>> {
-        check_api_call!(ffi::duckdb_v2_file_open_options_create, fs.handle, RET).map(|handle| FileBuilder {
+        check_api_call!(ffi::duckdb_v2_file_metadata_create, RET).map(|handle| FileBuilder {
             fs,
             handle,
             path: path.to_string(),
@@ -231,9 +253,10 @@ impl<'link> FileBuilder<'link> {
     /// Unrecognized names are ignored.
     pub fn set_value(self, name: &str, value: &Value) -> Result<Self> {
         check_api_call!(
-            ffi::duckdb_v2_file_open_options_set_value,
+            ffi::duckdb_v2_file_metadata_set_value,
             self.handle,
-            &name.into(),
+            name.as_ptr().cast(),
+            name.len() as ffi::idx_t,
             value.raw()
         )?;
         Ok(self)
@@ -241,10 +264,8 @@ impl<'link> FileBuilder<'link> {
 
     /// Open the path with the configured flags.
     pub fn open(self) -> Result<File> {
-        for flag in &self.flags {
-            check_api_call!(ffi::duckdb_v2_file_open_options_set_flag, self.handle, *flag)?;
-        }
-        File::open(self.fs, &self.path, self.handle)
+        let metadata = check_api_call!(ffi::duckdb_v2_file_metadata_as_view, self.handle, RET)?;
+        File::open(self.fs, &self.path, &self.flags, metadata)
     }
 }
 
@@ -301,9 +322,20 @@ impl File {
     pub(crate) fn open(
         fs: &FileSystem<'_>,
         path: &str,
-        options: ffi::duckdb_v2_file_open_options_handle,
+        flags: &[ffi::DUCKDB_V2_FILE_FLAG],
+        metadata: ffi::duckdb_v2_file_metadata_view_handle,
     ) -> crate::Result<Self> {
-        check_api_call!(ffi::duckdb_v2_file_system_open, fs.handle, &path.into(), options, RET).map(|handle| File {
+        check_api_call!(
+            ffi::duckdb_v2_file_system_open,
+            fs.handle,
+            path.as_ptr().cast(),
+            path.len() as u64,
+            flags.as_ptr(),
+            flags.len() as u64,
+            metadata,
+            RET
+        )
+        .map(|handle| File {
             handle,
             _instance: fs.instance.clone(),
         })
@@ -377,24 +409,37 @@ impl File {
 
     /// Fill `buffer` from `position` without moving the cursor; a short read is an error.
     pub fn read_exact_at(&self, position: usize, buffer: &mut [u8]) -> Result<()> {
-        check_api_call!(
+        let bytes_read = check_api_call!(
             ffi::duckdb_v2_file_read_at,
             self.handle,
             buffer.as_mut_ptr() as *mut std::ffi::c_void,
             buffer.len() as u64,
-            position as u64
-        )
+            position as u64,
+            RET
+        )?;
+
+        if bytes_read as usize == buffer.len() {
+            Ok(())
+        } else {
+            Err(Error {
+                code: DuckDBError::IoEof,
+                message: format!("read {bytes_read} of {} bytes at offset {position}", buffer.len()),
+            })
+        }
     }
 
-    /// Write bytes at position. Increases file-size when overflowing.
-    pub fn write_at(&self, position: usize, buffer: &[u8]) -> Result<()> {
+    /// Write bytes at `position` without moving the cursor and return the number written.
+    /// Extends the file when writing past its end.
+    pub fn write_at(&self, position: usize, buffer: &[u8]) -> Result<usize> {
         check_api_call!(
             ffi::duckdb_v2_file_write_at,
             self.handle,
             buffer.as_ptr() as *const std::ffi::c_void,
             buffer.len() as u64,
             position as u64,
+            RET
         )
+        .map(|bytes_written| bytes_written as usize)
     }
 }
 
@@ -695,26 +740,15 @@ mod tests {
         use crate::{
             error::{Error, check_api_call_no_err},
             ffi,
-            raw::RawExt,
         };
 
-        let env = Environment::new()?;
-        let instance = env.open(StorageLocation::InMemory)?;
-        let fs = FileSystem::new(&instance)?;
-        let builder = FileBuilder::new(&fs, "unused")?;
         let mut error = std::ptr::null_mut();
-        // SAFETY: the options are live; an invalid flag creates an owned error handle.
-        let code = unsafe {
-            ffi::duckdb_v2_file_open_options_set_flag(
-                builder.raw(),
-                ffi::DUCKDB_V2_FILE_FLAG::DUCKDB_V2_FILE_FLAG_INVALID,
-                &mut error,
-            )
-        };
+        // SAFETY: the byte argument and output slot are valid; invalid UTF-8 creates an owned error handle.
+        let code = unsafe { ffi::duckdb_v2_validate_utf8(b"\xff".as_ptr().cast(), 1, &mut error) };
         assert_ne!(code, ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_NONE);
         assert!(!error.is_null());
         // SAFETY: the callback rejects null inputs before dereferencing them; error is live.
-        unsafe { super::copy_glob_callback(std::ptr::null(), std::ptr::null_mut(), &mut error) };
+        unsafe { super::copy_glob_callback(std::ptr::null(), 0, std::ptr::null_mut(), &mut error) };
         let mut code = ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_NONE;
         check_api_call_no_err!(ffi::duckdb_v2_error_info_get_code, error, &mut code)?;
         assert_eq!(code, ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_API);

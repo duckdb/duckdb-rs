@@ -204,7 +204,8 @@ omitted ones keep their values from `.duckdb-release`:
   --core-version v2.0.1
 ```
 
-- Crate versions must be `MAJOR.MINOR.PATCH` and are used as supplied.
+- Crate versions must be `MAJOR.MINOR.PATCH`, optionally with a prerelease
+  suffix such as `-beta.0`, and are used as supplied.
   For example, `1.20001.1` targets DuckDB `2.0.1`; the final `.1` is the Rust
   crate patch version, not the DuckDB core patch version.
 - `--core-commit` must be a full 40-character hexadecimal commit.
@@ -215,7 +216,7 @@ omitted ones keep their values from `.duckdb-release`:
   as `v2.0.1-alpha39998`.
 
 The script updates crate versions, exact workspace dependency pins, README
-`Cargo.toml` examples, and `Cargo.lock`. With core options, it also updates
+`Cargo.toml` examples (for stable versions only), and `Cargo.lock`. With core options, it also updates
 `.duckdb-release` and workflow DuckDB version references, then checks out the
 pinned commit and regenerates sources and all four binding variants.
 Supply libraries built from that same commit, and keep the
@@ -246,8 +247,24 @@ second positional argument to keep the current duckdb-neo version:
 
 The script does not run tests; validate the `bundled`, `bundled-cmake`, and linked
 backends afterwards. DuckDB's C API may occasionally have breaking changes, so
-version updates may also require code fixes. Prepare normal releases from
-`main`; for LTS releases on DuckDB 1.4 Andium, use the `v1.4-andium` branch.
+version updates may also require code fixes.
+
+### Releases
+
+Pushing a tag `v<version>` publishes the crates that are not on crates.io yet.
+The tag must match the workspace version.
+
+- Stable releases (`1.20001.1`) come from the release branch of their DuckDB
+  version, such as `v2.0-cyanoptera`; for LTS releases on DuckDB 1.4 Andium, use
+  the `v1.4-andium` branch.
+- Beta releases of the next DuckDB version (`1.20100.0-beta.N` for `duckdb`,
+  `libduckdb-sys` and `duckdb-loadable-macros`, `0.20100.0-beta.N` for
+  `duckdb-neo`) come from `main`. Bump all crates together, e.g.
+  `./scripts/upgrade.py 1.20100.0-beta.1 0.20100.0-beta.1`, and mark the GitHub
+  release as a pre-release.
+
+The release workflow rejects prerelease tags that are not on `main`, and stable
+tags that are.
 
 Note for `cargo package` / `cargo publish --dry-run`: cargo caches the extracted
 workspace crates by name and version under `~/.cargo/registry/src`, so re-running

@@ -98,7 +98,7 @@ impl<'a, T: ?Sized> CopyToInitInput<'a, T> {
     /// The path of the file to write, which may differ from [`CopyToBindInput::file_path`]
     /// for temporary files or partitioned output.
     pub fn file_path(&self) -> Result<&'a str> {
-        check_api_call!(ffi::duckdb_v2_copy_to_init_get_file_path, self.info, RET)
+        check_api_call!(ffi::duckdb_v2_copy_to_init_get_file_path, self.info, RET, RET_2)
             .map(|x| DuckDBStr::from_raw(x).as_str().unwrap_or_default())
     }
 }
@@ -353,13 +353,12 @@ impl CopyToBindInput<'_> {
     ///
     /// An out-of-range index returns an error.
     pub fn get_column(&self, index: usize) -> Result<(&str, LogicalType)> {
-        let mut name = ffi::duckdb_v2_str::default();
-
-        check_api_call!(
+        let name = check_api_call!(
             ffi::duckdb_v2_copy_to_bind_get_column_name,
             self.handle,
             index as u64,
-            &mut name
+            RET,
+            RET_2
         )?;
 
         let owned_type = check_api_call!(
@@ -379,7 +378,7 @@ impl CopyToBindInput<'_> {
     /// The initialization callback receives the actual file path, which may
     /// differ for temporary files or partitioned output.
     pub fn file_path(&self) -> Result<String> {
-        check_api_call!(ffi::duckdb_v2_copy_to_bind_get_file_path, self.handle, RET)
+        check_api_call!(ffi::duckdb_v2_copy_to_bind_get_file_path, self.handle, RET, RET_2)
             .map(|x| DuckDBStr::from_raw(x).as_str().unwrap_or_default().to_owned())
     }
 
@@ -394,7 +393,8 @@ impl CopyToBindInput<'_> {
             ffi::duckdb_v2_copy_to_bind_get_option_name,
             self.handle,
             index as u64,
-            RET
+            RET,
+            RET_2
         )?;
         let handle = check_api_call!(
             ffi::duckdb_v2_copy_to_bind_get_option_value,

@@ -20,7 +20,7 @@ use crate::{
     error::{
         arrow_conversion_failure, duckdb_failure_from_message, result_error_message, result_from_duckdb_error_data,
     },
-    types::Type,
+    types::{Decimal, Type},
 };
 #[cfg(feature = "polars")]
 use polars_core::utils::arrow as polars_arrow;
@@ -333,6 +333,21 @@ pub(crate) fn reject_unsupported_result_logical_type(idx: usize, logical_type: &
             idx,
             Type::Variant,
             "decoding Variant columns is not supported".into(),
+        ));
+    }
+
+    let is_wide_decimal = |logical_type: &LogicalTypeHandle| {
+        logical_type.id() == LogicalTypeId::Decimal && logical_type.decimal_width() > Decimal::MAX_WIDTH
+    };
+    if logical_type.contains(&is_wide_decimal) {
+        return Err(Error::FromSqlConversionFailure(
+            idx,
+            Type::Decimal,
+            format!(
+                "decoding DECIMAL columns wider than {} digits is not supported",
+                Decimal::MAX_WIDTH
+            )
+            .into(),
         ));
     }
 

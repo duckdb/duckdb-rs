@@ -245,19 +245,27 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 /// Render a name as SQL, quoting and escaping it only when required.
 pub fn render_identifier_quoted(text: &str) -> Result<String> {
-    check_api_call_string!(ffi::duckdb_v2_identifier_render_quoted, &text.into())
+    check_api_call_string!(
+        ffi::duckdb_v2_identifier_render_quoted,
+        text.as_ptr().cast(),
+        text.len() as ffi::idx_t
+    )
 }
 
 /// Return the linked DuckDB library version as a static string owned by the library.
 pub fn library_version() -> Result<&'static str> {
     // The version string is static in the library.
-    check_api_call!(ffi::duckdb_v2_library_version, RET)
+    check_api_call!(ffi::duckdb_v2_library_version, RET, RET_2)
         .map(|v| ffi_str::DuckDBStr::from_raw(v).as_str().unwrap_or_default())
 }
 
 /// Validate that `bytes` are well-formed UTF-8, including bytes after any embedded NULs.
 pub fn validate_utf8(bytes: &[u8]) -> Result<()> {
-    check_api_call!(ffi::duckdb_v2_validate_utf8, &ffi_str::bytes_arg(bytes))
+    check_api_call!(
+        ffi::duckdb_v2_validate_utf8,
+        bytes.as_ptr().cast(),
+        bytes.len() as ffi::idx_t
+    )
 }
 
 #[cfg(test)]

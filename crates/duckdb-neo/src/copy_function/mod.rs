@@ -117,7 +117,8 @@ impl<T> CopyFunctionBuilder<T> {
         check_api_call!(
             ffi::duckdb_v2_copy_function_set_name,
             handle.raw(),
-            &mut (&self.name).into()
+            self.name.as_ptr().cast(),
+            self.name.len() as u64
         )?;
 
         check_api_call!(
@@ -130,7 +131,8 @@ impl<T> CopyFunctionBuilder<T> {
             check_api_call!(
                 ffi::duckdb_v2_copy_function_set_file_extension,
                 handle.raw(),
-                &extension.into()
+                extension.as_ptr().cast(),
+                extension.len() as u64
             )
         } else {
             Ok(())
@@ -143,7 +145,7 @@ impl<T: CopyToFunctionCallbacks + CopyFromFunctionCallbacks> CopyFunctionBuilder
     pub fn register_to_and_from<C: FunctionRegistrar>(self, link: &C) -> Result<()> {
         let handle = link.create_copy_function_handle()?;
         self.build(&handle)?;
-        self.set_from_callbacks(&handle)?;
+        self.set_from_callbacks(&handle, link)?;
 
         link.register_copy_function_handle(handle)
     }

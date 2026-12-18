@@ -378,12 +378,12 @@ impl<'stmt> Row<'stmt> {
                 Some(LogicalTypeId::Geometry) => ValueRef::Geometry(bytes),
                 _ => ValueRef::Blob(bytes),
             },
-            // Arrow gives HUGEINT, UHUGEINT, and DECIMAL(38,0) the same
-            // Decimal128(38,0) physical shape. value_ref_internal keeps that
-            // ambiguous shape in the signed HugeInt carrier. Top-level result
-            // metadata recovers UHUGEINT and DECIMAL; otherwise preserve the
-            // existing HugeInt fallback for parameter-derived or metadata-less
-            // results.
+            // Arrow gives HUGEINT, DECIMAL(38,0), and UHUGEINT under
+            // `arrow_output_version` 1.0 the same Decimal128(38,0) physical
+            // shape. value_ref_internal keeps that ambiguous shape in the
+            // signed HugeInt carrier. Top-level result metadata recovers
+            // UHUGEINT and DECIMAL; otherwise preserve the existing HugeInt
+            // fallback for parameter-derived or metadata-less results.
             ValueRef::HugeInt(value) => match self.stmt.result_column_logical_id(col) {
                 Some(LogicalTypeId::UHugeint) => ValueRef::UHugeInt(value as u128),
                 Some(LogicalTypeId::Decimal) => {
@@ -492,6 +492,12 @@ impl<'stmt> Row<'stmt> {
                 } else {
                     decimal_value_ref(*width, *scale, value)
                 }
+            }
+            // Results reject DECIMAL columns wider than 38 digits, so only UHUGEINT, which needs 39 digits for
+            // its full range, arrives as a Decimal256.
+            DataType::Decimal256(..) => {
+                let array = column.as_any().downcast_ref::<array::Decimal256Array>().unwrap();
+                ValueRef::UHugeInt(array.value(row).to_parts().0)
             }
             DataType::Timestamp(unit, _) if *unit == TimeUnit::Second => {
                 let array = column.as_any().downcast_ref::<array::TimestampSecondArray>().unwrap();
@@ -933,10 +939,29 @@ mod tests {
         assert_eq!(byte_value, 255);
 
         let value = 5_u128;
-        let decimal = db.query_row("SELECT ? + 0::DECIMAL(38,0)", [&value], |row| {
+        let decimal = db.query_row("SELECT (? + 0)::DECIMAL(38,0)", [&value], |row| {
             row.get_ref(0).map(|value| value.to_owned())
         })?;
         assert_eq!(decimal, Value::Decimal(Decimal::new(38, 0, 5)?));
+
+        Ok(())
+    }
+
+    #[test]
+    fn wide_decimal_results_are_rejected() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+
+        for sql in [
+            "SELECT 1::DECIMAL(39,0)",
+            "SELECT [1::DECIMAL(76,10)]",
+            "SELECT 5::UHUGEINT + 0::DECIMAL(38,0)",
+        ] {
+            let error = db.query_row(sql, [], |row| row.get::<_, Value>(0)).unwrap_err();
+            assert!(
+                matches!(error, Error::FromSqlConversionFailure(0, Type::Decimal, _)),
+                "{sql}: {error:?}"
+            );
+        }
 
         Ok(())
     }
@@ -1032,7 +1057,7 @@ mod tests {
     }
 
     #[test]
-    fn nested_uhugeint_uses_metadata_less_hugeint_carrier() -> Result<()> {
+    fn nested_uhugeint_arrives_as_uhugeint() -> Result<()> {
         let db = Connection::open_in_memory()?;
 
         let list = db.query_row(&format!("SELECT [({U128_MAX_SQL})::UHUGEINT]"), [], |row| {
@@ -1041,7 +1066,7 @@ mod tests {
             Ok(value.to_owned())
         })?;
 
-        assert_eq!(list, Value::List(vec![Value::HugeInt(-1)]));
+        assert_eq!(list, Value::List(vec![Value::UHugeInt(u128::MAX)]));
 
         let structure = db.query_row(
             &format!("SELECT struct_pack(v := ({U128_MAX_SQL})::UHUGEINT)"),
@@ -1055,7 +1080,7 @@ mod tests {
 
         match structure {
             Value::Struct(fields) => {
-                assert_eq!(fields.get(&"v".to_string()), Some(&Value::HugeInt(-1)));
+                assert_eq!(fields.get(&"v".to_string()), Some(&Value::UHugeInt(u128::MAX)));
             }
             other => panic!("expected struct, got {other:?}"),
         }

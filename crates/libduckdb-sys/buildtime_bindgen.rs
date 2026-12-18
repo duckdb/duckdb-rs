@@ -92,7 +92,7 @@ fn generate_functions_v2(mut output: String) -> String {
             let Some(get_api) = input.get_api else {
                 return Err("get_api is NULL: loadable extensions cannot be statically linked");
             };
-            let #p_api = get_api(input.extension, version_c_string.as_ptr()) as *const duckdb_ext_api_v2;
+            let #p_api = get_api(input.extension, version_c_string.as_ptr(), version.len() as u64) as *const duckdb_ext_api_v2;
             if #p_api.is_null() {
                 // get_api returns NULL on a version mismatch; DuckDB has already recorded why
                 return Ok(false);

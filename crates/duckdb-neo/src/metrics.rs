@@ -33,7 +33,7 @@ impl<'a> QueryMetricsNode<'a> {
 
     /// Return `QUERY` for the root node or an operator name such as `TABLE_SCAN` for other nodes.
     pub fn name(&self) -> Result<String> {
-        check_api_call!(ffi::duckdb_v2_query_metrics_node_get_name, self.raw(), RET)
+        check_api_call!(ffi::duckdb_v2_query_metrics_node_get_name, self.raw(), RET, RET_2)
             .map(|x| DuckDBStr::from_raw(x).as_str().unwrap_or_default().to_string())
     }
 
@@ -54,7 +54,8 @@ impl<'a> QueryMetricsNode<'a> {
             ffi::duckdb_v2_query_metrics_node_get_metric_name,
             self.raw(),
             index as u64,
-            RET
+            RET,
+            RET_2
         )
         .map(|x| DuckDBStr::from_raw(x).as_str())?
         .unwrap_or_default();
@@ -73,13 +74,13 @@ impl<'a> QueryMetricsNode<'a> {
     /// Look up a metric by its exact name, such as `query.total_time`.
     /// Returns `None` if the metric is absent.
     pub fn get_by_name(&self, name: &str) -> Result<Option<Value>> {
-        let mut name_ptr: ffi::duckdb_v2_str = name.into();
         let mut value_ptr = std::ptr::null_mut();
 
         let present = check_api_call!(
             ffi::duckdb_v2_query_metrics_node_get_metric,
             self.raw(),
-            &raw mut name_ptr,
+            name.as_ptr().cast(),
+            name.len() as u64,
             &raw mut value_ptr,
             RET
         )?;

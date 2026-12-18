@@ -144,6 +144,18 @@ define_handle! {
 }
 
 define_handle! {
+    name: DataSourceHandle,
+    handle: ffi::duckdb_v2_data_source_handle,
+    destroy: ffi::duckdb_v2_data_source_destroy,
+}
+
+impl DataSourceHandle {
+    pub(crate) fn create<F: HasFactory + ?Sized>(link: &F) -> crate::Result<Self> {
+        check_api_call!(ffi::duckdb_v2_data_source_create, link.factory()?.raw(), RET).map(Self)
+    }
+}
+
+define_handle! {
     name: CustomOptionBuilderHandle,
     link: CustomOptionBuilderLink,
     create: create_custom_option_handle,

@@ -1,18 +1,26 @@
 //! User-defined casts between logical types.
+//!
+//! DuckDB executes a cast through two scalar functions of one parameter, one for
+//! `CAST` and one for `TRY_CAST`. [`CastFunctionBuilder`] creates both from one
+//! [`CastFunctionCallbacks`] implementation.
 
 use std::marker::PhantomData;
+use std::sync::Arc;
 
 use crate::ffi;
 
 use crate::{
     Error, Result,
-    builder_helpers::{OpaqueHandle, ffi_enum_redeclaration, get_callback_data, register_callback},
+    builder_helpers::ffi_enum_redeclaration,
     check_api_call,
     connection::{Context, FunctionRegistrar},
-    handles::CastFunctionHandle,
+    data_chunk::VectorCollection,
+    handles::ScalarFunctionBuilderHandle,
     logical_type::{LogicalType, LogicalTypeID},
     raw::RawExt,
-    vector::{Access, NativeElement, Vector},
+    scalar::{ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
+    signature::{FunctionParameter, SignatureBuilder},
+    vector::{NativeElement, Unknown, Vector},
 };
 
 /// Execution callback for a user-defined cast.
@@ -60,62 +68,43 @@ impl CastExecInput<'_> {
     }
 }
 
-fn exec_callback<T: CastFunctionCallbacks>(
-    context: &Context,
-    info: ffi::duckdb_v2_cast_function_exec_info_handle,
-) -> Result<()> {
-    let cast = get_callback_data!(&Cast<T>, ffi::duckdb_v2_cast_function_exec_get_user_data, info)?;
-    // Vectors of nested casts, e.g. a LIST child, do not carry their row count.
-    let row_count = check_api_call!(ffi::duckdb_v2_cast_function_exec_get_row_count, info, RET)? as usize;
+/// Runs one mode of a cast as the exec callback of its scalar function.
+struct CastExec<T> {
+    implementation: Arc<T>,
+    mode: CastMode,
+}
 
-    let source_handle = check_api_call!(ffi::duckdb_v2_cast_function_exec_get_input, info, RET)?;
-    // SAFETY: DuckDB hands the cast an input holding `row_count` rows, and only runs a cast on
-    // vectors of the type ids it was registered for.
-    let source = unsafe {
-        Vector::<T::InputType>::from_known_handle(
-            &source_handle,
-            Access::Exclusive,
-            Some(row_count),
-            cast.input_type_id,
-        )
-    }?;
+impl<T: CastFunctionCallbacks> ScalarCallbacks for CastExec<T> {
+    type BindData = ();
+    type InitData = ();
 
-    let mode = check_api_call!(ffi::duckdb_v2_cast_function_exec_get_mode, info, RET)?.try_into()?;
-    let output_handle = check_api_call!(ffi::duckdb_v2_cast_function_exec_get_output, info, RET)?;
-    // SAFETY: likewise for the output.
-    let mut output = unsafe {
-        Vector::<T::OutputType>::from_known_handle(&output_handle, Access::Writable, None, cast.output_type_id)
-    }?;
-    if output.is_writable() {
-        if output.len() != row_count {
-            output.set_size(row_count)?;
+    fn exec(
+        &self,
+        context: &Context,
+        _input: ScalarExecInput<'_, Self>,
+        _init_data: Option<&mut Self::InitData>,
+        vectors: &mut VectorCollection,
+        output: Vector<'_, Unknown>,
+    ) -> Result<()> {
+        let row_count = vectors.row_count()?;
+        let source = vectors.get_vector_at_mut::<T::InputType>(0)?;
+        let mut output = output.cast::<T::OutputType>()?;
+        if output.is_writable() {
+            if output.len() != row_count {
+                output.set_size(row_count)?;
+            }
+            // DuckDB keeps the output of a failed try cast, so rows the callback skips must read as NULL.
+            if self.mode == CastMode::Try {
+                output.writer()?.fill_null()?;
+            }
         }
-        // DuckDB keeps the output of a failed try cast, so rows the callback skips must read as NULL.
-        if mode == CastMode::Try {
-            output.writer()?.fill_null()?;
-        }
+
+        let input = CastExecInput {
+            mode: self.mode,
+            lifetime: PhantomData,
+        };
+        self.implementation.exec(context, input, source, output)
     }
-
-    let input = CastExecInput {
-        mode,
-        lifetime: PhantomData,
-    };
-    T::exec(&cast.implementation, context, input, source, output)
-}
-
-/// A cast implementation with the type ids of the vectors DuckDB runs it on.
-#[derive(Debug)]
-struct Cast<T> {
-    implementation: T,
-    input_type_id: Option<LogicalTypeID>,
-    output_type_id: Option<LogicalTypeID>,
-}
-
-/// The type id of every vector a cast registered for `logical_type` runs on, if DuckDB guarantees one.
-///
-/// DuckDB looks up a cast by the type id of its source and target, falling back to casts registered for `ANY`.
-fn cast_type_id(logical_type: &LogicalType) -> Option<LogicalTypeID> {
-    logical_type.id().ok().filter(|type_id| *type_id != LogicalTypeID::Any)
 }
 
 fn validate_cast_type<T: NativeElement>(logical_type: &LogicalType) -> Result<()> {
@@ -145,22 +134,17 @@ pub struct CastFunctionBuilder<T: CastFunctionCallbacks> {
     source_type: LogicalType,
     target_type: LogicalType,
     implicit_cast_cost: i64,
-    user_data: OpaqueHandle<Cast<T>>,
+    implementation: Arc<T>,
 }
 
 impl<T: CastFunctionCallbacks> CastFunctionBuilder<T> {
     /// Create an explicit-only cast builder for a source and target type.
     pub fn new(source_type: LogicalType, target_type: LogicalType, implementation: T) -> Self {
-        let cast = Cast {
-            implementation,
-            input_type_id: cast_type_id(&source_type),
-            output_type_id: cast_type_id(&target_type),
-        };
         Self {
             source_type,
             target_type,
             implicit_cast_cost: -1,
-            user_data: OpaqueHandle::new(cast),
+            implementation: Arc::new(implementation),
         }
     }
 
@@ -171,9 +155,30 @@ impl<T: CastFunctionCallbacks> CastFunctionBuilder<T> {
         self
     }
 
-    fn build(&self, handle: CastFunctionHandle) -> Result<CastFunctionHandle> {
+    fn scalar_function<C: FunctionRegistrar>(&self, link: &C, mode: CastMode) -> Result<ScalarFunctionBuilderHandle> {
+        let signature = SignatureBuilder::new()
+            .param(FunctionParameter::with_type("input", self.source_type.clone()))
+            .return_type(self.target_type.clone());
+        let callbacks = CastExec {
+            implementation: Arc::clone(&self.implementation),
+            mode,
+        };
+        let name = match mode {
+            CastMode::Normal => "cast",
+            CastMode::Try => "try_cast",
+        };
+
+        let handle = link.create_scalar_function_handle()?;
+        ScalarFunctionBuilder::new(name, signature, callbacks).build(&handle, link)?;
+        Ok(handle)
+    }
+
+    /// Register through a connection, consuming the builder.
+    pub fn register<C: FunctionRegistrar>(self, link: &C) -> Result<()> {
         validate_cast_type::<T::InputType>(&self.source_type)?;
         validate_cast_type::<T::OutputType>(&self.target_type)?;
+
+        let handle = link.create_cast_function_handle()?;
 
         check_api_call!(
             ffi::duckdb_v2_cast_function_set_source_type,
@@ -193,27 +198,15 @@ impl<T: CastFunctionCallbacks> CastFunctionBuilder<T> {
             self.implicit_cast_cost
         )?;
 
+        let cast = self.scalar_function(link, CastMode::Normal)?;
+        check_api_call!(ffi::duckdb_v2_cast_function_set_function, handle.raw(), cast.raw())?;
+
+        let try_cast = self.scalar_function(link, CastMode::Try)?;
         check_api_call!(
-            ffi::duckdb_v2_cast_function_set_user_data,
+            ffi::duckdb_v2_cast_function_set_try_function,
             handle.raw(),
-            &mut self.user_data.to_handle()
+            try_cast.raw()
         )?;
-
-        register_callback! {
-            T = CastFunctionCallbacks,
-            cb = ffi::duckdb_v2_cast_function_set_exec_callback,
-            handle = handle.raw(),
-            args = (info: ffi::duckdb_v2_cast_function_exec_info_handle),
-            exec = exec_callback,
-        }?;
-
-        Ok(handle)
-    }
-
-    /// Register through a connection, consuming the builder.
-    pub fn register<C: FunctionRegistrar>(self, link: &C) -> Result<()> {
-        let handle = link.create_cast_function_handle()?;
-        let handle = self.build(handle)?;
 
         link.register_cast_function_handle(handle)
     }

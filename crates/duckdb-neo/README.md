@@ -121,7 +121,7 @@ duckdb-neo = { version = "...", default-features = false, features = ["bundled"]
 
 The following DuckDB extensions can be statically linked through `bundled-cmake`. Each one implies `bundled-cmake`:
 
-- `bundled-cmake-autocomplete` - SQL autocompletion.
+- `bundled-cmake-autocomplete` - _Deprecated_, does nothing. SQL autocompletion is part of DuckDB core since 2.1.
 - `bundled-cmake-httpfs` - HTTP(S) and S3 file systems (Linux and macOS only).
 - `bundled-cmake-icu` - Time zones, collations and other locale-aware operations.
 - `bundled-cmake-tpch` - TPC-H data and queries.
@@ -137,6 +137,10 @@ If you encounter any shortcomings in the bindings that force an `libduckdb-sys` 
 
 `duckdb-neo` can also be used to write DuckDB extensions, loadable with `LOAD` or statically linked
 into a binary. See [extensions.md](extensions.md) or the [extension template](https://github.com/duckdb/extension-template-rs).
+
+## Versioning
+
+`duckdb-neo` follows the `duckdb` crate's versioning with a `0.` major version: `0.20001.x` targets DuckDB `v2.0.1`. Betas of the next DuckDB version, such as `0.20100.0-beta.N`, are published from the `main` branch and may break the API between betas, so pin them exactly (`"=0.20100.0-beta.N"`). See the [duckdb-rs README](https://github.com/duckdb/duckdb-rs#versioning) for details.
 
 ## Rust version compatibility
 

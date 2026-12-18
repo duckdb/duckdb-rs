@@ -159,18 +159,15 @@ impl<'ctx> ArrowExporter<'ctx> {
     ///
     /// `None` or `Some(0)` imposes no batch-size limit.
     pub fn new(context: &'ctx Context, columns: &[(&str, LogicalType)], batch_size: Option<usize>) -> Result<Self> {
-        let converted = columns
-            .iter()
-            .map(|(name, lt)| ((*name).into(), lt.raw()))
-            .collect::<Vec<(ffi::duckdb_v2_str, ffi::duckdb_v2_logical_type_handle)>>();
-        let name_ptrs = converted.iter().map(|x| x.0).collect::<Vec<_>>();
-        let logical_type_handles = converted.iter().map(|x| x.1).collect::<Vec<_>>();
+        let (name_ptrs, name_lengths) = crate::ffi_str::str_arrays(columns.iter().map(|(name, _)| *name));
+        let logical_type_handles = columns.iter().map(|(_, lt)| lt.raw()).collect::<Vec<_>>();
 
         check_api_call!(
             ffi::duckdb_v2_arrow_exporter_create,
             context.raw(),
             logical_type_handles.as_ptr(),
             name_ptrs.as_ptr(),
+            name_lengths.as_ptr(),
             logical_type_handles.len() as u64,
             batch_size.unwrap_or(0) as u64,
             RET

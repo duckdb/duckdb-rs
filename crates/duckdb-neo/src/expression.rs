@@ -122,7 +122,7 @@ impl<'a> Expression<'a> {
     /// return internal names; use [`Self::expression_type`] to distinguish them.
     /// Returns an error for nodes that do not represent function calls.
     pub fn function_name(&self) -> Result<String> {
-        check_api_call!(ffi::duckdb_v2_expression_function_get_name, self.handle, RET)
+        check_api_call!(ffi::duckdb_v2_expression_function_get_name, self.handle, RET, RET_2)
             .map(|name| DuckDBStr::from_raw(name).as_str().unwrap_or_default().to_owned())
     }
 
