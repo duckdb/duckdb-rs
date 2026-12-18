@@ -19,7 +19,8 @@ pub(crate) fn unpack(archive_path: &Path, out_dir: &Path) -> io::Result<PathBuf>
 
     fs::create_dir_all(&root)?;
     let staging = StagingDir::new(&root)?;
-    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(bytes.as_slice()));
+    let decoder = ruzstd::decoding::StreamingDecoder::new(bytes.as_slice()).map_err(io::Error::other)?;
+    let mut archive = tar::Archive::new(decoder);
     // Reproducible archive mtimes can fall outside Windows filesystem timestamp ranges.
     archive.set_preserve_mtime(false);
     archive.unpack(staging.path())?;
@@ -88,7 +89,7 @@ mod tests {
     use super::*;
 
     fn archive() -> Vec<u8> {
-        let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), Default::default()));
+        let mut builder = tar::Builder::new(Vec::new());
         let content = b"// header\n";
         let mut header = tar::Header::new_gnu();
         header.set_size(content.len() as u64);
@@ -97,13 +98,14 @@ mod tests {
         builder
             .append_data(&mut header, "duckdb/src/include/duckdb.h", &content[..])
             .unwrap();
-        builder.into_inner().unwrap().finish().unwrap()
+        let tar = builder.into_inner().unwrap();
+        ruzstd::encoding::compress_to_vec(tar.as_slice(), ruzstd::encoding::CompressionLevel::Fastest)
     }
 
     #[test]
     fn unpack_replaces_tree_without_marker() {
         let out_dir = tempfile::tempdir().unwrap();
-        let archive_path = out_dir.path().join("duckdb.tar.gz");
+        let archive_path = out_dir.path().join("duckdb.tar.zst");
         let bytes = archive();
         fs::write(&archive_path, &bytes).unwrap();
         // What a CI cache that keeps directories but deletes files leaves behind.

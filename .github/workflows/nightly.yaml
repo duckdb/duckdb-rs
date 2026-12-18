@@ -74,6 +74,10 @@ jobs:
           cache-on-failure: false
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: mozilla-actions/sccache-action@v0.0.10
+      # scripts/upgrade.py compresses the bundled sources with compression.zstd.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
 
       # Verify the staging libraries exist before updating the pin and sources.
       - name: Locate nightly staging build
@@ -100,7 +104,7 @@ jobs:
         env:
           DUCKDB_RELEASE_URL: ${{ steps.pin.outputs.release_url }}
         run: |
-          python3 scripts/upgrade.py \
+          python scripts/upgrade.py \
             --core-commit "$DUCKDB_SHA" \
             --core-url "$DUCKDB_RELEASE_URL" \
             --core-version "$DUCKDB_VERSION"
