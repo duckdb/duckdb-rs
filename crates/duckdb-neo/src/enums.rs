@@ -83,61 +83,27 @@ ffi_enum_redeclaration! {
     }
 }
 
-#[repr(u32)]
-/// How consistently a function maps the same inputs to the same result.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum FunctionPropertyStability {
-    /// The same inputs always produce the same result.
-    Consistent = ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_STABILITY_CONSISTENT as u32,
-    /// The result may differ for each row, as with `random()`.
-    Volatile = ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_STABILITY_VOLATILE as u32,
-    /// The result is stable within one query but may change between queries.
-    ConsistentWithinQuery =
-        ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_STABILITY_CONSISTENT_WITHIN_QUERY as u32,
-}
-
-impl From<FunctionPropertyStability> for ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE {
-    fn from(value: FunctionPropertyStability) -> Self {
-        match value {
-            FunctionPropertyStability::Consistent => {
-                ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_STABILITY_CONSISTENT
-            }
-            FunctionPropertyStability::Volatile => {
-                ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_STABILITY_VOLATILE
-            }
-            FunctionPropertyStability::ConsistentWithinQuery => {
-                ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_STABILITY_CONSISTENT_WITHIN_QUERY
-            }
-        }
+ffi_enum_redeclaration! {
+    /// How consistently a function maps the same inputs to the same result.
+    pub enum FunctionPropertyStability <- ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE {
+        /// The same inputs always produce the same result.
+        Consistent = DUCKDB_V2_FUNCTION_PROPERTY_STABILITY_CONSISTENT,
+        /// The result may differ for each row, as with `random()`.
+        Volatile = DUCKDB_V2_FUNCTION_PROPERTY_STABILITY_VOLATILE,
+        /// The result is stable within one query but may change between queries.
+        ConsistentWithinQuery = DUCKDB_V2_FUNCTION_PROPERTY_STABILITY_CONSISTENT_WITHIN_QUERY,
     }
 }
 
-#[repr(u32)]
-/// How a function handles collations on its arguments.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum FunctionPropertyCollation {
-    /// Combine input collations and propagate them to the result.
-    Propagate = ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_COLLATION_HANDLING_PROPAGATE as u32,
-    /// Apply combinable collations to inputs before invoking the function.
-    PushCombinable =
-        ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_COLLATION_HANDLING_PUSH_COMBINABLE as u32,
-    /// Ignore argument collations.
-    Ignore = ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_COLLATION_HANDLING_IGNORE as u32,
-}
-
-impl From<FunctionPropertyCollation> for ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE {
-    fn from(value: FunctionPropertyCollation) -> Self {
-        match value {
-            FunctionPropertyCollation::Propagate => {
-                ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_COLLATION_HANDLING_PROPAGATE
-            }
-            FunctionPropertyCollation::PushCombinable => {
-                ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_COLLATION_HANDLING_PUSH_COMBINABLE
-            }
-            FunctionPropertyCollation::Ignore => {
-                ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE::DUCKDB_V2_FUNCTION_PROPERTY_COLLATION_HANDLING_IGNORE
-            }
-        }
+ffi_enum_redeclaration! {
+    /// How a function handles collations on its arguments.
+    pub enum FunctionPropertyCollation <- ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE {
+        /// Combine input collations and propagate them to the result.
+        Propagate = DUCKDB_V2_FUNCTION_PROPERTY_COLLATION_HANDLING_PROPAGATE,
+        /// Apply combinable collations to inputs before invoking the function.
+        PushCombinable = DUCKDB_V2_FUNCTION_PROPERTY_COLLATION_HANDLING_PUSH_COMBINABLE,
+        /// Ignore argument collations.
+        Ignore = DUCKDB_V2_FUNCTION_PROPERTY_COLLATION_HANDLING_IGNORE,
     }
 }
 
@@ -240,6 +206,47 @@ impl From<FunctionProperty>
     }
 }
 
+ffi_enum_redeclaration! {
+    /// How a query names the rows of a table function.
+    pub enum TableFunctionReturnType <- ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE {
+        /// The call is a table, which an alias names.
+        Table = DUCKDB_V2_FUNCTION_PROPERTY_TABLE_RETURN_TYPE_TABLE,
+        /// The call is a set of values, as PostgreSQL's `generate_series`: an alias of a call with a single
+        /// column names that column.
+        Set = DUCKDB_V2_FUNCTION_PROPERTY_TABLE_RETURN_TYPE_SET,
+    }
+}
+
+/// An optimizer property to apply when registering a table function.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TableFunctionProperty {
+    /// Set scan stability; defaults to [`FunctionPropertyStability::Volatile`].
+    /// [`FunctionPropertyStability::ConsistentWithinQuery`] lets the optimizer share identical scans.
+    Stability(FunctionPropertyStability),
+    /// Set how a query names the function's rows; defaults to [`TableFunctionReturnType::Table`].
+    ReturnType(TableFunctionReturnType),
+}
+
+impl From<TableFunctionProperty>
+    for (
+        ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY,
+        ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE,
+    )
+{
+    fn from(property: TableFunctionProperty) -> Self {
+        match property {
+            TableFunctionProperty::Stability(stability) => (
+                ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY::DUCKDB_V2_FUNCTION_PROPERTY_STABILITY,
+                stability.into(),
+            ),
+            TableFunctionProperty::ReturnType(return_type) => (
+                ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY::DUCKDB_V2_FUNCTION_PROPERTY_TABLE_RETURN_TYPE,
+                return_type.into(),
+            ),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -325,5 +332,7 @@ mod tests {
         assert_traits::<FunctionPropertyCollation>();
         assert_traits::<FunctionProperty>();
         assert_traits::<AggregateFunctionProperty>();
+        assert_traits::<TableFunctionReturnType>();
+        assert_traits::<TableFunctionProperty>();
     };
 }

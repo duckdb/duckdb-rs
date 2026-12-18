@@ -2,26 +2,32 @@ use std::{
     num::NonZeroUsize,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
 };
 
 use crate::{
     DuckDBType, Parameters, Result, ToValue,
-    connection::{Context, SettingScope},
+    connection::{Connection, Context, SettingScope},
     data_chunk::DataChunk,
+    enums::{FunctionPropertyStability, TableFunctionProperty, TableFunctionReturnType},
     environment::{Environment, StorageLocation},
     error::Error,
-    expression::ExpressionType,
+    expression::{ExpressionType, FilterPropagateResult},
     logical_type::LogicalTypeID,
+    metrics::QueryMetricsNode,
     signature::{FunctionParameter, SignatureBuilder},
+    stats::Stats,
     table_function::{
-        OrderPreservation, TableBindInput, TableClaimBatchCallbacks, TableClaimBatchInput, TableExecInput,
-        TableFilterPushdownCallbacks, TableFilterPushdownInput, TableFunctionBuilder, TableFunctionCallbacks,
-        TableInitGlobalInput, TableInitLocalInput, TablePartitionDataInput, TablePartitionInfo,
-        TablePartitioningCallbacks, TablePartitioningInput, TableProgressInput, TableStatsCallbacks, TableStatsInput,
+        ColumnIndex, OrderPreservation, ScanMetric, TableBindInput, TableClaimBatchCallbacks, TableClaimBatchInput,
+        TableExecInput, TableFilterPushdownCallbacks, TableFilterPushdownInput, TableFunctionBuilder,
+        TableFunctionCallbacks, TableInitGlobalInput, TableInitLocalInput, TableMetricsCallbacks, TableMetricsInput,
+        TablePartitionDataInput, TablePartitionInfo, TablePartitioningCallbacks, TablePartitioningInput,
+        TableProgressInput, TableStatsCallbacks, TableStatsInput, TableToStringCallbacks, TableToStringInput,
+        TableVirtualColumn,
     },
     types::HugeInt,
+    value::{Value, ValueInput},
 };
 
 #[test]
@@ -169,7 +175,7 @@ fn test_table_function() -> Result<()> {
             self.pushdown_called.store(true, Ordering::SeqCst);
 
             assert_eq!(input.column_count()?, 1);
-            assert_eq!(input.column_index(0)?, 0);
+            assert_eq!(input.column_index(0)?, ColumnIndex::Declared(0));
             assert_eq!(input.filter_count()?, 1);
 
             let filter = input.filter(0)?;
@@ -558,7 +564,7 @@ impl TableFunctionCallbacks for ProjectionScan {
         input: TableInitGlobalInput<'_, Self>,
     ) -> Result<Option<Self::GlobalState>> {
         let mapping = (0..input.column_count()?)
-            .map(|index| input.column_index(index))
+            .map(|index| Ok(input.column_index(index)?.declared().expect("no virtual columns")))
             .collect::<Result<Vec<_>>>()?;
         assert!(input.column_index(input.column_count()?).is_err());
         self.mappings.lock().unwrap().push(mapping);
@@ -600,7 +606,7 @@ impl TableFunctionCallbacks for ProjectionScan {
         let start = bind_data.cursor.fetch_add(1_000, Ordering::SeqCst);
         let size = bind_data.rows.saturating_sub(start).min(1_000);
         for position in 0..input.column_count()? {
-            let declared = input.column_index(position)?;
+            let declared = input.column_index(position)?.declared().expect("no virtual columns");
             let mut vector = output.get_vector_at_mut::<i32>(position)?;
             vector.set_size(size)?;
             for row in 0..size {
@@ -1084,5 +1090,558 @@ fn test_table_function_stats_callback() -> Result<()> {
     seen_columns.sort_unstable();
     seen_columns.dedup();
     assert_eq!(seen_columns, [0, 1]);
+    Ok(())
+}
+
+#[test]
+fn test_table_function_metrics_callback() -> Result<()> {
+    const ROWS: usize = 10_000;
+    const ROW_GROUP_SIZE: usize = 1_000;
+
+    #[derive(Default)]
+    struct ScanCounters {
+        next_row: AtomicUsize,
+        rows: AtomicU64,
+        row_groups: AtomicU64,
+        bytes: AtomicU64,
+    }
+
+    struct MetricScan {
+        reports: Arc<AtomicUsize>,
+    }
+
+    impl TableFunctionCallbacks for MetricScan {
+        type BindData = usize;
+        type GlobalState = ScanCounters;
+        type LocalState = ();
+
+        fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<usize> {
+            input.add_result_column("i", &i64::logical_type(context)?)?;
+            Ok(input.arguments().arg(0)?.resolved_value::<i32>()?.flatten().unwrap() as usize)
+        }
+
+        fn init_global_state(&self, _: &Context, _: TableInitGlobalInput<'_, Self>) -> Result<Option<ScanCounters>> {
+            Ok(Some(ScanCounters::default()))
+        }
+
+        fn max_threads(
+            &self,
+            _: &Context,
+            _: TableInitGlobalInput<'_, Self>,
+            _: Option<&ScanCounters>,
+        ) -> Result<Option<NonZeroUsize>> {
+            Ok(NonZeroUsize::new(4))
+        }
+
+        fn exec(
+            &self,
+            _: &Context,
+            input: TableExecInput<'_, Self>,
+            _: Option<&mut ()>,
+            output: &mut DataChunk<'_>,
+        ) -> Result<()> {
+            let rows = *input.bind_data()?;
+            let counters = input.global_state()?.unwrap();
+            let start = counters.next_row.fetch_add(ROW_GROUP_SIZE, Ordering::SeqCst);
+            let count = rows.saturating_sub(start).min(ROW_GROUP_SIZE);
+            let mut vector = output.get_vector_at_mut::<i64>(0)?;
+            vector.set_size(count)?;
+            for row in 0..count {
+                vector.writer()?.set(row, &((start + row) as i64))?;
+            }
+            if count > 0 {
+                counters.rows.fetch_add(count as u64, Ordering::SeqCst);
+                counters.row_groups.fetch_add(1, Ordering::SeqCst);
+                counters
+                    .bytes
+                    .fetch_add((count * size_of::<i64>()) as u64, Ordering::SeqCst);
+            }
+            Ok(())
+        }
+    }
+
+    impl TableMetricsCallbacks for MetricScan {
+        fn metrics(&self, _: &Context, input: TableMetricsInput<'_, Self>) -> Result<()> {
+            self.reports.fetch_add(1, Ordering::SeqCst);
+            let rows = *input.bind_data()?;
+            let Some(counters) = input.global_state()? else {
+                return Ok(());
+            };
+            input.set_metric(ScanMetric::RowsScanned, counters.rows.swap(0, Ordering::SeqCst))?;
+            input.set_metric(
+                ScanMetric::RowGroupsScanned,
+                counters.row_groups.swap(0, Ordering::SeqCst),
+            )?;
+            input.set_metric(ScanMetric::TotalRowGroupsToScan, rows.div_ceil(ROW_GROUP_SIZE) as u64)?;
+            input.set_metric(ScanMetric::BytesScanned, counters.bytes.swap(0, Ordering::SeqCst))
+        }
+    }
+
+    fn find_operator<'a>(node: QueryMetricsNode<'a>, name: &str) -> Result<Option<QueryMetricsNode<'a>>> {
+        for index in 0..node.child_count()? {
+            let child = node.child(index)?;
+            if child.name()? == name {
+                return Ok(Some(child));
+            }
+            if let Some(found) = find_operator(child, name)? {
+                return Ok(Some(found));
+            }
+        }
+        Ok(None)
+    }
+
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    conn.config()?.set_text("threads", "4", SettingScope::Default)?;
+    let reports = Arc::new(AtomicUsize::new(0));
+    TableFunctionBuilder::new(
+        "metric_scan",
+        SignatureBuilder::new().param(FunctionParameter::new::<i32>("rows")),
+        MetricScan {
+            reports: reports.clone(),
+        },
+    )
+    .with_metrics()
+    .register(&conn)?;
+
+    let metrics = [
+        ScanMetric::RowsScanned,
+        ScanMetric::RowGroupsScanned,
+        ScanMetric::TotalRowGroupsToScan,
+        ScanMetric::BytesScanned,
+    ];
+    let tracked = metrics.map(|metric| format!("'{}'", metric.name())).join(", ");
+    conn.execute(format!("SET tracked_metrics = [{tracked}]").as_str(), Parameters::None)?;
+    conn.config()?
+        .set_text("enable_profiling", "no_output", SettingScope::Session)?;
+    conn.set_profiling(true)?;
+
+    let mut result = conn.query(
+        format!("SELECT count(*) FROM metric_scan({ROWS})").as_str(),
+        Parameters::None,
+    )?;
+    let chunk = result.next_chunk()?.unwrap();
+    assert_eq!(
+        chunk.get_vector_at::<i64>(0)?.reader()?.get(0)?.copied(),
+        Some(ROWS as i64)
+    );
+    drop(chunk);
+    drop(result);
+    assert!(reports.load(Ordering::SeqCst) > 0);
+
+    let query_metrics = conn.query_metrics()?;
+    let scan = find_operator(query_metrics.root()?, "TABLE_SCAN")?.expect("TABLE_SCAN node");
+    let reported = metrics.map(|metric| {
+        scan.get_by_name(metric.name())
+            .unwrap()
+            .unwrap_or_else(|| panic!("{} missing", metric.name()))
+            .get::<u64>()
+            .unwrap()
+            .unwrap()
+    });
+    let row_groups = ROWS.div_ceil(ROW_GROUP_SIZE) as u64;
+    assert_eq!(
+        reported,
+        [ROWS as u64, row_groups, row_groups, (ROWS * size_of::<i64>()) as u64]
+    );
+    Ok(())
+}
+
+/// What a [`PlanFunction`] saw while it was planned and scanned.
+#[derive(Default)]
+struct PlanRecord {
+    scan_columns: Mutex<Vec<Vec<ColumnIndex>>>,
+    pushdown_columns: Mutex<Vec<ColumnIndex>>,
+    filter_outcomes: Mutex<Vec<FilterPropagateResult>>,
+    empty_vectors: AtomicUsize,
+}
+
+/// Emits 3 rows of `row * 10` for its declared column `x`, and of `row` for `file_row_number`.
+#[derive(Default)]
+struct PlanFunction {
+    fail_to_string: bool,
+    /// BIGINT statistics `(min, max, has_null)` to check each offered filter against.
+    stats_ranges: Vec<(i64, i64, bool)>,
+    record: Arc<PlanRecord>,
+}
+
+struct PlanBindData {
+    rows: usize,
+    label: String,
+}
+
+impl TableFunctionCallbacks for PlanFunction {
+    type BindData = PlanBindData;
+    type GlobalState = AtomicBool;
+    type LocalState = ();
+
+    fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
+        input.add_result_column("x", &i64::logical_type(context)?)?;
+        // Only a table in-out function has input columns.
+        assert_eq!(input.input_column_count()?, 0);
+        assert!(input.input_column_type(0).is_err());
+        assert!(input.input_column_name(0).is_err());
+        Ok(PlanBindData {
+            rows: 3,
+            label: "the label".into(),
+        })
+    }
+
+    fn init_global_state(
+        &self,
+        _context: &Context,
+        input: TableInitGlobalInput<'_, Self>,
+    ) -> Result<Option<Self::GlobalState>> {
+        let columns = (0..input.column_count()?)
+            .map(|index| input.column_index(index))
+            .collect::<Result<Vec<_>>>()?;
+        self.record.scan_columns.lock().unwrap().push(columns);
+        Ok(Some(AtomicBool::new(false)))
+    }
+
+    fn exec(
+        &self,
+        _context: &Context,
+        input: TableExecInput<'_, Self>,
+        _local_state: Option<&mut Self::LocalState>,
+        output: &mut DataChunk<'_>,
+    ) -> Result<()> {
+        let done = input.global_state()?.unwrap().swap(true, Ordering::SeqCst);
+        let rows = if done { 0 } else { input.bind_data()?.rows };
+        for position in 0..input.column_count()? {
+            let scale = match input.column_index(position)? {
+                ColumnIndex::Declared(_) => 10,
+                ColumnIndex::Virtual(TableVirtualColumn::FileRowNumber) => 1,
+                ColumnIndex::Virtual(TableVirtualColumn::Empty) => {
+                    self.record.empty_vectors.fetch_add(1, Ordering::SeqCst);
+                    output.get_vector_at_mut::<bool>(position)?.set_size(rows)?;
+                    continue;
+                }
+            };
+            let mut vector = output.get_vector_at_mut::<i64>(position)?;
+            vector.set_size(rows)?;
+            for row in 0..rows {
+                vector.writer()?.set(row, &(row as i64 * scale))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl TableToStringCallbacks for PlanFunction {
+    fn table_to_string(&self, input: TableToStringInput<'_, Self>) -> Result<()> {
+        if self.fail_to_string {
+            return Err(Error::invalid_input("to_string refused"));
+        }
+        let bind_data = input.bind_data()?;
+        input.set("Label", "replaced")?;
+        input.set("Rows", &bind_data.rows.to_string())?;
+        input.set("Label", &bind_data.label)?;
+        assert!(input.set("", "empty key").is_err());
+        Ok(())
+    }
+}
+
+impl TableFilterPushdownCallbacks for PlanFunction {
+    fn pushdown_filter(&self, context: &Context, input: TableFilterPushdownInput<'_, Self>) -> Result<()> {
+        let columns = (0..input.column_count()?)
+            .map(|index| input.column_index(index))
+            .collect::<Result<Vec<_>>>()?;
+        self.record.pushdown_columns.lock().unwrap().extend(columns);
+
+        let mut outcomes = self.record.filter_outcomes.lock().unwrap();
+        for &(min, max, has_null) in &self.stats_ranges {
+            let mut stats = Stats::new(context, &i64::logical_type(context)?)?;
+            let bounds = Value::create(
+                context,
+                ValueInput::Struct {
+                    names: &["min", "max", "has_null"],
+                    children: &[min.value(context)?, max.value(context)?, has_null.value(context)?],
+                },
+            )?;
+            stats.set_value(&bounds)?;
+            outcomes.push(input.filter(0)?.check_statistics(context, &stats)?);
+        }
+        Ok(())
+    }
+}
+
+fn query_column_strings(conn: &Connection, sql: &str, column: usize) -> Result<Vec<String>> {
+    let mut result = conn.query(sql, Parameters::None)?;
+    let mut rows = Vec::new();
+    while let Some(chunk) = result.next_chunk()? {
+        let reader = chunk.get_vector_at::<String>(column)?.reader()?;
+        for row in 0..reader.len() {
+            rows.push(reader.get(row)?.unwrap_or("NULL").to_owned());
+        }
+    }
+    Ok(rows)
+}
+
+#[test]
+fn test_table_function_to_string() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    for (name, fail_to_string) in [("described_scan", false), ("failing_description", true)] {
+        TableFunctionBuilder::new(
+            name,
+            SignatureBuilder::new(),
+            PlanFunction {
+                fail_to_string,
+                ..Default::default()
+            },
+        )
+        .with_to_string()
+        .register(&conn)?;
+    }
+
+    let plan = query_column_strings(&conn, "EXPLAIN SELECT * FROM described_scan()", 1)?.join("\n");
+    let label = plan.find("Label").expect("Label is shown");
+    let rows = plan.find("Rows").expect("Rows is shown");
+    assert!(
+        label < rows,
+        "pairs keep the order they were first reported in:\n{plan}"
+    );
+    assert!(plan.contains("the label"), "{plan}");
+    assert!(!plan.contains("replaced"), "{plan}");
+    assert!(
+        !plan.contains("described_scan"),
+        "the reported pairs replace the name:\n{plan}"
+    );
+
+    let error = query_column_strings(&conn, "EXPLAIN SELECT * FROM failing_description()", 1).unwrap_err();
+    assert!(error.message.contains("to_string refused"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn test_table_function_virtual_column() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    let record = Arc::new(PlanRecord::default());
+    TableFunctionBuilder::new(
+        "virtual_scan",
+        SignatureBuilder::new(),
+        PlanFunction {
+            record: record.clone(),
+            ..Default::default()
+        },
+    )
+    .with_projection_pushdown(true)
+    .with_filter_pushdown()
+    .add_virtual_column(TableVirtualColumn::FileRowNumber)
+    .register(&conn)?;
+
+    // Not one of the result columns: `*` leaves it out, but it is available by name.
+    assert_eq!(
+        query_column_strings(
+            &conn,
+            "SELECT column_name FROM (DESCRIBE SELECT * FROM virtual_scan())",
+            0
+        )?,
+        ["x"]
+    );
+    assert_eq!(
+        query_column_strings(
+            &conn,
+            "SELECT x::VARCHAR, file_row_number::VARCHAR FROM virtual_scan()",
+            1
+        )?,
+        ["0", "1", "2"]
+    );
+    assert!(record.scan_columns.lock().unwrap().contains(&vec![
+        ColumnIndex::Declared(0),
+        ColumnIndex::Virtual(TableVirtualColumn::FileRowNumber)
+    ]));
+
+    // Filters on the virtual column are offered with its index too.
+    assert_eq!(
+        query_column_strings(
+            &conn,
+            "SELECT file_row_number::VARCHAR FROM virtual_scan() WHERE file_row_number > 0",
+            0
+        )?,
+        ["1", "2"]
+    );
+    assert!(
+        record
+            .pushdown_columns
+            .lock()
+            .unwrap()
+            .contains(&ColumnIndex::Virtual(TableVirtualColumn::FileRowNumber))
+    );
+    Ok(())
+}
+
+#[test]
+fn test_table_function_empty_virtual_column() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    let mut records = Vec::new();
+    for (name, empty_column) in [("with_empty_column", true), ("without_empty_column", false)] {
+        let record = Arc::new(PlanRecord::default());
+        let mut builder = TableFunctionBuilder::new(
+            name,
+            SignatureBuilder::new(),
+            PlanFunction {
+                record: record.clone(),
+                ..Default::default()
+            },
+        )
+        .with_projection_pushdown(true);
+        if empty_column {
+            builder = builder.add_virtual_column(TableVirtualColumn::Empty);
+        }
+        builder.register(&conn)?;
+        records.push(record);
+    }
+
+    for name in ["with_empty_column", "without_empty_column"] {
+        assert_eq!(
+            query_column_strings(&conn, &format!("SELECT count(*)::VARCHAR FROM {name}()"), 0)?,
+            ["3"]
+        );
+    }
+    // A query reading no column is served by the empty column, or else by the first declared one.
+    assert_eq!(
+        *records[0].scan_columns.lock().unwrap(),
+        [vec![ColumnIndex::Virtual(TableVirtualColumn::Empty)]]
+    );
+    assert!(records[0].empty_vectors.load(Ordering::SeqCst) > 0);
+    assert_eq!(
+        *records[1].scan_columns.lock().unwrap(),
+        [vec![ColumnIndex::Declared(0)]]
+    );
+
+    // Not one of the result columns.
+    assert_eq!(
+        query_column_strings(&conn, "SELECT x::VARCHAR FROM with_empty_column()", 0)?,
+        ["0", "10", "20"]
+    );
+    assert_eq!(
+        query_column_strings(
+            &conn,
+            "SELECT column_name FROM (DESCRIBE SELECT * FROM with_empty_column())",
+            0
+        )?,
+        ["x"]
+    );
+    Ok(())
+}
+
+#[test]
+fn test_table_function_virtual_column_requires_projection_pushdown() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    let error = TableFunctionBuilder::new(
+        "virtual_without_pushdown",
+        SignatureBuilder::new(),
+        PlanFunction::default(),
+    )
+    .add_virtual_column(TableVirtualColumn::FileRowNumber)
+    .register(&conn)
+    .unwrap_err();
+    assert!(error.message.contains("requires projection pushdown"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn test_table_function_stability_property() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    TableFunctionBuilder::new("stable_scan", SignatureBuilder::new(), PlanFunction::default())
+        .set_property(TableFunctionProperty::Stability(
+            FunctionPropertyStability::ConsistentWithinQuery,
+        ))
+        .register(&conn)?;
+    assert_eq!(
+        query_column_strings(&conn, "SELECT x::VARCHAR FROM stable_scan()", 0)?,
+        ["0", "10", "20"]
+    );
+    Ok(())
+}
+
+#[test]
+fn test_table_function_return_type_property() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    for (name, return_type) in [
+        ("table_scan", TableFunctionReturnType::Table),
+        ("set_scan", TableFunctionReturnType::Set),
+    ] {
+        TableFunctionBuilder::new(name, SignatureBuilder::new(), PlanFunction::default())
+            .set_property(TableFunctionProperty::ReturnType(return_type))
+            .register(&conn)?;
+    }
+
+    // The alias of a set-returning call names its single column; otherwise it names the table.
+    assert_eq!(
+        query_column_strings(&conn, "SELECT t::VARCHAR FROM set_scan() t", 0)?,
+        ["0", "10", "20"]
+    );
+    assert_eq!(
+        query_column_strings(&conn, "SELECT t::VARCHAR FROM table_scan() t", 0)?,
+        ["{'x': 0}", "{'x': 10}", "{'x': 20}"]
+    );
+    Ok(())
+}
+
+#[test]
+fn test_column_index_from_raw() -> Result<()> {
+    assert_eq!(ColumnIndex::from_raw(3)?, ColumnIndex::Declared(3));
+    assert_eq!(ColumnIndex::from_raw(3)?.declared(), Some(3));
+    let file_row_number = ColumnIndex::from_raw(1 << 63)?;
+    assert_eq!(file_row_number, ColumnIndex::Virtual(TableVirtualColumn::FileRowNumber));
+    assert_eq!(file_row_number.declared(), None);
+    assert_eq!(
+        ColumnIndex::from_raw((1 << 63) + 1)?,
+        ColumnIndex::Virtual(TableVirtualColumn::Empty)
+    );
+    assert!(ColumnIndex::from_raw((1 << 63) + 2).is_err());
+    Ok(())
+}
+
+#[test]
+fn test_filter_checked_against_stats() -> Result<()> {
+    use FilterPropagateResult::*;
+
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    let record = Arc::new(PlanRecord::default());
+    TableFunctionBuilder::new(
+        "stats_checked",
+        SignatureBuilder::new(),
+        PlanFunction {
+            stats_ranges: vec![
+                (0, 3, false),
+                (10, 20, false),
+                (0, 10, false),
+                (0, 3, true),
+                (10, 20, true),
+            ],
+            record: record.clone(),
+            ..Default::default()
+        },
+    )
+    .with_filter_pushdown()
+    .register(&conn)?;
+
+    // The filter is not accepted, so DuckDB still applies it to the rows.
+    assert_eq!(
+        query_column_strings(&conn, "SELECT x::VARCHAR FROM stats_checked() WHERE x > 5", 0)?,
+        ["10", "20"]
+    );
+    // With NULLs possible a comparison only prunes when it is false for every value.
+    let outcomes = record.filter_outcomes.lock().unwrap();
+    assert_eq!(
+        outcomes[..5],
+        [
+            AlwaysFalse,
+            AlwaysTrue,
+            NoPruningPossible,
+            AlwaysFalse,
+            NoPruningPossible
+        ]
+    );
     Ok(())
 }
