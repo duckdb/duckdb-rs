@@ -219,7 +219,7 @@ impl<'a> TableBindInput<'a> {
     }
 
     /// Return the name of the input column at `index`; empty for positional arguments.
-    pub fn input_column_name(&self, index: usize) -> Result<String> {
+    pub fn input_column_name(&self, index: usize) -> Result<&'a str> {
         check_api_call!(
             ffi::duckdb_v2_table_function_bind_get_input_column_name,
             self.result,
@@ -227,7 +227,7 @@ impl<'a> TableBindInput<'a> {
             RET,
             RET_2
         )
-        .map(|name| DuckDBStr::from_raw(name).as_str().unwrap_or_default().to_owned())
+        .map(|name| DuckDBStr::from_raw(name).as_str().unwrap_or_default())
     }
 
     /// Set output ordering; defaults to [`OrderPreservation::Insertion`].
