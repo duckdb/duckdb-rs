@@ -3,7 +3,41 @@ use std::thread;
 use duckdb_neo::{
     Parameters,
     environment::{Environment, StorageLocation},
+    instance::Instance,
 };
+
+#[test]
+fn test_connection_outlives_instance_and_environment() -> duckdb_neo::Result<()> {
+    let directory = tempfile::tempdir().unwrap();
+    let location = StorageLocation::OnDisk(directory.path().join("data.duckdb").to_str().unwrap().to_owned());
+    let env = Environment::new()?;
+    let connection = env.open(location.clone())?.connect()?;
+    assert_eq!(env.instance_count()?, 0);
+    connection.execute("CREATE TABLE test AS SELECT 42 AS value", Parameters::None)?;
+    drop(env);
+
+    let mut result = connection.query("SELECT value FROM test", Parameters::None)?;
+    let chunk = result.next_chunk()?.expect("query should return a chunk");
+    assert_eq!(chunk.get_vector_at::<i32>(0)?.reader()?.get(0)?, Some(&42));
+    drop(chunk);
+    drop(result);
+    drop(connection);
+
+    let env = Environment::new()?;
+    let connection = env.open(location.clone())?.connect()?;
+    // The connection keeps its database attached until it closes.
+    assert!(Instance::new(&env)?.attach(location.clone()).is_err());
+    drop(connection);
+    let instance = Instance::new(&env)?;
+    instance.attach(location)?;
+    assert_eq!(
+        instance
+            .connect()?
+            .execute("DELETE FROM data.test WHERE value = 42", Parameters::None)?,
+        1
+    );
+    Ok(())
+}
 
 #[test]
 fn test_send_between_threads() -> duckdb_neo::Result<()> {

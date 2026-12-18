@@ -298,6 +298,14 @@ impl<T: CopyToFunctionCallbacks> CopyFunctionBuilder<T> {
             )?;
         }
 
+        if self.file_size_callback.is_some() {
+            check_api_call!(
+                ffi::duckdb_v2_copy_to_set_file_size_callback,
+                handle.raw(),
+                self.file_size_callback
+            )?;
+        }
+
         register_callback! {
             T = CopyToFunctionCallbacks,
             cb = ffi::duckdb_v2_copy_to_set_finalize_callback,

@@ -7,8 +7,8 @@ use std::ptr::NonNull;
 use crate::connection::HasFactory;
 use crate::ffi_str::DuckDBStr;
 use crate::{
-    AsRaw, FromRaw, Parameters, Result, check_api_call, check_api_call_string, ffi, qualified_name::QualifiedName,
-    raw::RawExt, value::Value,
+    AsRaw, FromRaw, Parameters, Result, check_api_call, check_api_call_string, error::check_api_call_no_err, ffi,
+    qualified_name::QualifiedName, raw::RawExt, value::Value,
 };
 
 /// An owned DuckDB logical type.
@@ -61,12 +61,7 @@ impl FromRaw for LogicalType {
 impl Drop for LogicalType {
     fn drop(&mut self) {
         let mut handle = self.handle.as_ptr();
-        // SAFETY: the wrapper owns the handle, and nothing uses it after drop.
-        let code = unsafe { ffi::duckdb_v2_logical_type_destroy(&mut handle) };
-        assert!(
-            code == ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_NONE,
-            "Failed to destroy LogicalType: {code:?}"
-        );
+        let _ = check_api_call_no_err!(ffi::duckdb_v2_logical_type_destroy, &mut handle);
     }
 }
 
@@ -374,6 +369,30 @@ mod test {
         );
         assert_eq!(params[1].1.type_value_get_inner()?.id()?, LogicalTypeID::Varchar);
 
+        Ok(())
+    }
+
+    #[test]
+    fn test_geography_type() -> crate::Result<()> {
+        let conn = Environment::new()?.open(StorageLocation::InMemory)?.connect()?;
+
+        let plain = LogicalType::from_text(&conn, "GEOGRAPHY")?;
+        assert_eq!(plain.id()?, LogicalTypeID::Geography);
+        assert_eq!(plain.to_text()?, "GEOGRAPHY");
+        assert_eq!(plain.param_count()?, 0);
+
+        let crs = LogicalType::from_text(&conn, "GEOGRAPHY('OGC:CRS84')")?;
+        assert_eq!(crs.id()?, LogicalTypeID::Geography);
+        assert_eq!(crs.to_text()?, "GEOGRAPHY('OGC:CRS84')");
+        assert_eq!(crs.param_count()?, 1);
+        assert_eq!(crs.get_param(0)?.1.get::<String>()?.as_deref(), Some("OGC:CRS84"));
+        assert_ne!(plain, crs);
+
+        let schema = conn
+            .query("SELECT 'POINT (1 2)'::GEOGRAPHY AS g", Parameters::None)?
+            .schema()?;
+        assert_eq!(schema.name(0)?, "g");
+        assert_eq!(schema.field_type(0)?, plain);
         Ok(())
     }
 

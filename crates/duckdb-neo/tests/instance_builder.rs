@@ -1,7 +1,10 @@
+use std::cell::{Cell, RefCell};
+
 use duckdb_neo::{
-    FromValue, Parameters, Result,
-    connection::Connection,
+    Error, FromValue, Parameters, Result,
+    connection::{Connection, SettingScope},
     environment::{Environment, StorageLocation},
+    error::DuckDBError,
     instance::{AttachBuilder, Instance, InstanceBuilder},
 };
 
@@ -282,5 +285,121 @@ fn attachment_file_conflicts_within_environment() -> Result<()> {
     first.detach("data")?;
     second.attach(location)?;
     second.detach("data")?;
+    Ok(())
+}
+
+fn select_i32(connection: &Connection, sql: &str) -> Result<Option<i32>> {
+    let chunk = connection.query(sql, Parameters::None)?.next_chunk()?.unwrap();
+    Ok(chunk.get_vector_at::<i32>(0)?.reader()?.get(0)?.copied())
+}
+
+#[test]
+fn open_shared_shares_one_instance_per_file() -> Result<()> {
+    let directory = tempfile::tempdir().unwrap();
+    let location = StorageLocation::OnDisk(directory.path().join("shared.duckdb").to_str().unwrap().to_owned());
+    let env = Environment::new()?;
+    {
+        let builder = InstanceBuilder::new().option("threads", "2");
+        let first = builder.clone().open_shared(&env, location.clone())?;
+        // Equivalent settings, written differently, share the instance.
+        let second = InstanceBuilder::new()
+            .option("worker_threads", "02")
+            .open_shared(&env, location.clone())?;
+        assert_eq!(env.instance_count()?, 2);
+        first
+            .connect()?
+            .execute("CREATE TABLE example AS SELECT 42 AS id", Parameters::None)?;
+        assert_eq!(select_i32(&second.connect()?, "SELECT id FROM example")?, Some(42));
+
+        let error = InstanceBuilder::new()
+            .option("threads", "3")
+            .open_shared(&env, location.clone())
+            .unwrap_err();
+        assert_eq!(error.code, DuckDBError::ResourceInUse);
+        assert!(Instance::new(&env)?.attach(location.clone()).is_err());
+
+        let memory = InstanceBuilder::new().open_shared(&env, StorageLocation::InMemory)?;
+        memory
+            .connect()?
+            .execute("CREATE TABLE example AS SELECT 1 AS id", Parameters::None)?;
+        let other = InstanceBuilder::new().open_shared(&env, StorageLocation::InMemory)?;
+        assert!(
+            other
+                .connect()?
+                .execute("SELECT * FROM example", Parameters::None)
+                .is_err()
+        );
+    }
+    assert_eq!(env.instance_count()?, 0);
+
+    // Once the file is closed, other startup options may open it.
+    let instance = InstanceBuilder::new()
+        .option("threads", "1")
+        .open_shared(&env, location)?;
+    assert_eq!(select_i32(&instance.connect()?, "SELECT id FROM example")?, Some(42));
+    Ok(())
+}
+
+#[test]
+fn open_shared_init_runs_once_per_new_instance() -> Result<()> {
+    let directory = tempfile::tempdir().unwrap();
+    let location = StorageLocation::OnDisk(directory.path().join("init.duckdb").to_str().unwrap().to_owned());
+    let env = Environment::new()?;
+    let calls = Cell::new(0);
+    let kept = RefCell::new(None);
+    let init = |instance: &Instance| {
+        calls.set(calls.get() + 1);
+        let connection = instance.connect()?;
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS example AS SELECT 42 AS id",
+            Parameters::None,
+        )?;
+        instance
+            .config()?
+            .set_text("enable_external_access", "false", SettingScope::Global)?;
+        // A connection may outlive the borrowed instance it was created from.
+        *kept.borrow_mut() = Some(connection);
+        Ok(())
+    };
+    {
+        let first = InstanceBuilder::new().open_shared_init(&env, location.clone(), init)?;
+        assert_eq!(calls.get(), 1);
+        let second = InstanceBuilder::new().open_shared_init(&env, location.clone(), init)?;
+        assert_eq!(calls.get(), 1);
+        assert_eq!(env.instance_count()?, 2);
+        let connection = second.connect()?;
+        assert_eq!(select_i32(&connection, "SELECT id FROM example")?, Some(42));
+        let (access, _) = first.config()?.get_value("enable_external_access")?;
+        assert_eq!(bool::from_value(&access)?, Some(false));
+        let kept = kept.borrow_mut().take().unwrap();
+        assert_eq!(select_i32(&kept, "SELECT id FROM example")?, Some(42));
+    }
+    assert_eq!(env.instance_count()?, 0);
+
+    let error = InstanceBuilder::new()
+        .open_shared_init(&env, location.clone(), |_| Err(Error::invalid_input("init refused")))
+        .unwrap_err();
+    assert_eq!(error.code, DuckDBError::InputInvalid);
+    assert!(error.message.contains("init refused"));
+    assert_eq!(env.instance_count()?, 0);
+
+    let _instance = InstanceBuilder::new().open_shared_init(&env, location, init)?;
+    assert_eq!(calls.get(), 2);
+    Ok(())
+}
+
+#[test]
+fn open_shared_init_connection_outlives_init() -> Result<()> {
+    let directory = tempfile::tempdir().unwrap();
+    let location = StorageLocation::OnDisk(directory.path().join("lent.duckdb").to_str().unwrap().to_owned());
+    let env = Environment::new()?;
+    let connection = RefCell::new(None);
+    let instance = InstanceBuilder::new().open_shared_init(&env, location, |instance| {
+        *connection.borrow_mut() = Some(instance.connect()?);
+        Ok(())
+    })?;
+    // DuckDB freed the borrowed instance handle when the callback returned.
+    assert_eq!(select_i32(connection.borrow().as_ref().unwrap(), "SELECT 7")?, Some(7));
+    assert_eq!(select_i32(&instance.connect()?, "SELECT 7")?, Some(7));
     Ok(())
 }

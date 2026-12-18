@@ -575,13 +575,11 @@ mod tests {
 
         drop(conn);
         drop(instance);
-        assert_eq!(env.instance_count()?, 1);
+        drop(env);
 
         file.write(b"DuckDB")?;
         file.seek(0)?;
         assert_eq!(file.read(6)?, b"DuckDB");
-        drop(file);
-        assert_eq!(env.instance_count()?, 0);
 
         Ok(())
     }
@@ -611,7 +609,7 @@ mod tests {
     }
 
     #[test]
-    fn test_connection_chunk_copy_keeps_instance_alive() -> crate::Result<()> {
+    fn test_connection_chunk_copy_keeps_database_alive() -> crate::Result<()> {
         use crate::{DuckDBType, data_chunk::DataChunk};
 
         let env = Environment::new()?;
@@ -627,11 +625,9 @@ mod tests {
 
         drop(conn);
         drop(instance);
-        assert_eq!(env.instance_count()?, 1);
+        drop(env);
         assert_eq!(copy.row_count()?, 1);
         assert_eq!(copy.get_vector_at::<i32>(0)?.reader()?.get(0)?, Some(&42));
-        drop(copy);
-        assert_eq!(env.instance_count()?, 0);
         Ok(())
     }
 

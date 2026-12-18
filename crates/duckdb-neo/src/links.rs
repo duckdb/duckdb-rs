@@ -14,15 +14,15 @@ pub(crate) type KeepAlive = Arc<dyn Any + Send + Sync>;
 
 /// What an object allocated through a link must hold to keep its connection and instance alive.
 ///
-/// A [`Context`] or [`Extension`] gives none: they only exist inside callbacks or the entrypoint,
-/// whose connection or instance outlives them.
+/// A [`Context`], a connection in its transaction or an [`Extension`] gives none: they only exist inside callbacks or
+/// the entrypoint, whose connection or instance outlives them.
 pub(crate) trait InstanceKeepAlive {
     fn keep_alive(&self) -> Option<KeepAlive>;
 }
 
 impl InstanceKeepAlive for Connection {
     fn keep_alive(&self) -> Option<KeepAlive> {
-        Some(Arc::new((self.inner.clone(), self.instance.clone())))
+        (!self.inner.in_callback_transaction).then(|| self.inner.clone() as KeepAlive)
     }
 }
 

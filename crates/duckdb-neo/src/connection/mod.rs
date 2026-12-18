@@ -9,7 +9,7 @@
 //!
 //! This module also provides option inspection and mutation, query
 //! interruption, and [`Context`], the non-owning connection-like handle passed
-//! to extension callbacks.
+//! to extension callbacks, which can run SQL on a connection in its transaction.
 
 use std::{cell::Cell, marker::PhantomData, sync::Weak};
 
@@ -113,10 +113,15 @@ impl InterruptHandle {
     }
 }
 
+/// A connection handle, which keeps its database alive without its [`Instance`](crate::instance::Instance).
+///
+/// A connection in a callback's transaction must close before its callback returns, so nothing created
+/// through it keeps it open.
 #[derive(Debug, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_connection_destroy)]
 pub(crate) struct InnerConnection {
     pub handle: ffi::duckdb_v2_connection_handle,
+    pub in_callback_transaction: bool,
 }
 
 // SAFETY: `Connection` is `!Sync`, so the only concurrent calls on this handle come from
@@ -165,6 +170,52 @@ impl HasFactory for Factory {
 impl<T: HasFactory + ?Sized> HasFactory for &T {
     fn factory(&self) -> Result<&Factory> {
         (**self).factory()
+    }
+}
+
+/// How [`Connection::profiling_information`] renders a query profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ProfilingFormat {
+    /// A JSON object with the query, its metrics and its operator tree.
+    Json,
+    /// A text operator tree with a summary, as DuckDB prints it by default.
+    Text,
+    /// A YAML operator tree.
+    Yaml,
+    /// The same as [`Text`](Self::Text), under the name of the `enable_profiling` option.
+    QueryTree,
+    /// The same as [`Text`](Self::Text), under the name of the `enable_profiling` option.
+    QueryTreeOptimizer,
+    /// A standalone HTML page.
+    Html,
+    /// A Graphviz `digraph`.
+    Graphviz,
+    /// A Mermaid flowchart.
+    Mermaid,
+    /// Nothing: an empty string.
+    None,
+}
+
+impl ProfilingFormat {
+    /// Return the name DuckDB knows the format by, e.g. `json` or `no_output`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Json => "json",
+            Self::Text => "text",
+            Self::Yaml => "yaml",
+            Self::QueryTree => "query_tree",
+            Self::QueryTreeOptimizer => "query_tree_optimizer",
+            Self::Html => "html",
+            Self::Graphviz => "graphviz",
+            Self::Mermaid => "mermaid",
+            Self::None => "no_output",
+        }
+    }
+}
+
+impl std::fmt::Display for ProfilingFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 
@@ -251,7 +302,9 @@ mod tests {
 
     use crate::{
         Parameters,
+        connection::{Connection, ProfilingFormat, SettingScope},
         environment::{Environment, StorageLocation},
+        error::DuckDBError,
     };
 
     #[test]
@@ -494,6 +547,79 @@ mod tests {
 
         interrupt.interrupt()?;
 
+        Ok(())
+    }
+
+    /// A connection that profiles its queries without printing the profiles.
+    fn profiling_connection() -> crate::Result<Connection> {
+        let conn = Environment::new()?.open(StorageLocation::InMemory)?.connect()?;
+        conn.config()?
+            .set_text("enable_profiling", "no_output", SettingScope::Session)?;
+        conn.set_profiling(true)?;
+        Ok(conn)
+    }
+
+    #[test]
+    fn test_profiling_information_without_profiling() -> crate::Result<()> {
+        let conn = Environment::new()?.open(StorageLocation::InMemory)?.connect()?;
+        conn.execute("SELECT 42", Parameters::None)?;
+        let text = conn.profiling_information(ProfilingFormat::Text)?;
+        assert!(text.contains("profiling is disabled"), "{text}");
+        Ok(())
+    }
+
+    #[test]
+    fn test_profiling_information_formats() -> crate::Result<()> {
+        let conn = profiling_connection()?;
+        conn.execute("SELECT 42 AS answer", Parameters::None)?;
+        let render = |format| conn.profiling_information(format);
+
+        let json = render(ProfilingFormat::Json)?;
+        assert!(json.trim_start().starts_with('{'), "{json}");
+        assert!(
+            json.contains("SELECT 42 AS answer") && json.contains("\"operator\""),
+            "{json}"
+        );
+
+        let text = render(ProfilingFormat::Text)?;
+        assert!(
+            text.contains("Projections: answer") && text.contains("Dummy Scan"),
+            "{text}"
+        );
+        // The query tree names render the same profile the same way.
+        assert_eq!(render(ProfilingFormat::QueryTree)?, text);
+        assert_eq!(render(ProfilingFormat::QueryTreeOptimizer)?, text);
+
+        let yaml = render(ProfilingFormat::Yaml)?;
+        assert!(yaml.contains("name: \"PROJECTION\""), "{yaml}");
+        let html = render(ProfilingFormat::Html)?;
+        assert!(html.trim_start().starts_with("<!DOCTYPE html>"), "{html}");
+        let graphviz = render(ProfilingFormat::Graphviz)?;
+        assert!(graphviz.trim_start().starts_with("digraph"), "{graphviz}");
+        let mermaid = render(ProfilingFormat::Mermaid)?;
+        assert!(mermaid.trim_start().starts_with("flowchart"), "{mermaid}");
+
+        assert_eq!(render(ProfilingFormat::None)?, "");
+        Ok(())
+    }
+
+    #[test]
+    fn test_profiling_information_follows_profiled_queries() -> crate::Result<()> {
+        let conn = profiling_connection()?;
+        conn.execute("SELECT 1 AS first_query", Parameters::None)?;
+        conn.execute("SELECT 2 AS second_query", Parameters::None)?;
+        let text = conn.profiling_information(ProfilingFormat::Text)?;
+        assert!(text.contains("second_query") && !text.contains("first_query"), "{text}");
+
+        // Unavailable while a query result is still live.
+        let result = conn.query("SELECT * FROM range(1000)", Parameters::None)?;
+        let error = conn.profiling_information(ProfilingFormat::Text).unwrap_err();
+        assert_eq!(error.code, DuckDBError::ResourceInUse);
+        drop(result);
+
+        conn.set_profiling(false)?;
+        let text = conn.profiling_information(ProfilingFormat::Text)?;
+        assert!(text.contains("profiling is disabled"), "{text}");
         Ok(())
     }
 }

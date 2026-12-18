@@ -14,7 +14,7 @@ pub(crate) unsafe extern "C" fn copy_render_box(
     handle_unwind(
         || {
             if user_data.is_null() {
-                return Err(Error::api_error("NULL value in copy_render_box"));
+                return Err(Error::api_error("NULL value in text sink"));
             }
 
             let string = unsafe { &mut *(user_data as *mut String) };

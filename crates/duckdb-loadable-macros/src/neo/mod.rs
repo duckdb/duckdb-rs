@@ -137,14 +137,7 @@ pub(crate) fn derive_drop_handle(input: syn::DeriveInput) -> TokenStream {
     quote::quote! {
         impl #impl_generics ::core::ops::Drop for #name #ty_generics #where_clause {
             fn drop(&mut self) {
-                // SAFETY: the wrapper owns the handle, and nothing uses it after drop.
-                let code = unsafe { #destroy(&mut self.#member) };
-                assert!(
-                    code == ::duckdb_neo::ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_NONE,
-                    "Failed to destroy {}: {:?}",
-                    stringify!(#name),
-                    code,
-                );
+                let _ = ::duckdb_neo::error::check_api_call_no_err!(#destroy, &mut self.#member);
             }
         }
     }
