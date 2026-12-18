@@ -135,7 +135,7 @@ cd ~/github/duckdb-rs
   --core-commit <COMMIT_SHA> --core-url <RELEASE_URL> --core-version <CORE_VERSION>
 ```
 
-This checks out that commit in the `duckdb-sources` submodule, regenerates `duckdb.tar.gz`, and regenerates all four pregenerated bindings files (`bindgen_bundled_version.rs`, `bindgen_bundled_version_loadable.rs`, `bindgen_bundled_version_v2.rs`, `bindgen_bundled_version_loadable_v2.rs`). It does not run tests; validate the `bundled` and `bundled-cmake` backends afterward.
+This checks out that commit in the `duckdb-sources` submodule, regenerates `duckdb.tar.zst`, and regenerates all four pregenerated bindings files (`bindgen_bundled_version.rs`, `bindgen_bundled_version_loadable.rs`, `bindgen_bundled_version_v2.rs`, `bindgen_bundled_version_loadable_v2.rs`). It does not run tests; validate the `bundled` and `bundled-cmake` backends afterward.
 
 ### duckdb-rs
 
@@ -192,10 +192,11 @@ build. The workflow calls `scripts/upgrade.py` and opens a PR. The `Nightly` wor
 is dispatched the same way and tests bundled and downloaded backends against
 that build.
 
-The upgrade script requires Python 3.11 or newer. Supply the duckdb-rs and
-duckdb-neo versions as optional positional arguments; omitted versions keep their
-current manifest values. To change DuckDB core, supply the named core options;
-omitted ones keep their values from `.duckdb-release`:
+The upgrade script requires Python 3.14 or newer, built with `compression.zstd`.
+Supply the duckdb-rs and duckdb-neo versions as optional positional arguments;
+omitted versions keep their current manifest values. To change DuckDB core,
+supply the named core options; omitted ones keep their values from
+`.duckdb-release`:
 
 ```shell
 ./scripts/upgrade.py 1.20001.1 0.20001.0 \

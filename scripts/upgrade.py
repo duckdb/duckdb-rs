@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 
 import argparse
-import gzip
 import importlib
+import io
 import json
 import os
 import re
@@ -16,6 +16,7 @@ import tomllib
 import urllib.error
 import urllib.request
 from collections.abc import Iterator, Sequence
+from compression import zstd
 from pathlib import Path
 from types import ModuleType
 from urllib.parse import quote, urlsplit
@@ -41,8 +42,8 @@ RELEASE_URL_PREFIXES = (
 GITHUB_RELEASE_API = "https://api.github.com/repos/duckdb/duckdb/releases/tags/"
 CRATES = ("duckdb", "libduckdb-sys", "duckdb-loadable-macros")
 EXTENSIONS = ("core_functions", "parquet", "json", "icu")
-# crates.io rejects uploads larger than this.
-CRATES_IO_MAX_UPLOAD_SIZE = 10 * 1024 * 1024
+# crates.io's upload limit for libduckdb-sys, raised from the default 10 MiB by an exemption.
+CRATES_IO_MAX_UPLOAD_SIZE = 15 * 1024 * 1024
 # A reproducible timestamp that Windows archive tools can restore.
 ARCHIVE_MTIME = 946684800
 VERSION_PATTERN = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
@@ -508,7 +509,7 @@ def package_sources(root: Path, version: str) -> None:
             else:
                 sys.modules[name] = module
 
-    replace_archive_if_changed(target, sys_dir / "duckdb.tar.gz")
+    replace_archive_if_changed(target, sys_dir / "duckdb.tar.zst")
 
 
 def iter_archive_paths(root: Path) -> Iterator[Path]:
@@ -549,13 +550,8 @@ def normalized_tarinfo(path: Path, base_dir: Path) -> tarfile.TarInfo:
 
 
 def write_archive_to(target: Path, archive_path: Path) -> None:
-    with (
-        archive_path.open("wb") as archive_file,
-        gzip.GzipFile(
-            filename="", mode="wb", fileobj=archive_file, mtime=0, compresslevel=9
-        ) as gzip_file,
-        tarfile.open(fileobj=gzip_file, mode="w", format=tarfile.PAX_FORMAT) as tar,
-    ):
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as tar:
         for path in iter_archive_paths(target):
             tarinfo = normalized_tarinfo(path, target.parent)
             if tarinfo.isfile():
@@ -563,6 +559,18 @@ def write_archive_to(target: Path, archive_path: Path) -> None:
                     tar.addfile(tarinfo, file)
             else:
                 tar.addfile(tarinfo)
+    data = buffer.getbuffer()
+    compressor = zstd.ZstdCompressor(
+        options={
+            zstd.CompressionParameter.compression_level: 22,
+            zstd.CompressionParameter.checksum_flag: 1,
+        }
+    )
+    # The pledged size is recorded in the frame and caps the window at the input size.
+    compressor.set_pledged_input_size(len(data))
+    archive_path.write_bytes(
+        compressor.compress(data, mode=zstd.ZstdCompressor.FLUSH_FRAME)
+    )
 
 
 def replace_archive_if_changed(target: Path, archive_path: Path) -> None:
@@ -688,6 +696,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ImportError,
         RuntimeError,
         tarfile.TarError,
+        zstd.ZstdError,
         argparse.ArgumentTypeError,
         subprocess.CalledProcessError,
     ) as error:

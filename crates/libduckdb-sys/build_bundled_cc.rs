@@ -72,7 +72,7 @@ fn compile_jemalloc(source_root: &Path, c_files: &[String], is_debug: bool) -> V
 }
 
 pub fn main(out_dir: &str) {
-    let source_root = crate::bundled_sources::unpack(Path::new("duckdb.tar.gz"), Path::new(out_dir))
+    let source_root = crate::bundled_sources::unpack(Path::new("duckdb.tar.zst"), Path::new(out_dir))
         .expect("unpacking bundled DuckDB sources");
 
     let include_path = source_root.join("duckdb/src/include");
@@ -106,7 +106,7 @@ pub fn main(out_dir: &str) {
     cfg.define("DUCKDB_EXTENSION_AUTOINSTALL_DEFAULT", "1");
     cfg.define("DUCKDB_EXTENSION_AUTOLOAD_DEFAULT", "1");
 
-    println!("cargo:rerun-if-changed=duckdb.tar.gz");
+    println!("cargo:rerun-if-changed=duckdb.tar.zst");
 
     if cpp_files.remove(STATIC_EXTENSION_AUTOREGISTER) {
         let source = source_root.join(STATIC_EXTENSION_AUTOREGISTER);
@@ -171,7 +171,7 @@ pub fn main(out_dir: &str) {
     if jemalloc_enabled() {
         assert!(
             !c_files.is_empty(),
-            "duckdb.tar.gz lacks DuckDB's jemalloc sources; regenerate it with scripts/upgrade.py -b \
+            "duckdb.tar.zst lacks DuckDB's jemalloc sources; regenerate it with scripts/upgrade.py -b \
              or set DUCKDB_DISABLE_JEMALLOC=1"
         );
         cfg.define("DUCKDB_ENABLE_JEMALLOC", None);
