@@ -22,7 +22,7 @@ pub(crate) trait InstanceKeepAlive {
 
 impl InstanceKeepAlive for Connection {
     fn keep_alive(&self) -> Option<KeepAlive> {
-        self.inner.instance.is_some().then(|| self.inner.clone() as KeepAlive)
+        (!self.inner.in_callback_transaction).then(|| self.inner.clone() as KeepAlive)
     }
 }
 

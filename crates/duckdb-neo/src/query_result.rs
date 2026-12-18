@@ -3,7 +3,7 @@
 use std::marker::PhantomData;
 
 use crate::builder_helpers::copy_render_box;
-use crate::error::Error;
+use crate::error::{Error, check_api_call_no_err};
 use crate::{
     Result,
     arrow::{ArrowArray, ArrowSchema, ArrowStream},
@@ -191,8 +191,7 @@ macro_rules! query_result {
 
             impl Drop for $name<'_> {
                 fn drop(&mut self) {
-                    // SAFETY: the result owns the handle, including during unwinding.
-                    let _ = unsafe { ffi::[<$prefix _destroy>](&mut self.handle) };
+                    let _ = check_api_call_no_err!(ffi::[<$prefix _destroy>], &mut self.handle);
                 }
             }
 

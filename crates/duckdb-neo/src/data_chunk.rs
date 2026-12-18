@@ -450,7 +450,7 @@ struct ChunkOwner {
 
 impl Drop for ChunkOwner {
     fn drop(&mut self) {
-        check_api_call_no_err!(ffi::duckdb_v2_data_chunk_destroy, &mut self.handle).unwrap();
+        let _ = check_api_call_no_err!(ffi::duckdb_v2_data_chunk_destroy, &mut self.handle);
     }
 }
 

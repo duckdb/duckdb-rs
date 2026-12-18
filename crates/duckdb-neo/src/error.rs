@@ -165,8 +165,7 @@ impl std::error::Error for Error {}
 ///
 /// # Usage
 /// ```ignore
-/// check_api_call_no_err!(ffi::duckdb_v2_environment_destroy, &mut handle)
-///     .unwrap();
+/// let _ = check_api_call_no_err!(ffi::duckdb_v2_environment_destroy, &mut handle);
 /// ```
 macro_rules! check_api_call_no_err {
     ($call:expr $(, $arg:expr)*) => {

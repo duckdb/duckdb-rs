@@ -12,6 +12,7 @@ use crate::{
     check_api_call,
     connection::{Config, Connection, HasFactory},
     environment::{Environment, EnvironmentHandle, StorageLocation},
+    error::check_api_call_no_err,
     ffi, ffi_str,
     raw::RawExt,
 };
@@ -66,12 +67,7 @@ impl Drop for InstanceHandle {
         if !self.owned {
             return;
         }
-        // SAFETY: the wrapper owns the handle, and nothing uses it after drop.
-        let code = unsafe { ffi::duckdb_v2_instance_destroy(&mut self.handle) };
-        assert!(
-            code == ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_NONE,
-            "Failed to destroy InstanceHandle: {code:?}"
-        );
+        let _ = check_api_call_no_err!(ffi::duckdb_v2_instance_destroy, &mut self.handle);
     }
 }
 

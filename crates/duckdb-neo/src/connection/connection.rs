@@ -1,10 +1,10 @@
 use std::cell::{Cell, OnceCell};
 use std::marker::PhantomData;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use crate::builder_helpers::copy_render_box;
 use crate::connection::{Config, InnerConnection, InterruptHandle, IntoStatement, ProfilingFormat};
-use crate::instance::{Instance, InstanceHandle};
+use crate::instance::Instance;
 use crate::metrics::QueryMetrics;
 use crate::query_result::{ArrowQueryResult, QueryResult};
 use crate::raw::RawExt;
@@ -42,15 +42,15 @@ pub struct Connection {
 impl Connection {
     pub(crate) fn new(instance: &Instance) -> Result<Self> {
         check_api_call!(ffi::duckdb_v2_connection_create, instance.raw(), RET)
-            .map(|handle| Self::from_handle(handle, Some(instance.handle.clone())))
+            .map(|handle| Self::from_handle(handle, false))
     }
 
-    pub(crate) fn from_handle(
-        handle: ffi::duckdb_v2_connection_handle,
-        instance: Option<Arc<Mutex<InstanceHandle>>>,
-    ) -> Self {
+    pub(crate) fn from_handle(handle: ffi::duckdb_v2_connection_handle, in_callback_transaction: bool) -> Self {
         Connection {
-            inner: Arc::new(InnerConnection { handle, instance }),
+            inner: Arc::new(InnerConnection {
+                handle,
+                in_callback_transaction,
+            }),
             _not_sync: PhantomData,
             factory: OnceCell::new(),
         }

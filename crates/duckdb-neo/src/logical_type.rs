@@ -7,8 +7,8 @@ use std::ptr::NonNull;
 use crate::connection::HasFactory;
 use crate::ffi_str::DuckDBStr;
 use crate::{
-    AsRaw, FromRaw, Parameters, Result, check_api_call, check_api_call_string, ffi, qualified_name::QualifiedName,
-    raw::RawExt, value::Value,
+    AsRaw, FromRaw, Parameters, Result, check_api_call, check_api_call_string, error::check_api_call_no_err, ffi,
+    qualified_name::QualifiedName, raw::RawExt, value::Value,
 };
 
 /// An owned DuckDB logical type.
@@ -61,12 +61,7 @@ impl FromRaw for LogicalType {
 impl Drop for LogicalType {
     fn drop(&mut self) {
         let mut handle = self.handle.as_ptr();
-        // SAFETY: the wrapper owns the handle, and nothing uses it after drop.
-        let code = unsafe { ffi::duckdb_v2_logical_type_destroy(&mut handle) };
-        assert!(
-            code == ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_NONE,
-            "Failed to destroy LogicalType: {code:?}"
-        );
+        let _ = check_api_call_no_err!(ffi::duckdb_v2_logical_type_destroy, &mut handle);
     }
 }
 

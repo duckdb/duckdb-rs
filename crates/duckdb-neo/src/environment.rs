@@ -2,8 +2,8 @@
 //!
 //! An [`Environment`] is the root of the handle hierarchy. It owns engine state
 //! shared by the instances created through [`Environment::open`] or
-//! [`InstanceBuilder`](crate::instance::InstanceBuilder). Instances keep their environment alive,
-//! and connections in turn keep their instance alive.
+//! [`InstanceBuilder`](crate::instance::InstanceBuilder). Instances keep their environment alive.
+//! Connections keep their database alive on their own, so they may outlive their instance and environment.
 //!
 //! [`StorageLocation`] selects either a transient in-memory database or a
 //! persistent database file.

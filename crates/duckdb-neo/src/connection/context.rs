@@ -44,7 +44,7 @@ impl Context {
     /// Returns an error when the context has no active transaction or it was aborted.
     pub fn with_connection_in_transaction<R>(&self, f: impl FnOnce(&Connection) -> Result<R>) -> Result<R> {
         let handle = check_api_call!(ffi::duckdb_v2_connection_create_in_transaction, self.raw(), RET)?;
-        f(&Connection::from_handle(handle, None))
+        f(&Connection::from_handle(handle, true))
     }
 
     /// Whether the callback's query was interrupted or ran past `max_execution_time`.
