@@ -41,8 +41,8 @@ RELEASE_URL_PREFIXES = (
 GITHUB_RELEASE_API = "https://api.github.com/repos/duckdb/duckdb/releases/tags/"
 CRATES = ("duckdb", "libduckdb-sys", "duckdb-loadable-macros")
 EXTENSIONS = ("core_functions", "parquet", "json", "icu")
-# crates.io rejects uploads larger than this.
-CRATES_IO_MAX_UPLOAD_SIZE = 10 * 1024 * 1024
+# crates.io's upload limit for libduckdb-sys, raised from the default 10 MiB by an exemption.
+CRATES_IO_MAX_UPLOAD_SIZE = 15 * 1024 * 1024
 # A reproducible timestamp that Windows archive tools can restore.
 ARCHIVE_MTIME = 946684800
 VERSION_PATTERN = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
