@@ -1,0 +1,61 @@
+name: no_std
+
+# Checks that duckdb-neo builds without std. A target without std fails the build if anything
+# in the dependency graph needs it. Checking links nothing, so no libduckdb is downloaded.
+
+on:
+  push:
+    branches: [main, "v*.*-*"]
+    paths:
+      - "crates/duckdb-neo/**"
+      - "crates/libduckdb-sys/**"
+      - "crates/duckdb-loadable-macros/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/no-std.yaml"
+  pull_request:
+    branches: [main, "v*.*-*"]
+    paths:
+      - "crates/duckdb-neo/**"
+      - "crates/libduckdb-sys/**"
+      - "crates/duckdb-loadable-macros/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/no-std.yaml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: full
+  # `--no-default-features` drops `download-lib`, which DUCKDB_DOWNLOAD_LIB=1 would require.
+  DUCKDB_DOWNLOAD_LIB: "0"
+
+jobs:
+  check:
+    name: Check duckdb-neo without std
+    runs-on: ubuntu-latest
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: x86_64-unknown-none
+          cache-on-failure: false
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: mozilla-actions/sccache-action@v0.0.10
+
+      - name: cargo clippy (no_std)
+        run: cargo clippy -p duckdb-neo --no-default-features --features "chrono jiff uuid rust_decimal" --target x86_64-unknown-none --locked -- -D warnings
+
+      - name: cargo clippy (no_std extension)
+        run: cargo clippy -p duckdb-neo --no-default-features --features build-extension --target x86_64-unknown-none --locked -- -D warnings
