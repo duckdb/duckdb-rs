@@ -139,10 +139,10 @@ pub(crate) fn into_opaque<T>(value: T) -> ffi::duckdb_v2_opaque {
 }
 
 /// Data stored behind an opaque pointer together with its type, which [`downcast_stored`] checks.
-pub(crate) type Stored = Box<dyn Any + Send + Sync>;
+pub(crate) struct Stored(Box<dyn Any + Send + Sync>);
 
 pub(crate) fn into_stored_opaque<T: Send + Sync + 'static>(value: T) -> ffi::duckdb_v2_opaque {
-    into_opaque::<Stored>(Box::new(value))
+    into_opaque(Stored(Box::new(value)))
 }
 
 /// Reads the `T` behind a pointer set from [`into_stored_opaque`], naming `source` when it holds none.
@@ -156,6 +156,7 @@ pub(crate) unsafe fn downcast_stored<'a, T: 'static>(
     let stored = unsafe { ptr.cast::<Stored>().as_ref() }
         .ok_or_else(|| Error::invalid_input(format!("{source} holds no data")))?;
     stored
+        .0
         .downcast_ref::<T>()
         .ok_or_else(|| Error::invalid_input(format!("{source} does not hold a `{}`", std::any::type_name::<T>())))
 }

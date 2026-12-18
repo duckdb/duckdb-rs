@@ -258,38 +258,62 @@ impl Recorder {
     }
 }
 
+impl StateQueryBeginCallbacks for Recorder {
+    fn query_begin(&self, _context: &Context) -> Result<()> {
+        self.push("query_begin");
+        match self.reject_query.load(Ordering::SeqCst) {
+            true => Err(Error::invalid_input("query refused by the state")),
+            false => Ok(()),
+        }
+    }
+}
+
+impl StateQueryEndCallbacks for Recorder {
+    fn query_end(&self, _context: &Context, error: Option<&str>) -> Result<()> {
+        self.push(error.map_or("query_end".into(), |error| format!("query_end: {error}")));
+        Ok(())
+    }
+}
+
+impl StateTransactionBeginCallbacks for Recorder {
+    fn transaction_begin(&self, _context: &Context) -> Result<()> {
+        self.push("transaction_begin");
+        match self.reject_transaction.load(Ordering::SeqCst) {
+            true => Err(Error::invalid_input("transaction refused by the state")),
+            false => Ok(()),
+        }
+    }
+}
+
+impl StateTransactionCommitCallbacks for Recorder {
+    fn transaction_commit(&self, _context: &Context) -> Result<()> {
+        self.push("commit");
+        Ok(())
+    }
+}
+
+impl StateTransactionRollbackCallbacks for Recorder {
+    fn transaction_rollback(&self, _context: &Context) -> Result<()> {
+        self.push("rollback");
+        Ok(())
+    }
+}
+
+impl StateProfilingCallbacks for Recorder {
+    fn profile(&self, profile: &StateProfile<'_>) -> Result<()> {
+        self.push("profile");
+        profile.write("duckdb_neo state profile\n")
+    }
+}
+
 fn recording() -> StateInitBuilder<Recorder, impl FnOnce(&Context) -> Result<Recorder>> {
     StateInitBuilder::new(|_| Ok(Recorder::default()))
-        .with_query_begin(|_, recorder| {
-            recorder.push("query_begin");
-            match recorder.reject_query.load(Ordering::SeqCst) {
-                true => Err(Error::invalid_input("query refused by the state")),
-                false => Ok(()),
-            }
-        })
-        .with_query_end(|_, recorder, error| {
-            recorder.push(error.map_or("query_end".into(), |error| format!("query_end: {error}")));
-            Ok(())
-        })
-        .with_transaction_begin(|_, recorder| {
-            recorder.push("transaction_begin");
-            match recorder.reject_transaction.load(Ordering::SeqCst) {
-                true => Err(Error::invalid_input("transaction refused by the state")),
-                false => Ok(()),
-            }
-        })
-        .with_transaction_commit(|_, recorder| {
-            recorder.push("commit");
-            Ok(())
-        })
-        .with_transaction_rollback(|_, recorder| {
-            recorder.push("rollback");
-            Ok(())
-        })
-        .with_profiling(|recorder, profile| {
-            recorder.push("profile");
-            profile.write("duckdb_neo state profile\n")
-        })
+        .with_query_begin()
+        .with_query_end()
+        .with_transaction_begin()
+        .with_transaction_commit()
+        .with_transaction_rollback()
+        .with_profiling()
 }
 
 #[test]
@@ -384,25 +408,51 @@ fn test_rejecting_transaction_begin_rolls_back() -> Result<()> {
     Ok(())
 }
 
+/// Counts its query ends, and fails or panics in every hook that cannot fail an event.
+#[derive(Default)]
+struct FailingEnds(AtomicUsize);
+
+impl StateQueryEndCallbacks for FailingEnds {
+    fn query_end(&self, _context: &Context, _error: Option<&str>) -> Result<()> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Err(Error::invalid_input("query end failed"))
+    }
+}
+
+impl StateTransactionCommitCallbacks for FailingEnds {
+    fn transaction_commit(&self, _context: &Context) -> Result<()> {
+        panic!("commit hook panicked")
+    }
+}
+
+impl StateTransactionRollbackCallbacks for FailingEnds {
+    fn transaction_rollback(&self, _context: &Context) -> Result<()> {
+        Err(Error::invalid_input("rollback failed"))
+    }
+}
+
+impl StateProfilingCallbacks for FailingEnds {
+    fn profile(&self, _profile: &StateProfile<'_>) -> Result<()> {
+        Err(Error::invalid_input("profile failed"))
+    }
+}
+
 #[test]
 fn test_end_hook_failures_are_dropped() -> Result<()> {
     let (_env, conn) = open()?;
     let ends = conn.state().get_or_create(
         KEY,
-        StateInitBuilder::new(|_| Ok(AtomicUsize::new(0)))
-            .with_query_end(|_, ends, _| {
-                ends.fetch_add(1, Ordering::SeqCst);
-                Err(Error::invalid_input("query end failed"))
-            })
-            .with_transaction_commit(|_, _| panic!("commit hook panicked"))
-            .with_transaction_rollback(|_, _| Err(Error::invalid_input("rollback failed")))
-            .with_profiling(|_, _| Err(Error::invalid_input("profile failed"))),
+        StateInitBuilder::new(|_| Ok(FailingEnds::default()))
+            .with_query_end()
+            .with_transaction_commit()
+            .with_transaction_rollback()
+            .with_profiling(),
     )?;
     conn.execute("SELECT 1", Parameters::None)?;
     conn.execute("BEGIN", Parameters::None)?;
     conn.execute("ROLLBACK", Parameters::None)?;
     conn.execute("EXPLAIN ANALYZE SELECT 1", Parameters::None)?;
-    assert_eq!(ends.load(Ordering::SeqCst), 4);
+    assert_eq!(ends.0.load(Ordering::SeqCst), 4);
     Ok(())
 }
 
@@ -442,30 +492,45 @@ fn test_hooks_of_existing_state_are_kept() -> Result<()> {
     Ok(())
 }
 
+/// Counts the query begins it sees, and checks that it is the state its hook is called with.
+struct Watched {
+    begins: Arc<AtomicUsize>,
+    _tracked: Tracked,
+}
+
+impl StateQueryBeginCallbacks for Watched {
+    fn query_begin(&self, context: &Context) -> Result<()> {
+        let found = context.state().get::<Watched>(KEY)?.expect("the state is registered");
+        assert!(std::ptr::eq(found, self), "the hook gets the state's data");
+        self.begins.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
 #[test]
 fn test_hooks_see_the_state_and_stop_on_removal() -> Result<()> {
     let (_env, conn) = open()?;
     let drops = Arc::new(AtomicUsize::new(0));
     let begins = Arc::new(AtomicUsize::new(0));
-    let counted = begins.clone();
-    let tracked = conn.state().get_or_create(
+    let watched = conn.state().get_or_create(
         KEY,
-        StateInitBuilder::new(|_| Ok(Tracked(drops.clone()))).with_query_begin(move |context, tracked| {
-            let found = context.state().get::<Tracked>(KEY)?.expect("the state is registered");
-            assert!(std::ptr::eq(found, tracked), "the hook gets the state's data");
-            counted.fetch_add(1, Ordering::SeqCst);
-            Ok(())
-        }),
+        StateInitBuilder::new(|_| {
+            Ok(Watched {
+                begins: begins.clone(),
+                _tracked: Tracked(drops.clone()),
+            })
+        })
+        .with_query_begin(),
     )?;
-    assert!(std::ptr::eq(conn.state().get::<Tracked>(KEY)?.unwrap(), tracked));
+    assert!(std::ptr::eq(conn.state().get::<Watched>(KEY)?.unwrap(), watched));
     conn.execute("SELECT 1", Parameters::None)?;
     assert_eq!(begins.load(Ordering::SeqCst), 1);
 
-    // SAFETY: `tracked` is not used afterwards.
+    // SAFETY: `watched` is not used afterwards.
     unsafe { conn.state().remove(KEY) }?;
     assert_eq!(drops.load(Ordering::SeqCst), 1);
     conn.execute("SELECT 1", Parameters::None)?;
     assert_eq!(begins.load(Ordering::SeqCst), 1);
-    assert_eq!(Arc::strong_count(&begins), 1, "removing the state drops its hooks");
+    assert_eq!(Arc::strong_count(&begins), 1, "removing the state drops it");
     Ok(())
 }
