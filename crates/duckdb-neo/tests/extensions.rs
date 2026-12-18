@@ -78,10 +78,12 @@ fn test_extension_parquet() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+// Autocomplete is part of DuckDB core, so the deprecated feature only needs the function to exist.
 #[cfg(feature = "bundled-cmake-autocomplete")]
 #[test]
 fn test_extension_autocomplete() -> Result<(), Box<dyn std::error::Error>> {
-    let connection = assert_statically_linked("autocomplete")?;
+    let extension_directory = tempfile::tempdir()?;
+    let connection = connect(extension_directory.path())?;
     assert_eq!(
         query_string(
             &connection,

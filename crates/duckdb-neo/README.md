@@ -121,7 +121,7 @@ duckdb-neo = { version = "...", default-features = false, features = ["bundled"]
 
 The following DuckDB extensions can be statically linked through `bundled-cmake`. Each one implies `bundled-cmake`:
 
-- `bundled-cmake-autocomplete` - SQL autocompletion.
+- `bundled-cmake-autocomplete` - _Deprecated_, does nothing. SQL autocompletion is part of DuckDB core since 2.1.
 - `bundled-cmake-httpfs` - HTTP(S) and S3 file systems (Linux and macOS only).
 - `bundled-cmake-icu` - Time zones, collations and other locale-aware operations.
 - `bundled-cmake-tpch` - TPC-H data and queries.

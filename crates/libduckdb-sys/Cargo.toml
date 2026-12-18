@@ -29,6 +29,7 @@ buildtime_bindgen = ["bindgen", "pkg-config", "vcpkg"]
 json = ["bundled"]
 parquet = ["bundled"]
 bundled-icu = ["bundled"]
+# Deprecated no-op: autocomplete is part of DuckDB core.
 autocomplete = ["bundled-cmake"]
 httpfs = ["bundled-cmake", "pkg-config"]
 icu = ["bundled-cmake"]

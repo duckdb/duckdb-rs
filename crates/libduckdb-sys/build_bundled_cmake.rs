@@ -49,7 +49,13 @@ pub fn main(out_dir: &str) {
         }
     }
 
-    let version = crate::build_version::cmake_version(env!("CARGO_PKG_VERSION"), env_var("DUCKDB_VERSION").as_deref());
+    let pin = fs::read_to_string(".duckdb-release").ok();
+    println!("cargo:rerun-if-changed=.duckdb-release");
+    let version = crate::build_version::cmake_version(
+        env!("CARGO_PKG_VERSION"),
+        env_var("DUCKDB_VERSION").as_deref(),
+        pin.as_deref().and_then(crate::build_version::pinned_version),
+    );
     cargo_warning(&format!("bundled-cmake DuckDB version: {version}"));
     let cmake_build_type = cmake_build_type();
     let generator = select_generator(out_dir);
@@ -150,7 +156,7 @@ pub fn main(out_dir: &str) {
     validate_extension_libraries(&lib_dir, &cmake_build_type, &enabled_extensions);
     println!("cargo:rustc-link-search=native={}", lib_dir.display());
     // Emit in dependents-before-dependencies order for single-pass linkers:
-    // loader → capabilities/extensions → duckdb_static (which satisfies all core symbols).
+    // loader → capabilities/extensions → duckdb_cpp_api → duckdb_static (which satisfies all core symbols).
     let capabilities: &[&str] = if disable_extension_load {
         &[]
     } else {
@@ -167,6 +173,7 @@ pub fn main(out_dir: &str) {
     for extension in enabled_extensions {
         link_static_library(&lib_dir, &cmake_build_type, &format!("{extension}_extension"));
     }
+    link_static_library(&lib_dir, &cmake_build_type, "duckdb_cpp_api");
     link_static_library(&lib_dir, &cmake_build_type, "duckdb_static");
     link_system_libs();
     #[cfg(feature = "httpfs")]
@@ -534,9 +541,6 @@ fn enabled_extensions() -> Vec<&'static str> {
     let mut extensions = vec!["parquet"];
     if cfg!(feature = "json") {
         extensions.push("json");
-    }
-    if cfg!(feature = "autocomplete") {
-        extensions.push("autocomplete");
     }
     if cfg!(feature = "httpfs") {
         extensions.push("httpfs");

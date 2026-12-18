@@ -173,7 +173,7 @@ The `duckdb` crate provides a number of Cargo features that can be enabled to ad
 
 These extensions are only available through the CMake build backend and imply `bundled-cmake`.
 
-- `autocomplete` - DuckDB's autocomplete extension.
+- `autocomplete` - _Deprecated_, does nothing. Autocompletion is part of DuckDB core since 2.1.
 - `httpfs` - Statically links DuckDB's HTTP(S) and S3 filesystem extension (Linux and macOS only).
 - `icu` - DuckDB's ICU extension for locale-aware operations.
 - `tpch` - DuckDB's TPC-H benchmark extension.

@@ -12,10 +12,20 @@ pub(crate) fn duckdb_version_from_pkg_version(pkg_version: &str) -> String {
 }
 
 #[cfg(any(feature = "bundled-cmake", test))]
-pub(crate) fn cmake_version(pkg_version: &str, version: Option<&str>) -> String {
-    version
+pub(crate) fn pinned_version(pin: &str) -> Option<&str> {
+    pin.lines()
+        .filter_map(|line| line.split_once('='))
+        .find(|(key, _)| key.trim() == "DUCKDB_RELEASE_VERSION")
+        .map(|(_, value)| value.trim())
+}
+
+#[cfg(any(feature = "bundled-cmake", test))]
+pub(crate) fn cmake_version(pkg_version: &str, version: Option<&str>, pinned: Option<&str>) -> String {
+    [version, pinned]
+        .into_iter()
+        .flatten()
         .map(str::trim)
-        .filter(|value| !value.is_empty())
+        .find(|value| !value.is_empty())
         .map(str::to_owned)
         .unwrap_or_else(|| format!("v{}", duckdb_version_from_pkg_version(pkg_version)))
 }
@@ -34,26 +44,45 @@ mod tests {
 
     #[test]
     fn defaults_to_crate_release() {
-        assert_eq!(cmake_version("1.20000.0", None), "v2.0.0");
-        assert_eq!(cmake_version("1.10506.0", Some(" ")), "v1.5.6");
-        assert_eq!(cmake_version("1.10506.0", Some("")), "v1.5.6");
+        assert_eq!(cmake_version("1.20000.0", None, None), "v2.0.0");
+        assert_eq!(cmake_version("1.10506.0", Some(" "), None), "v1.5.6");
+        assert_eq!(cmake_version("1.10506.0", Some(""), Some("")), "v1.5.6");
+    }
+
+    #[test]
+    fn prefers_pinned_release_over_crate_release() {
+        assert_eq!(
+            cmake_version("1.20100.0-beta.0", None, Some("v2.1.0-alpha61673")),
+            "v2.1.0-alpha61673"
+        );
+        assert_eq!(cmake_version("1.20100.0", Some(" "), Some("v2.1.0")), "v2.1.0");
     }
 
     #[test]
     fn accepts_version_override() {
-        assert_eq!(cmake_version("1.20000.0", Some("v2.1.0-dev42")), "v2.1.0-dev42");
+        assert_eq!(
+            cmake_version("1.20000.0", Some("v2.1.0-dev42"), Some("v2.0.0")),
+            "v2.1.0-dev42"
+        );
+    }
+
+    #[test]
+    fn reads_pinned_version() {
+        let pin = "# DUCKDB_RELEASE_VERSION documented here\nDUCKDB_RELEASE_URL=https://example.com/a=b\n DUCKDB_RELEASE_VERSION = v2.1.0-alpha1 \n";
+        assert_eq!(pinned_version(pin), Some("v2.1.0-alpha1"));
+        assert_eq!(pinned_version("DUCKDB_RELEASE_COMMIT=abc\n"), None);
     }
 
     #[cfg(all(feature = "bundled", feature = "capi-v1"))]
     #[test]
-    #[ignore = "bundled dev sources report a dev version that does not match the crate version"]
     fn bundled_reports_expected_version() {
         let version = if cfg!(feature = "bundled-cmake") {
             option_env!("DUCKDB_VERSION")
         } else {
             None
         };
-        let expected = cmake_version(env!("CARGO_PKG_VERSION"), version);
+        let pinned = pinned_version(include_str!("../.duckdb-release"));
+        let expected = cmake_version(env!("CARGO_PKG_VERSION"), version, pinned);
         let actual = unsafe { std::ffi::CStr::from_ptr(crate::duckdb_library_version()) };
         assert_eq!(actual.to_str().unwrap(), expected);
     }

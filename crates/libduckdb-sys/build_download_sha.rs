@@ -2,7 +2,7 @@
 // Empty when the pinned build has no release, e.g. a staging build of main.
 
 /// The `DUCKDB_RELEASE_VERSION` the checksums below belong to.
-pub const LIBDUCKDB_SHA_VERSION: &str = "v2.1.0-alpha61618";
+pub const LIBDUCKDB_SHA_VERSION: &str = "v2.1.0-alpha61673";
 
 pub const LIBDUCKDB_OSX_SHA: &str = "";
 pub const LIBDUCKDB_LINUX_AMD64_SHA: &str = "";
