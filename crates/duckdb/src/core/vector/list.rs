@@ -266,6 +266,11 @@ impl<'a> ListVector<'a> {
         }
     }
 
+    #[cfg(feature = "vtab-arrow")]
+    pub(crate) fn set_validity(&mut self, len: usize, is_valid: Option<impl Fn(usize) -> bool>) {
+        self.entries.set_validity(len, is_valid);
+    }
+
     /// Reserve space for `capacity` child values.
     ///
     /// This is public so callers can handle reservation errors without the

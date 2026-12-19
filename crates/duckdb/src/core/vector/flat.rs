@@ -147,6 +147,11 @@ impl<'a> FlatVector<'a> {
         }
     }
 
+    #[cfg(feature = "vtab-arrow")]
+    pub(crate) fn set_validity(&mut self, len: usize, is_valid: Option<impl Fn(usize) -> bool>) {
+        super::set_vector_validity(self.ptr, self.capacity, len, is_valid);
+    }
+
     /// Copy typed data to the vector.
     ///
     /// # Safety

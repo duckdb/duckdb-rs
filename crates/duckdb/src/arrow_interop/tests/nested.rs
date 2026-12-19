@@ -1,6 +1,104 @@
 use super::*;
 
 #[test]
+fn test_reused_chunk_replaces_nested_validity() -> Result<(), Box<dyn Error>> {
+    let make_batch = |values: Int32Array, nulls: Option<NullBuffer>, offsets: Vec<i32>| {
+        let field = Arc::new(Field::new("item", DataType::Int32, true));
+        let values = Arc::new(values) as ArrayRef;
+        let structs = StructArray::new(vec![field.clone()].into(), vec![values.clone()], nulls.clone());
+        let lists = ListArray::new(
+            field.clone(),
+            OffsetBuffer::new(ScalarBuffer::from(offsets)),
+            values.clone(),
+            nulls.clone(),
+        );
+        let arrays = FixedSizeListArray::new(field, 1, values, nulls);
+        RecordBatch::try_from_iter([
+            ("structs", Arc::new(structs) as ArrayRef),
+            ("lists", Arc::new(lists) as ArrayRef),
+            ("arrays", Arc::new(arrays) as ArrayRef),
+        ])
+    };
+
+    let nullable = make_batch(
+        Int32Array::from(vec![None, None]),
+        Some(vec![false, true].into()),
+        vec![0, 0, 2],
+    )?;
+    let all_valid = make_batch(Int32Array::from(vec![10, 20]), None, vec![0, 1, 2])?;
+    let logical_types = nullable
+        .columns()
+        .iter()
+        .map(|column| to_duckdb_logical_type(column.data_type()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut chunk = DataChunkHandle::new(&logical_types);
+
+    for batch in [nullable, all_valid] {
+        record_batch_to_duckdb_data_chunk(&batch, &mut chunk)?;
+        assert_eq!(data_chunk_to_arrow(&chunk)?.columns(), batch.columns());
+    }
+
+    Ok(())
+}
+
+#[test]
+fn test_reused_chunk_propagates_struct_parent_nulls() -> Result<(), Box<dyn Error>> {
+    let make_batch = |values: Int32Array, outer_nulls: NullBuffer, inner_nulls: NullBuffer| {
+        let field = Arc::new(Field::new("value", DataType::Int32, true));
+        let values = Arc::new(values) as ArrayRef;
+        let inner_values = Arc::new(Int32Array::from(vec![1; values.len()]));
+        let inner = StructArray::new(vec![field.clone()].into(), vec![inner_values], Some(inner_nulls));
+        let inner_field = Arc::new(Field::new("inner", inner.data_type().clone(), true));
+        let outer = StructArray::new(
+            vec![field, inner_field].into(),
+            vec![values, Arc::new(inner)],
+            Some(outer_nulls),
+        );
+        RecordBatch::try_from_iter([("outer", Arc::new(outer) as ArrayRef)])
+    };
+
+    let first = make_batch(
+        Int32Array::from(vec![None, None, None, None, Some(50)]),
+        vec![false, false, true, false, true].into(),
+        vec![false, false, true, false, true].into(),
+    )?;
+    let second = make_batch(
+        Int32Array::from(vec![Some(10), Some(20), None]),
+        vec![false, true, true].into(),
+        vec![true, true, false].into(),
+    )?;
+    let mut chunk = DataChunkHandle::new(&[to_duckdb_logical_type(first.column(0).data_type())?]);
+    record_batch_to_duckdb_data_chunk(&first, &mut chunk)?;
+    record_batch_to_duckdb_data_chunk(&second, &mut chunk)?;
+
+    let outer = chunk.struct_vector(0);
+    let inner = outer.struct_vector_child(1);
+    let outer_value = outer.child(0, first.num_rows());
+    let inner_value = inner.child(0, first.num_rows());
+
+    // NULL status in order: outer struct, outer field, inner struct, inner field.
+    let expected_nulls = [
+        [true, true, true, true],     // Outer struct stays NULL despite new child values.
+        [false, false, false, false], // All levels become valid.
+        [false, true, true, true],    // Outer struct is valid but its fields are NULL.
+        [true, true, true, true],     // Unwritten NULL row.
+        [false, false, false, false], // Unwritten valid row.
+    ];
+    for (row, expected) in expected_nulls.into_iter().enumerate() {
+        let row = row as u64;
+        let actual = [
+            outer.row_is_null(row),
+            outer_value.row_is_null(row),
+            inner.row_is_null(row),
+            inner_value.row_is_null(row),
+        ];
+        assert_eq!(actual, expected, "struct and field NULL status at row {row}");
+    }
+
+    Ok(())
+}
+
+#[test]
 fn test_struct_recurses_for_string_variants() -> Result<(), Box<dyn Error>> {
     let struct_array = StructArray::from(vec![
         (

@@ -131,4 +131,9 @@ impl<'a> ArrayVector<'a> {
             duckdb_validity_set_row_invalid(idx, row as u64);
         }
     }
+
+    #[cfg(feature = "vtab-arrow")]
+    pub(crate) fn set_validity(&mut self, len: usize, is_valid: Option<impl Fn(usize) -> bool>) {
+        super::set_vector_validity(self.ptr, self.capacity, len, is_valid);
+    }
 }

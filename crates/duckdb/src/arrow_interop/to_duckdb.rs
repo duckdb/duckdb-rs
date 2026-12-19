@@ -8,7 +8,7 @@ use arrow::{
         as_large_list_array, as_list_array, as_map_array, as_primitive_array, as_string_array, as_struct_array,
     },
     buffer::NullBuffer,
-    compute::cast,
+    compute::{cast, kernels::nullif::nullif},
     datatypes::*,
     record_batch::RecordBatch,
 };
@@ -305,7 +305,7 @@ pub fn record_batch_to_duckdb_data_chunk(
 fn primitive_array_to_flat_vector<T: ArrowPrimitiveType>(array: &PrimitiveArray<T>, out_vector: &mut FlatVector<'_>) {
     // assert!(array.len() <= out_vector.capacity());
     unsafe { out_vector.copy::<T::Native>(array.values()) };
-    set_nulls_in_flat_vector(array, out_vector);
+    set_flat_vector_validity(array, out_vector);
 }
 
 fn primitive_array_to_flat_vector_cast<T: ArrowPrimitiveType>(
@@ -315,7 +315,7 @@ fn primitive_array_to_flat_vector_cast<T: ArrowPrimitiveType>(
 ) {
     let array = cast(array, &data_type).unwrap_or_else(|_| panic!("array is casted into {data_type}"));
     unsafe { out_vector.copy::<T::Native>(array.as_primitive::<T>().values()) };
-    set_nulls_in_flat_vector(&array, out_vector);
+    set_flat_vector_validity(&array, out_vector);
 }
 
 fn primitive_array_to_vector(array: &dyn Array, out: &mut FlatVector<'_>) -> Result<(), Box<dyn std::error::Error>> {
@@ -452,8 +452,7 @@ where
         _ => return Err(format!("Invalid decimal width: {width}").into()),
     }
 
-    // Set nulls
-    set_nulls_in_flat_vector(array, out);
+    set_flat_vector_validity(array, out);
     Ok(())
 }
 
@@ -484,48 +483,48 @@ fn boolean_array_to_vector(array: &BooleanArray, out: &mut FlatVector<'_>) {
     for i in 0..array.len() {
         (unsafe { out.as_mut_slice() })[i] = array.value(i);
     }
-    set_nulls_in_flat_vector(array, out);
+    set_flat_vector_validity(array, out);
 }
 
 fn string_array_to_vector<O: OffsetSizeTrait>(array: &GenericStringArray<O>, out: &mut FlatVector<'_>) {
     assert!(array.len() <= out.capacity());
+    set_flat_vector_validity(array, out);
 
     // TODO: zero copy assignment
     for i in 0..array.len() {
         let s = array.value(i);
         out.insert(i, s);
     }
-    set_nulls_in_flat_vector(array, out);
 }
 
 fn string_view_array_to_vector(array: &StringViewArray, out: &mut FlatVector<'_>) {
     assert!(array.len() <= out.capacity());
+    set_flat_vector_validity(array, out);
 
     for i in 0..array.len() {
         let s = array.value(i);
         out.insert(i, s);
     }
-    set_nulls_in_flat_vector(array, out);
 }
 
 fn binary_array_to_vector(array: &BinaryArray, out: &mut FlatVector<'_>) {
     assert!(array.len() <= out.capacity());
+    set_flat_vector_validity(array, out);
 
     for i in 0..array.len() {
         let s = array.value(i);
         out.insert(i, s);
     }
-    set_nulls_in_flat_vector(array, out);
 }
 
 fn binary_view_array_to_vector(array: &BinaryViewArray, out: &mut FlatVector<'_>) {
     assert!(array.len() <= out.capacity());
+    set_flat_vector_validity(array, out);
 
     for i in 0..array.len() {
         let s = array.value(i);
         out.insert(i, s);
     }
-    set_nulls_in_flat_vector(array, out);
 }
 
 fn fixed_size_binary_array_to_vector(
@@ -538,11 +537,11 @@ fn fixed_size_binary_array_to_vector(
         return uuid_array_to_vector(array, out);
     }
 
+    set_flat_vector_validity(array, out);
     for i in 0..array.len() {
         let s = array.value(i);
         out.insert(i, s);
     }
-    set_nulls_in_flat_vector(array, out);
     Ok(())
 }
 
@@ -566,18 +565,18 @@ fn uuid_array_to_vector(
         // sort correctly as signed i128.
         *slot = i128::from_be_bytes(bytes) ^ i128::MIN;
     }
-    set_nulls_in_flat_vector(array, out);
+    set_flat_vector_validity(array, out);
     Ok(())
 }
 
 fn large_binary_array_to_vector(array: &LargeBinaryArray, out: &mut FlatVector<'_>) {
     assert!(array.len() <= out.capacity());
+    set_flat_vector_validity(array, out);
 
     for i in 0..array.len() {
         let s = array.value(i);
         out.insert(i, s);
     }
-    set_nulls_in_flat_vector(array, out);
 }
 
 fn list_array_to_vector<O: OffsetSizeTrait + AsPrimitive<usize>>(
@@ -606,7 +605,7 @@ fn list_like_array_to_vector<O: Copy + AsPrimitive<usize>>(
         let offset = window[0].as_();
         out.set_entry(i, offset, window[1].as_() - offset);
     }
-    set_nulls_in_list_vector(nulls, out);
+    out.set_validity(offsets.len() - 1, row_validity(nulls));
 
     Ok(())
 }
@@ -622,7 +621,7 @@ fn fixed_size_list_array_to_vector(
     let mut child = ChildVector::of_array(out, value_array.len());
     write_arrow_array_to_vector_ref(value_array.as_ref(), &mut child)?;
 
-    set_nulls_in_array_vector(array, out);
+    out.set_validity(array.len(), row_validity(array.nulls()));
 
     Ok(())
 }
@@ -634,51 +633,32 @@ fn as_fixed_size_list_array(arr: &dyn Array) -> &FixedSizeListArray {
 }
 
 fn struct_array_to_vector(array: &StructArray, out: &mut StructVector<'_>) -> Result<(), Box<dyn std::error::Error>> {
+    // DuckDB can expose struct fields directly, so NULL struct rows must also be NULL in every child.
+    let parent_is_null = array
+        .nulls()
+        .filter(|nulls| nulls.null_count() > 0)
+        .map(|nulls| BooleanArray::new(!nulls.inner(), None));
     for i in 0..array.num_columns() {
         let column = array.column(i);
         let mut child = ChildVector::of_struct(out, i, array.len());
-        write_arrow_array_to_vector_ref(column.as_ref(), &mut child)?;
+        if let Some(parent_is_null) = &parent_is_null {
+            let masked = nullif(column.as_ref(), parent_is_null)?;
+            write_arrow_array_to_vector_ref(masked.as_ref(), &mut child)?;
+        } else {
+            write_arrow_array_to_vector_ref(column.as_ref(), &mut child)?;
+        }
     }
-    set_nulls_in_struct_vector(array, out);
+    out.set_validity(array.len(), row_validity(array.nulls()));
     Ok(())
 }
 
-fn set_nulls_in_flat_vector(array: &dyn Array, out_vector: &mut FlatVector<'_>) {
-    if let Some(nulls) = array.nulls() {
-        for (i, null) in nulls.into_iter().enumerate() {
-            if !null {
-                out_vector.set_null(i);
-            }
-        }
-    }
+// Apply this before string and binary inserts so DuckDB can flag invalid UTF-8 as NULL.
+fn set_flat_vector_validity(array: &dyn Array, out: &mut FlatVector<'_>) {
+    out.set_validity(array.len(), row_validity(array.nulls()));
 }
 
-fn set_nulls_in_struct_vector(array: &dyn Array, out_vector: &mut StructVector<'_>) {
-    if let Some(nulls) = array.nulls() {
-        for (i, null) in nulls.into_iter().enumerate() {
-            if !null {
-                out_vector.set_null(i);
-            }
-        }
-    }
-}
-
-fn set_nulls_in_array_vector(array: &dyn Array, out_vector: &mut ArrayVector<'_>) {
-    if let Some(nulls) = array.nulls() {
-        for (i, null) in nulls.into_iter().enumerate() {
-            if !null {
-                out_vector.set_null(i);
-            }
-        }
-    }
-}
-
-fn set_nulls_in_list_vector(nulls: Option<&NullBuffer>, out_vector: &mut ListVector<'_>) {
-    if let Some(nulls) = nulls {
-        for (i, null) in nulls.into_iter().enumerate() {
-            if !null {
-                out_vector.set_null(i);
-            }
-        }
-    }
+fn row_validity(nulls: Option<&NullBuffer>) -> Option<impl Fn(usize) -> bool + '_> {
+    nulls
+        .filter(|nulls| nulls.null_count() > 0)
+        .map(|nulls| move |row| nulls.is_valid(row))
 }
