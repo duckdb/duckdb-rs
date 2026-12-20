@@ -197,21 +197,17 @@ impl FromSql for Duration {
     }
 }
 
-const DAYS_PER_MONTH: i64 = 30;
 const SECONDS_PER_DAY: i64 = 24 * 3600;
 const NANOS_PER_SECOND: i64 = 1_000_000_000;
-const NANOS_PER_DAY: i64 = SECONDS_PER_DAY * NANOS_PER_SECOND;
 
 impl ToSql for Duration {
     fn to_sql(&self) -> Result<ToSqlOutput<'_>> {
-        let nanos = self.num_nanoseconds().unwrap();
-        let (days, nanos) = nanos.div_mod_floor(&NANOS_PER_DAY);
-        let (months, days) = days.div_mod_floor(&DAYS_PER_MONTH);
-        Ok(ToSqlOutput::Owned(Value::Interval {
-            months: months.try_into().unwrap(),
-            days: days.try_into().unwrap(),
-            nanos,
-        }))
+        let days = self
+            .num_days()
+            .try_into()
+            .map_err(|err| crate::Error::ToSqlConversionFailure(Box::new(err)))?;
+        let nanos = (self.num_seconds() % SECONDS_PER_DAY) * NANOS_PER_SECOND + i64::from(self.subsec_nanos());
+        Ok(ToSqlOutput::Owned(Value::Interval { months: 0, days, nanos }))
     }
 }
 
@@ -324,6 +320,7 @@ mod test {
     fn test_time_delta_roundtrip() {
         roundtrip_type(TimeDelta::new(3600, 0).unwrap());
         roundtrip_type(TimeDelta::new(3600, 1000).unwrap());
+        roundtrip_type(TimeDelta::days(200_000));
     }
 
     #[test]
@@ -336,6 +333,39 @@ mod test {
         assert_eq!(row.unwrap(), td);
 
         Ok(())
+    }
+
+    #[test]
+    fn test_time_delta_adds_days_not_months() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        let date: NaiveDate = db.query_row("SELECT DATE '2024-01-31' + ?", [TimeDelta::days(30)], |row| row.get(0))?;
+        assert_eq!(NaiveDate::from_ymd_opt(2024, 3, 1).unwrap(), date);
+        Ok(())
+    }
+
+    #[test]
+    fn test_time_delta_out_of_range() {
+        for days in [i64::from(i32::MAX) + 1, i64::from(i32::MIN) - 1] {
+            let overflow = TimeDelta::days(days);
+            assert!(matches!(
+                overflow.to_sql(),
+                Err(crate::Error::ToSqlConversionFailure(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn test_time_delta_negative_remainder() {
+        let duration = TimeDelta::days(-30) - TimeDelta::nanoseconds(1_000_000_001);
+        assert_eq!(
+            ToSqlOutput::Owned(crate::types::Value::Interval {
+                months: 0,
+                days: -30,
+                nanos: -1_000_000_001,
+            }),
+            duration.to_sql().unwrap()
+        );
+        roundtrip_type(duration);
     }
 
     fn roundtrip_type<T: FromSql + ToSql + Eq + std::fmt::Debug>(td: T) {
