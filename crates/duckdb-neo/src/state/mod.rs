@@ -188,6 +188,12 @@ impl<'conn> State<'conn> {
     }
 }
 
+/// Creates the data of a state for [`StateBuilder::new`]; [`StateBuilder::from_fn`] takes a closure instead.
+pub trait StateInitCallbacks: Sized + Send + Sync + 'static {
+    /// Create the data of a new state. May use the context, state functions included.
+    fn init(context: &Context) -> Result<Self>;
+}
+
 /// Runs when a query starts, enabled with [`StateBuilder::with_query_begin`].
 pub trait StateQueryBeginCallbacks: Send + Sync + 'static {
     /// Called before any of the query runs. An error fails the query, which still ends: the query end hooks run.
@@ -235,8 +241,9 @@ struct Hooks {
     profiling: ffi::duckdb_v2_context_state_profiling_callback_fn,
 }
 
-/// Sets up a new state for [`State::get_or_create`]: `init` creates its data, and the hooks its `with_*` methods
-/// enable run on events of its connection. `init` may use the context, state functions included.
+/// Sets up a new state for [`State::get_or_create`]: [`StateInitCallbacks::init`] or the closure of
+/// [`StateBuilder::from_fn`] creates its data, and the hooks its `with_*` methods enable run on events of its
+/// connection.
 ///
 /// The hooks belong to the state, so only those the builder that creates it enables take effect: once a key has a
 /// state, later builders for it are dropped unused. Build the states of a key in one place to keep their hooks the
@@ -244,7 +251,7 @@ struct Hooks {
 ///
 /// Hooks also run for the queries DuckDB runs on behalf of another. Errors and panics of the hooks for events that
 /// cannot fail any longer, such as a commit, are dropped.
-pub struct StateBuilder<T, F> {
+pub struct StateBuilder<T, F = fn(&Context) -> Result<T>> {
     init: F,
     hooks: Hooks,
     data: PhantomData<fn() -> T>,
@@ -256,9 +263,22 @@ impl<T, F> std::fmt::Debug for StateBuilder<T, F> {
     }
 }
 
+impl<T: StateInitCallbacks> StateBuilder<T> {
+    /// Set up a state whose data [`StateInitCallbacks::init`] creates, without hooks.
+    pub fn new() -> Self {
+        StateBuilder::from_fn(T::init)
+    }
+}
+
+impl<T: StateInitCallbacks> Default for StateBuilder<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<T: Send + Sync + 'static, F: FnOnce(&Context) -> Result<T>> StateBuilder<T, F> {
-    /// Set up a state whose data `init` creates, without hooks.
-    pub fn new(init: F) -> Self {
+    /// Set up a state whose data `init` creates, without hooks. `init` may use the context, state functions included.
+    pub fn from_fn(init: F) -> Self {
         StateBuilder {
             init,
             hooks: Hooks::default(),
