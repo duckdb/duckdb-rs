@@ -257,6 +257,20 @@ define_handle! {
 }
 
 define_handle! {
+    name: SecretFunctionBuilderHandle,
+    link: SecretFunctionBuilderLink,
+    create: create_secret_function_handle,
+    register: register_secret_function_handle,
+    handle: ffi::duckdb_v2_secret_function_handle,
+    destroy: ffi::duckdb_v2_secret_function_destroy,
+    factory: ffi::duckdb_v2_secret_function_create,
+    registerers: {
+        Connection => ffi::duckdb_v2_connection_register_secret_function,
+        Extension => ffi::duckdb_v2_extension_register_secret_function,
+    },
+}
+
+define_handle! {
     name: MultiFileFunctionHandle,
     link: MultiFileFunctionLink,
     create: create_multi_file_function_handle,
