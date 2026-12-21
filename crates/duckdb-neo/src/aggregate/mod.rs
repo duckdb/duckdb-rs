@@ -6,11 +6,12 @@
 //! [`AggregateFunctionBuilder`]. During execution,
 //! [`States`] provides borrowed access to DuckDB's per-group state pointers.
 
-use std::{any::Any, cell::OnceCell, collections::HashMap, marker::PhantomData, panic::AssertUnwindSafe};
+use alloc::{format, string::String};
+use core::{any::Any, cell::OnceCell, marker::PhantomData};
 
 use crate::{
     bound::Bound,
-    builder_helpers::{ArgCount, callback_trampoline},
+    builder_helpers::{ArgCount, FunctionProperties, callback_trampoline},
     ffi,
     handles::AggregateFunctionBuilderHandle,
     logical_type::LogicalType,
@@ -232,7 +233,7 @@ unsafe fn state_slice<'a, T>(ptr: *const T, count: usize) -> &'a [T] {
         &[]
     } else {
         // SAFETY: callers provide a valid state array for the callback's duration.
-        unsafe { std::slice::from_raw_parts(ptr, count) }
+        unsafe { core::slice::from_raw_parts(ptr, count) }
     }
 }
 
@@ -294,7 +295,7 @@ unsafe extern "C" fn init_callback<T: AggregateCallbacks>(
     // DuckDB runs `destroy_callback` on every state even when init fails, and
     // that drops each state in place. Returning early would leave states
     // uninitialized, so any failure here (error or panic) aborts instead.
-    let result = std::panic::catch_unwind(AssertUnwindSafe(|| -> Result<()> {
+    let init = || -> Result<()> {
         let user_data = get_callback_data!(&T, ffi::duckdb_v2_aggregate_function_init_get_user_data, info)?;
         let input = AggregateInitInput::<T> {
             info,
@@ -317,18 +318,24 @@ unsafe extern "C" fn init_callback<T: AggregateCallbacks>(
         }
 
         Ok(())
-    }));
+    };
 
-    match result {
+    #[cfg(any(feature = "std", test))]
+    match std::panic::catch_unwind(core::panic::AssertUnwindSafe(init)) {
         Ok(Ok(())) => {}
         Ok(Err(e)) => {
-            eprintln!("aggregate state initialization failed: {}", e.message);
+            std::eprintln!("aggregate state initialization failed: {}", e.message);
             std::process::abort();
         }
         Err(_) => {
-            eprintln!("aggregate state initialization panicked");
+            std::eprintln!("aggregate state initialization panicked");
             std::process::abort();
         }
+    }
+    // A panic cannot unwind out of this callback, so it aborts.
+    #[cfg(not(any(feature = "std", test)))]
+    if let Err(e) = init() {
+        panic!("aggregate state initialization failed: {}", e.message);
     }
 }
 
@@ -358,7 +365,8 @@ fn update_callback<T: AggregateCallbacks>(info: ffi::duckdb_v2_aggregate_functio
     })?;
     let type_ids = bound
         .map(|bound| bound.arg_type_ids(info.cast(), update_arg))
-        .transpose()?;
+        .transpose()?
+        .flatten();
 
     // SAFETY: DuckDB keeps the update info and its arguments alive until this callback returns,
     // and the call site's bind data keeps its argument types.
@@ -389,7 +397,7 @@ fn update_callback<T: AggregateCallbacks>(info: ffi::duckdb_v2_aggregate_functio
     )
 }
 
-fn update_arg(info: *mut std::ffi::c_void, index: usize) -> Result<ffi::duckdb_v2_vector_handle> {
+fn update_arg(info: *mut core::ffi::c_void, index: usize) -> Result<ffi::duckdb_v2_vector_handle> {
     check_api_call!(
         ffi::duckdb_v2_aggregate_function_update_get_arg,
         info.cast(),
@@ -442,7 +450,7 @@ fn finalize_callback<T: AggregateCallbacks>(
 
     let count: u64 = check_api_call!(ffi::duckdb_v2_aggregate_function_finalize_get_state_count, info, RET)?;
 
-    let states_ptr: *mut *mut std::ffi::c_void =
+    let states_ptr: *mut *mut core::ffi::c_void =
         check_api_call!(ffi::duckdb_v2_aggregate_function_finalize_get_states, info, RET)?;
 
     // SAFETY: DuckDB lends count initialized, aligned states for shared access during finalization.
@@ -483,7 +491,7 @@ fn drop_states<T>(states: &States<'_, T>) {
 fn drop_callback<T: AggregateCallbacks>(info: ffi::duckdb_v2_aggregate_function_destroy_info_handle) -> Result<()> {
     let states_count: u64 = check_api_call!(ffi::duckdb_v2_aggregate_function_destroy_get_state_count, info, RET)?;
 
-    let states_ptr: *mut *mut std::ffi::c_void =
+    let states_ptr: *mut *mut core::ffi::c_void =
         check_api_call!(ffi::duckdb_v2_aggregate_function_destroy_get_states, info, RET)?;
 
     // SAFETY: DuckDB supplies states_count state pointers valid for this callback.
@@ -501,7 +509,7 @@ fn drop_callback<T: AggregateCallbacks>(info: ffi::duckdb_v2_aggregate_function_
 pub struct AggregateFunctionBuilder<T: AggregateCallbacks> {
     name: String,
     signature: SignatureBuilder,
-    properties: HashMap<ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY, ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE>,
+    properties: FunctionProperties,
     user_data: OpaqueHandle<T>,
     stats_callback: ffi::duckdb_v2_aggregate_function_stats_callback_fn,
     destroy_callback: ffi::duckdb_v2_aggregate_function_destroy_callback_fn,
@@ -513,7 +521,7 @@ impl<T: AggregateCallbacks> AggregateFunctionBuilder<T> {
     /// States that need no drop register no destroy callback, which lets DuckDB stream running window aggregates.
     pub fn new(name: impl Into<String>, signature: SignatureBuilder, implementation: T) -> Self {
         let destroy_callback: ffi::duckdb_v2_aggregate_function_destroy_callback_fn =
-            if std::mem::needs_drop::<T::StateItem>() {
+            if core::mem::needs_drop::<T::StateItem>() {
                 callback_trampoline! {
                     T = AggregateCallbacks,
                     context = none,
@@ -527,7 +535,7 @@ impl<T: AggregateCallbacks> AggregateFunctionBuilder<T> {
         Self {
             name: name.into(),
             signature,
-            properties: HashMap::new(),
+            properties: FunctionProperties::default(),
             user_data: OpaqueHandle::new(implementation),
             stats_callback: None,
             destroy_callback,
@@ -536,8 +544,7 @@ impl<T: AggregateCallbacks> AggregateFunctionBuilder<T> {
 
     /// Set a DuckDB function property.
     pub fn set_property(mut self, item: impl Into<AggregateFunctionProperty>) -> Self {
-        let (key, value) = item.into().into();
-        self.properties.insert(key, value);
+        self.properties.insert(item.into().into());
         self
     }
 
@@ -553,9 +560,9 @@ impl<T: AggregateCallbacks> AggregateFunctionBuilder<T> {
 
         let docs = check_api_call!(ffi::duckdb_v2_aggregate_function_get_docs, handle.raw(), RET)?;
 
-        std::mem::take(&mut self.signature).build(link, &signature, &docs)?;
+        core::mem::take(&mut self.signature).build(link, &signature, &docs)?;
 
-        for (key, value) in &self.properties {
+        for (key, value) in self.properties.iter() {
             check_api_call!(
                 ffi::duckdb_v2_aggregate_function_set_property,
                 handle.raw(),

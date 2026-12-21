@@ -1,4 +1,4 @@
-use std::ops::{Index, IndexMut};
+use core::ops::{Index, IndexMut};
 
 /// [`States`] is a view over the aggregate states DuckDB passes to a callback.
 ///
@@ -58,7 +58,7 @@ impl<'a, T> IndexMut<usize> for States<'a, T> {
 /// Iterates over aggregate state references.
 #[derive(Debug)]
 pub struct StatesIter<'a, T> {
-    states: std::slice::Iter<'a, *mut T>,
+    states: core::slice::Iter<'a, *mut T>,
 }
 
 impl<'a, T> Iterator for StatesIter<'a, T> {

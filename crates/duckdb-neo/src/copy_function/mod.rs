@@ -10,6 +10,8 @@
 //! [`CopyFunctionBuilder`]; opt into reporting `RETURN_STATS` statistics with
 //! [`CopyToStatisticsCallbacks`], and into `FILE_SIZE_BYTES` with [`CopyToFileSizeCallbacks`].
 
+use alloc::string::String;
+
 use crate::{
     Result, builder_helpers::OpaqueHandle, check_api_call, connection::FunctionRegistrar, ffi,
     handles::CopyFunctionBuilderHandle, raw::RawExt,

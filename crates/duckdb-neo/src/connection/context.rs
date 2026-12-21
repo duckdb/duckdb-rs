@@ -1,4 +1,4 @@
-use std::cell::OnceCell;
+use core::cell::OnceCell;
 
 use crate::connection::{Config, Connection};
 use crate::raw::RawExt;

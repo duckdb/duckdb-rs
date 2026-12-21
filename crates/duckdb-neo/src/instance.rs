@@ -1,10 +1,7 @@
 //! DuckDB instances and their global configuration.
 
-use std::{
-    borrow::Borrow,
-    ffi::c_void,
-    sync::{Arc, Mutex, OnceLock},
-};
+use alloc::{string::String, sync::Arc, vec::Vec};
+use core::{borrow::Borrow, ffi::c_void};
 
 use crate::{
     AsRaw, DropHandle, Error, Factory, Result,
@@ -36,7 +33,7 @@ unsafe extern "C" fn open_shared_init_callback<F: FnOnce(&Instance) -> Result<()
                 handle: instance,
                 _env: state.environment.handle.clone(),
                 owned: false,
-            }))
+            })?)
         },
         err,
     );
@@ -61,6 +58,8 @@ pub struct InstanceHandle {
 
 // SAFETY: an instance handle may be used and destroyed on any thread.
 unsafe impl Send for InstanceHandle {}
+// SAFETY: the handle is never mutated, and the C API's instance operations are thread-safe.
+unsafe impl Sync for InstanceHandle {}
 
 impl Drop for InstanceHandle {
     fn drop(&mut self) {
@@ -135,7 +134,7 @@ impl InstanceBuilder {
             self.options.len() as u64,
             RET
         )
-        .map(|handle| Instance::owned(handle, environment))
+        .and_then(|handle| Instance::owned(handle, environment))
     }
 
     /// Open `location` in the instance of `environment` that has it open, or else in a new one with these options.
@@ -183,7 +182,7 @@ impl InstanceBuilder {
             (&raw mut state).cast::<c_void>(),
             RET
         )
-        .map(|handle| Instance::owned(handle, environment))
+        .and_then(|handle| Instance::owned(handle, environment))
     }
 }
 
@@ -296,9 +295,8 @@ impl From<StorageLocation> for AttachBuilder {
 /// ```
 #[derive(Debug)]
 pub struct Instance {
-    // Locks only raw-handle access, not engine operations.
-    pub(crate) handle: Arc<Mutex<InstanceHandle>>,
-    pub(crate) factory: OnceLock<InstanceFactory>,
+    pub(crate) handle: Arc<InstanceHandle>,
+    pub(crate) factory: InstanceFactory,
 }
 
 /// The factory of an instance, which can be shared across threads.
@@ -313,23 +311,18 @@ impl AsRaw for Instance {
     type Raw = ffi::duckdb_v2_instance_handle;
 
     unsafe fn get_raw(&self) -> Self::Raw {
-        self.handle.lock().unwrap().handle
+        self.handle.handle
     }
 }
 
 impl HasFactory for Instance {
     fn factory(&self) -> Result<&Factory> {
-        if let Some(factory) = self.factory.get() {
-            return Ok(&factory.0);
-        }
-
-        let factory = Factory::new(check_api_call!(ffi::duckdb_v2_instance_get_factory, self.raw(), RET)?);
-        Ok(&self.factory.get_or_init(|| InstanceFactory(factory)).0)
+        Ok(&self.factory.0)
     }
 }
 
 impl Instance {
-    fn owned(handle: ffi::duckdb_v2_instance_handle, environment: &Environment) -> Self {
+    fn owned(handle: ffi::duckdb_v2_instance_handle, environment: &Environment) -> Result<Self> {
         Self::from_handle(InstanceHandle {
             handle,
             _env: environment.handle.clone(),
@@ -337,11 +330,17 @@ impl Instance {
         })
     }
 
-    fn from_handle(handle: InstanceHandle) -> Self {
-        Self {
-            handle: Arc::new(Mutex::new(handle)),
-            factory: OnceLock::new(),
-        }
+    fn from_handle(handle: InstanceHandle) -> Result<Self> {
+        let handle = Arc::new(handle);
+        let factory = Factory::new(check_api_call!(
+            ffi::duckdb_v2_instance_get_factory,
+            handle.handle,
+            RET
+        )?);
+        Ok(Self {
+            handle,
+            factory: InstanceFactory(factory),
+        })
     }
 
     /// Create an empty instance with default startup options.
@@ -380,7 +379,7 @@ impl Instance {
             alias.len() as u64,
             location.as_ptr().cast(),
             location.len() as u64,
-            options.as_ref().map_or(std::ptr::null_mut(), |options| options.handle),
+            options.as_ref().map_or(core::ptr::null_mut(), |options| options.handle),
             attachment.make_default
         )?;
         Ok(self)
