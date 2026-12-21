@@ -224,7 +224,7 @@ fn finalize_callback<T: OperatorFinalizeCallbacks>(
 /// so DuckDB falls back to its defaults for the others.
 #[derive(Debug)]
 pub struct OperatorBuilder<T: OperatorCallbacks> {
-    implementation: Arc<T>,
+    pub(crate) implementation: Arc<T>,
     init_global: ffi::duckdb_v2_operator_init_global_callback_fn,
     init_local: ffi::duckdb_v2_operator_init_local_callback_fn,
     finalize: ffi::duckdb_v2_operator_finalize_callback_fn,
@@ -239,10 +239,6 @@ impl<T: OperatorCallbacks> OperatorBuilder<T> {
             init_local: None,
             finalize: None,
         }
-    }
-
-    pub(crate) fn implementation(&self) -> &Arc<T> {
-        &self.implementation
     }
 
     pub(crate) fn build<F: HasFactory + ?Sized>(&self, link: &F) -> Result<OperatorHandle> {
@@ -405,4 +401,4 @@ pub trait OperatorFinalizeCallbacks: OperatorCallbacks {
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
-mod tests;
+pub(crate) mod tests;

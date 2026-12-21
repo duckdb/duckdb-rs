@@ -1,3 +1,6 @@
+//! Table in-out functions, whose rows an operator produces from an input instead of a scan.
+//! The input is either the call's arguments or a table passed as a subquery.
+
 use std::{marker::PhantomData, sync::Arc};
 
 use super::{TableBindCallbacks, TableFunctionCommon};
@@ -144,7 +147,7 @@ impl<T: TableBindCallbacks, O: OperatorCallbacks<BindData = T::BindData>> Operat
             check_api_call!(
                 ffi::duckdb_v2_data_source_set_user_data,
                 data_source.raw(),
-                &mut into_opaque(Arc::clone(self.operator.implementation()))
+                &mut into_opaque(Arc::clone(&self.operator.implementation))
             )?;
             check_api_call!(
                 ffi::duckdb_v2_data_source_set_progress_callback,
@@ -183,3 +186,7 @@ impl<T: TableBindCallbacks, O: TableOperatorProgressCallbacks<BindData = T::Bind
         self
     }
 }
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests;

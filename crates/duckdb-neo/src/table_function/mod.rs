@@ -83,8 +83,8 @@ macro_rules! table_input_accessors {
 mod claim_batch;
 mod filter_pushdown;
 mod get_bind_info;
-mod in_out;
 mod metrics;
+mod operator;
 mod partitioning;
 mod stats;
 mod to_string;
@@ -93,10 +93,10 @@ mod virtual_columns;
 pub use claim_batch::{TableClaimBatchCallbacks, TableClaimBatchInput};
 pub use filter_pushdown::{TableFilterPushdownCallbacks, TableFilterPushdownInput};
 pub use get_bind_info::{TableGetBindInfoCallbacks, TableGetBindInfoInput};
-pub use in_out::{
+pub use metrics::{ScanMetric, TableMetricsCallbacks, TableMetricsInput};
+pub use operator::{
     OperatorTableFunctionBuilder, TableOperatorInput, TableOperatorProgressCallbacks, TableOperatorProgressInput,
 };
-pub use metrics::{ScanMetric, TableMetricsCallbacks, TableMetricsInput};
 pub use partitioning::{
     TablePartitionDataInput, TablePartitionInfo, TablePartitioningCallbacks, TablePartitioningInput,
 };
