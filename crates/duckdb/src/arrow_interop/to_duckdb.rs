@@ -8,7 +8,7 @@ use arrow::{
         as_large_list_array, as_list_array, as_map_array, as_primitive_array, as_string_array, as_struct_array,
     },
     buffer::NullBuffer,
-    compute::cast,
+    compute::{cast, kernels::nullif::nullif},
     datatypes::*,
     record_batch::RecordBatch,
 };
@@ -16,7 +16,7 @@ use libduckdb_sys::v1::duckdb_vector;
 use num::{ToPrimitive, cast::AsPrimitive};
 
 use crate::{
-    core::{ArrayVector, DataChunkHandle, FlatVector, Inserter, ListVector, LogicalTypeId, StructVector},
+    core::{ArrayVector, DataChunkHandle, FlatVector, Inserter, ListVector, LogicalTypeId, StructVector, Validity},
     types::Decimal,
 };
 
@@ -305,7 +305,7 @@ pub fn record_batch_to_duckdb_data_chunk(
 fn primitive_array_to_flat_vector<T: ArrowPrimitiveType>(array: &PrimitiveArray<T>, out_vector: &mut FlatVector<'_>) {
     // assert!(array.len() <= out_vector.capacity());
     unsafe { out_vector.copy::<T::Native>(array.values()) };
-    set_nulls_in_flat_vector(array, out_vector);
+    set_flat_vector_validity(array, out_vector);
 }
 
 fn primitive_array_to_flat_vector_cast<T: ArrowPrimitiveType>(
@@ -315,7 +315,7 @@ fn primitive_array_to_flat_vector_cast<T: ArrowPrimitiveType>(
 ) {
     let array = cast(array, &data_type).unwrap_or_else(|_| panic!("array is casted into {data_type}"));
     unsafe { out_vector.copy::<T::Native>(array.as_primitive::<T>().values()) };
-    set_nulls_in_flat_vector(&array, out_vector);
+    set_flat_vector_validity(&array, out_vector);
 }
 
 fn primitive_array_to_vector(array: &dyn Array, out: &mut FlatVector<'_>) -> Result<(), Box<dyn std::error::Error>> {
@@ -452,8 +452,7 @@ where
         _ => return Err(format!("Invalid decimal width: {width}").into()),
     }
 
-    // Set nulls
-    set_nulls_in_flat_vector(array, out);
+    set_flat_vector_validity(array, out);
     Ok(())
 }
 
@@ -484,48 +483,48 @@ fn boolean_array_to_vector(array: &BooleanArray, out: &mut FlatVector<'_>) {
     for i in 0..array.len() {
         (unsafe { out.as_mut_slice() })[i] = array.value(i);
     }
-    set_nulls_in_flat_vector(array, out);
+    set_flat_vector_validity(array, out);
 }
 
 fn string_array_to_vector<O: OffsetSizeTrait>(array: &GenericStringArray<O>, out: &mut FlatVector<'_>) {
     assert!(array.len() <= out.capacity());
+    set_flat_vector_validity(array, out);
 
     // TODO: zero copy assignment
     for i in 0..array.len() {
         let s = array.value(i);
         out.insert(i, s);
     }
-    set_nulls_in_flat_vector(array, out);
 }
 
 fn string_view_array_to_vector(array: &StringViewArray, out: &mut FlatVector<'_>) {
     assert!(array.len() <= out.capacity());
+    set_flat_vector_validity(array, out);
 
     for i in 0..array.len() {
         let s = array.value(i);
         out.insert(i, s);
     }
-    set_nulls_in_flat_vector(array, out);
 }
 
 fn binary_array_to_vector(array: &BinaryArray, out: &mut FlatVector<'_>) {
     assert!(array.len() <= out.capacity());
+    set_flat_vector_validity(array, out);
 
     for i in 0..array.len() {
         let s = array.value(i);
         out.insert(i, s);
     }
-    set_nulls_in_flat_vector(array, out);
 }
 
 fn binary_view_array_to_vector(array: &BinaryViewArray, out: &mut FlatVector<'_>) {
     assert!(array.len() <= out.capacity());
+    set_flat_vector_validity(array, out);
 
     for i in 0..array.len() {
         let s = array.value(i);
         out.insert(i, s);
     }
-    set_nulls_in_flat_vector(array, out);
 }
 
 fn fixed_size_binary_array_to_vector(
@@ -538,11 +537,11 @@ fn fixed_size_binary_array_to_vector(
         return uuid_array_to_vector(array, out);
     }
 
+    set_flat_vector_validity(array, out);
     for i in 0..array.len() {
         let s = array.value(i);
         out.insert(i, s);
     }
-    set_nulls_in_flat_vector(array, out);
     Ok(())
 }
 
@@ -566,18 +565,18 @@ fn uuid_array_to_vector(
         // sort correctly as signed i128.
         *slot = i128::from_be_bytes(bytes) ^ i128::MIN;
     }
-    set_nulls_in_flat_vector(array, out);
+    set_flat_vector_validity(array, out);
     Ok(())
 }
 
 fn large_binary_array_to_vector(array: &LargeBinaryArray, out: &mut FlatVector<'_>) {
     assert!(array.len() <= out.capacity());
+    set_flat_vector_validity(array, out);
 
     for i in 0..array.len() {
         let s = array.value(i);
         out.insert(i, s);
     }
-    set_nulls_in_flat_vector(array, out);
 }
 
 fn list_array_to_vector<O: OffsetSizeTrait + AsPrimitive<usize>>(
@@ -606,7 +605,7 @@ fn list_like_array_to_vector<O: Copy + AsPrimitive<usize>>(
         let offset = window[0].as_();
         out.set_entry(i, offset, window[1].as_() - offset);
     }
-    set_nulls_in_list_vector(nulls, out);
+    set_validity(out, offsets.len() - 1, nulls);
 
     Ok(())
 }
@@ -622,7 +621,7 @@ fn fixed_size_list_array_to_vector(
     let mut child = ChildVector::of_array(out, value_array.len());
     write_arrow_array_to_vector_ref(value_array.as_ref(), &mut child)?;
 
-    set_nulls_in_array_vector(array, out);
+    set_validity(out, array.len(), array.nulls());
 
     Ok(())
 }
@@ -634,51 +633,59 @@ fn as_fixed_size_list_array(arr: &dyn Array) -> &FixedSizeListArray {
 }
 
 fn struct_array_to_vector(array: &StructArray, out: &mut StructVector<'_>) -> Result<(), Box<dyn std::error::Error>> {
+    // DuckDB can expose struct fields directly, so NULL struct rows must also be NULL in every child.
+    let parent_is_null = array
+        .nulls()
+        .filter(|nulls| nulls.null_count() > 0)
+        .map(|nulls| BooleanArray::new(!nulls.inner(), None));
     for i in 0..array.num_columns() {
         let column = array.column(i);
         let mut child = ChildVector::of_struct(out, i, array.len());
-        write_arrow_array_to_vector_ref(column.as_ref(), &mut child)?;
+        if let Some(parent_is_null) = &parent_is_null {
+            let masked = nullif(column.as_ref(), parent_is_null)?;
+            write_arrow_array_to_vector_ref(masked.as_ref(), &mut child)?;
+        } else {
+            write_arrow_array_to_vector_ref(column.as_ref(), &mut child)?;
+        }
     }
-    set_nulls_in_struct_vector(array, out);
+    set_validity(out, array.len(), array.nulls());
     Ok(())
 }
 
-fn set_nulls_in_flat_vector(array: &dyn Array, out_vector: &mut FlatVector<'_>) {
-    if let Some(nulls) = array.nulls() {
-        for (i, null) in nulls.into_iter().enumerate() {
-            if !null {
-                out_vector.set_null(i);
-            }
-        }
-    }
+// Apply this before string and binary inserts so DuckDB can flag invalid UTF-8 as NULL.
+fn set_flat_vector_validity(array: &dyn Array, out: &mut FlatVector<'_>) {
+    set_validity(out, array.len(), array.nulls());
 }
 
-fn set_nulls_in_struct_vector(array: &dyn Array, out_vector: &mut StructVector<'_>) {
-    if let Some(nulls) = array.nulls() {
-        for (i, null) in nulls.into_iter().enumerate() {
-            if !null {
-                out_vector.set_null(i);
-            }
-        }
-    }
-}
-
-fn set_nulls_in_array_vector(array: &dyn Array, out_vector: &mut ArrayVector<'_>) {
-    if let Some(nulls) = array.nulls() {
-        for (i, null) in nulls.into_iter().enumerate() {
-            if !null {
-                out_vector.set_null(i);
-            }
-        }
-    }
-}
-
-fn set_nulls_in_list_vector(nulls: Option<&NullBuffer>, out_vector: &mut ListVector<'_>) {
+// DuckDB and Arrow both store validity as LSB-first u64 words, so whole words are copied.
+fn set_validity(out: &mut impl Validity, len: usize, nulls: Option<&NullBuffer>) {
     if let Some(nulls) = nulls {
-        for (i, null) in nulls.into_iter().enumerate() {
-            if !null {
-                out_vector.set_null(i);
-            }
+        assert_eq!(nulls.len(), len, "null buffer length does not match row count");
+    }
+    let nulls = nulls.filter(|nulls| nulls.null_count() > 0);
+    if len == 0 || (nulls.is_none() && out.validity().is_none()) {
+        return;
+    }
+
+    // SAFETY: callers write values for rows `0..len` before DuckDB reads the vector.
+    let words = unsafe { out.validity_mut() };
+    let (full, tail) = (len / 64, len % 64);
+    let tail_bits = match nulls {
+        Some(nulls) => {
+            let chunks = nulls.inner().bit_chunks();
+            words[..full]
+                .iter_mut()
+                .zip(chunks.iter())
+                .for_each(|(word, bits)| *word = bits);
+            chunks.remainder_bits()
         }
+        None => {
+            words[..full].fill(u64::MAX);
+            u64::MAX
+        }
+    };
+    if tail > 0 {
+        let mask = (1u64 << tail) - 1;
+        words[full] = (words[full] & !mask) | (tail_bits & mask);
     }
 }

@@ -161,6 +161,19 @@ impl<'a> FlatVector<'a> {
     }
 }
 
+#[cfg(feature = "vtab-arrow")]
+impl super::Validity for FlatVector<'_> {
+    fn validity(&self) -> Option<&[u64]> {
+        // SAFETY: the borrow of `self` keeps the vector live.
+        unsafe { super::vector_validity(self.ptr, self.capacity) }
+    }
+
+    unsafe fn validity_mut(&mut self) -> &mut [u64] {
+        // SAFETY: the exclusive borrow of `self` keeps the vector live and unaliased.
+        unsafe { super::vector_validity_mut(self.ptr, self.capacity) }
+    }
+}
+
 /// A trait for inserting data into a vector.
 pub trait Inserter<T> {
     /// Insert a value into the vector.

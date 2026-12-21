@@ -302,3 +302,15 @@ impl<'a> ListVector<'a> {
         list_vector_state_result(state, "set size to", new_len)
     }
 }
+
+#[cfg(feature = "vtab-arrow")]
+impl super::Validity for ListVector<'_> {
+    fn validity(&self) -> Option<&[u64]> {
+        self.entries.validity()
+    }
+
+    unsafe fn validity_mut(&mut self) -> &mut [u64] {
+        // SAFETY: forwarded from the caller.
+        unsafe { self.entries.validity_mut() }
+    }
+}

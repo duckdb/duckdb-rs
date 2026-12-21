@@ -137,3 +137,16 @@ impl<'a> StructVector<'a> {
         }
     }
 }
+
+#[cfg(feature = "vtab-arrow")]
+impl super::Validity for StructVector<'_> {
+    fn validity(&self) -> Option<&[u64]> {
+        // SAFETY: the borrow of `self` keeps the vector live.
+        unsafe { super::vector_validity(self.ptr, self.capacity) }
+    }
+
+    unsafe fn validity_mut(&mut self) -> &mut [u64] {
+        // SAFETY: the exclusive borrow of `self` keeps the vector live and unaliased.
+        unsafe { super::vector_validity_mut(self.ptr, self.capacity) }
+    }
+}
