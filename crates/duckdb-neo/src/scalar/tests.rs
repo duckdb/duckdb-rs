@@ -1048,7 +1048,8 @@ fn test_scalar_bind_set_stability() -> Result<()> {
     conn.execute("CREATE TABLE t (i BIGINT)", Parameters::None)?;
     conn.execute("CREATE INDEX plain_idx ON t (plain_ten(i))", Parameters::None)?;
     // A call that is consistent only within a query cannot be an index key.
-    query_error(&conn, "CREATE INDEX stable_idx ON t (query_stable_ten(i))");
+    let err = query_error(&conn, "CREATE INDEX stable_idx ON t (query_stable_ten(i))");
+    assert!(err.contains("side effects"), "{err}");
     Ok(())
 }
 

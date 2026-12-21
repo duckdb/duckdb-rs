@@ -29,19 +29,18 @@ impl<'a> ScalarBindInput<'a> {
         &self.arguments
     }
 
-    /// Replace this call with `name` from the function's schema, passed the arguments at `indexes` in order.
+    /// Replace this call with `name` from the function's schema, passed the arguments at `indices` in order.
     /// The replacement's overload, return type, bind data and properties apply; this bind's data is discarded.
-    pub fn replace_call(&self, name: impl AsRef<str>, indexes: &[usize]) -> Result<()> {
-        let name = name.as_ref();
-        let indexes: Vec<u64> = indexes.iter().map(|&index| index as u64).collect();
+    pub fn replace_call(&self, name: &str, indices: &[usize]) -> Result<()> {
+        let indices: Vec<u64> = indices.iter().map(|&index| index as u64).collect();
 
         check_api_call!(
             ffi::duckdb_v2_scalar_function_bind_replace_call,
             self.result,
             name.as_ptr().cast(),
             name.len() as u64,
-            indexes.as_ptr(),
-            indexes.len() as u64
+            indices.as_ptr(),
+            indices.len() as u64
         )
     }
 

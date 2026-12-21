@@ -179,8 +179,8 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
         self
     }
 
-    /// Declare how the result changes with the argument at `index`; [`ScalarBindInput`] can override it per call.
-    /// A monotonicity the function does not have produces wrong query results.
+    /// Declare how the result changes with the argument at `index`; a wrong claim produces wrong query results.
+    /// Override it per call with [`ScalarBindInput::set_argument_monotonicity`].
     pub fn set_argument_monotonicity(mut self, index: usize, monotonicity: FunctionMonotonicity) -> Self {
         self.argument_monotonicity.insert(index, monotonicity);
         self
