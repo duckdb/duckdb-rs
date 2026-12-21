@@ -125,6 +125,10 @@ where
             })
             .collect()
     }
+
+    fn volatile() -> bool {
+        <T as VArrowScalar>::volatile()
+    }
 }
 
 #[cfg(test)]
@@ -291,6 +295,43 @@ mod test {
                 assert_eq!(array.value(i), "Hello foo");
             }
         }
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_volatile_arrow_scalar() -> Result<(), Box<dyn Error>> {
+        use std::sync::atomic::{AtomicI64, Ordering};
+
+        static COUNTER: AtomicI64 = AtomicI64::new(0);
+
+        struct ArrowCounter;
+
+        impl VArrowScalar for ArrowCounter {
+            type State = ();
+
+            fn invoke(_: &Self::State, input: RecordBatch) -> Result<Arc<dyn Array>, Box<dyn Error>> {
+                Ok(Arc::new(Int64Array::from_iter_values(
+                    (0..input.num_rows()).map(|_| COUNTER.fetch_add(1, Ordering::Relaxed)),
+                )))
+            }
+
+            fn signatures() -> Vec<ArrowFunctionSignature> {
+                vec![ArrowFunctionSignature::exact(vec![DataType::Int32], DataType::Int64)]
+            }
+
+            fn volatile() -> bool {
+                true
+            }
+        }
+
+        let conn = Connection::open_in_memory()?;
+        conn.register_scalar_function::<ArrowCounter>("arrow_counter")?;
+
+        let distinct_count: i64 = conn
+            .prepare("SELECT COUNT(DISTINCT arrow_counter(1)) FROM range(5)")?
+            .query_row([], |row| row.get(0))?;
+        assert_eq!(distinct_count, 5);
 
         Ok(())
     }
