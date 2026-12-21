@@ -266,11 +266,6 @@ impl<'a> ListVector<'a> {
         }
     }
 
-    #[cfg(feature = "vtab-arrow")]
-    pub(crate) fn set_validity(&mut self, len: usize, is_valid: Option<impl Fn(usize) -> bool>) {
-        self.entries.set_validity(len, is_valid);
-    }
-
     /// Reserve space for `capacity` child values.
     ///
     /// This is public so callers can handle reservation errors without the
@@ -305,5 +300,17 @@ impl<'a> ListVector<'a> {
         self.try_reserve(new_len)?;
         let state = unsafe { duckdb_list_vector_set_size(self.entries.ptr, new_len as u64) };
         list_vector_state_result(state, "set size to", new_len)
+    }
+}
+
+#[cfg(feature = "vtab-arrow")]
+impl super::Validity for ListVector<'_> {
+    fn validity(&self) -> Option<&[u64]> {
+        self.entries.validity()
+    }
+
+    unsafe fn validity_mut(&mut self) -> &mut [u64] {
+        // SAFETY: forwarded from the caller.
+        unsafe { self.entries.validity_mut() }
     }
 }

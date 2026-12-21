@@ -383,6 +383,32 @@ fn test_reused_chunk_replaces_flat_validity() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
+fn test_reused_chunk_replaces_multi_word_validity() -> Result<(), Box<dyn Error>> {
+    let mut chunk = DataChunkHandle::new(&[LogicalTypeId::Integer.into()]);
+    let pattern = Int32Array::from_iter((0..200).map(|i| (i % 3 != 0).then_some(i)));
+    let inputs = [
+        Int32Array::new_null(200),
+        pattern.slice(5, 130),
+        pattern.slice(3, 128),
+        Int32Array::from_iter_values(0..129),
+    ];
+
+    for input in inputs {
+        let batch = RecordBatch::try_from_iter([("a", Arc::new(input) as ArrayRef)])?;
+        record_batch_to_duckdb_data_chunk(&batch, &mut chunk)?;
+        assert_eq!(data_chunk_to_arrow(&chunk)?.columns(), batch.columns());
+        for row in 130..200 {
+            assert!(
+                chunk.flat_vector(0).row_is_null(row),
+                "unwritten row {row} became valid"
+            );
+        }
+    }
+
+    Ok(())
+}
+
+#[test]
 fn test_array_roundtrip() -> Result<(), Box<dyn Error>> {
     check_generic_array_roundtrip(ListArray::new(
         Arc::new(Field::new("item", DataType::Utf8, true)),

@@ -147,11 +147,6 @@ impl<'a> FlatVector<'a> {
         }
     }
 
-    #[cfg(feature = "vtab-arrow")]
-    pub(crate) fn set_validity(&mut self, len: usize, is_valid: Option<impl Fn(usize) -> bool>) {
-        super::set_vector_validity(self.ptr, self.capacity, len, is_valid);
-    }
-
     /// Copy typed data to the vector.
     ///
     /// # Safety
@@ -163,6 +158,19 @@ impl<'a> FlatVector<'a> {
     pub unsafe fn copy<T: Copy>(&mut self, data: &[T]) {
         assert!(data.len() <= self.capacity());
         (unsafe { self.as_mut_slice::<T>() })[0..data.len()].copy_from_slice(data);
+    }
+}
+
+#[cfg(feature = "vtab-arrow")]
+impl super::Validity for FlatVector<'_> {
+    fn validity(&self) -> Option<&[u64]> {
+        // SAFETY: the borrow of `self` keeps the vector live.
+        unsafe { super::vector_validity(self.ptr, self.capacity) }
+    }
+
+    unsafe fn validity_mut(&mut self) -> &mut [u64] {
+        // SAFETY: the exclusive borrow of `self` keeps the vector live and unaliased.
+        unsafe { super::vector_validity_mut(self.ptr, self.capacity) }
     }
 }
 

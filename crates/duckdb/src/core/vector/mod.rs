@@ -11,7 +11,7 @@
 use libduckdb_sys::v1::duckdb_validity_row_is_valid;
 
 #[cfg(feature = "vtab-arrow")]
-use crate::ffi::{duckdb_validity_set_row_validity, duckdb_vector_ensure_validity_writable};
+use crate::ffi::duckdb_vector_ensure_validity_writable;
 use crate::{
     Result,
     error::duckdb_failure_from_message,
@@ -54,27 +54,35 @@ fn vector_row_is_null(ptr: duckdb_vector, row: u64, capacity: usize) -> bool {
     try_vector_row_is_null(ptr, row, capacity).unwrap_or_else(|err| panic!("{err}"))
 }
 
+/// Raw access to a vector's validity mask, laid out as DuckDB stores it: bit `row % 64` of
+/// word `row / 64` is set when the row is not NULL.
 #[cfg(feature = "vtab-arrow")]
-fn set_vector_validity(ptr: duckdb_vector, capacity: usize, len: usize, is_valid: Option<impl Fn(usize) -> bool>) {
-    assert!(
-        len <= capacity,
-        "validity length {len} exceeds vector capacity {capacity}"
-    );
-    if len == 0 {
-        return;
-    }
+pub(crate) trait Validity {
+    /// The mask words, or `None` if DuckDB has not allocated a mask because every row is valid.
+    fn validity(&self) -> Option<&[u64]>;
 
-    // SAFETY: the vector wrapper keeps `ptr` live and the check above bounds
-    // the updated rows. Ensure the mask is writable before taking its pointer.
+    /// The mask words, allocating the mask if needed.
+    ///
+    /// # Safety
+    /// Rows marked valid must hold initialized values before DuckDB reads them.
+    unsafe fn validity_mut(&mut self) -> &mut [u64];
+}
+
+/// # Safety
+/// `ptr` must stay live for `'a`, and its mask must cover `capacity` rows.
+#[cfg(feature = "vtab-arrow")]
+unsafe fn vector_validity<'a>(ptr: duckdb_vector, capacity: usize) -> Option<&'a [u64]> {
+    let words = unsafe { duckdb_vector_get_validity(ptr) };
+    (!words.is_null()).then(|| unsafe { std::slice::from_raw_parts(words, capacity.div_ceil(64)) })
+}
+
+/// # Safety
+/// `ptr` must stay live and unaliased for `'a`, and must hold at least `capacity` rows.
+#[cfg(feature = "vtab-arrow")]
+unsafe fn vector_validity_mut<'a>(ptr: duckdb_vector, capacity: usize) -> &'a mut [u64] {
     unsafe {
-        if is_valid.is_none() && duckdb_vector_get_validity(ptr).is_null() {
-            return;
-        }
         duckdb_vector_ensure_validity_writable(ptr);
-        let validity = duckdb_vector_get_validity(ptr);
-        for row in 0..len {
-            duckdb_validity_set_row_validity(validity, row as u64, is_valid.as_ref().is_none_or(|f| f(row)));
-        }
+        std::slice::from_raw_parts_mut(duckdb_vector_get_validity(ptr), capacity.div_ceil(64))
     }
 }
 

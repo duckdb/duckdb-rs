@@ -16,7 +16,7 @@ use libduckdb_sys::v1::duckdb_vector;
 use num::{ToPrimitive, cast::AsPrimitive};
 
 use crate::{
-    core::{ArrayVector, DataChunkHandle, FlatVector, Inserter, ListVector, LogicalTypeId, StructVector},
+    core::{ArrayVector, DataChunkHandle, FlatVector, Inserter, ListVector, LogicalTypeId, StructVector, Validity},
     types::Decimal,
 };
 
@@ -605,7 +605,7 @@ fn list_like_array_to_vector<O: Copy + AsPrimitive<usize>>(
         let offset = window[0].as_();
         out.set_entry(i, offset, window[1].as_() - offset);
     }
-    out.set_validity(offsets.len() - 1, row_validity(nulls));
+    set_validity(out, offsets.len() - 1, nulls);
 
     Ok(())
 }
@@ -621,7 +621,7 @@ fn fixed_size_list_array_to_vector(
     let mut child = ChildVector::of_array(out, value_array.len());
     write_arrow_array_to_vector_ref(value_array.as_ref(), &mut child)?;
 
-    out.set_validity(array.len(), row_validity(array.nulls()));
+    set_validity(out, array.len(), array.nulls());
 
     Ok(())
 }
@@ -648,17 +648,44 @@ fn struct_array_to_vector(array: &StructArray, out: &mut StructVector<'_>) -> Re
             write_arrow_array_to_vector_ref(column.as_ref(), &mut child)?;
         }
     }
-    out.set_validity(array.len(), row_validity(array.nulls()));
+    set_validity(out, array.len(), array.nulls());
     Ok(())
 }
 
 // Apply this before string and binary inserts so DuckDB can flag invalid UTF-8 as NULL.
 fn set_flat_vector_validity(array: &dyn Array, out: &mut FlatVector<'_>) {
-    out.set_validity(array.len(), row_validity(array.nulls()));
+    set_validity(out, array.len(), array.nulls());
 }
 
-fn row_validity(nulls: Option<&NullBuffer>) -> Option<impl Fn(usize) -> bool + '_> {
-    nulls
-        .filter(|nulls| nulls.null_count() > 0)
-        .map(|nulls| move |row| nulls.is_valid(row))
+// DuckDB and Arrow both store validity as LSB-first u64 words, so whole words are copied.
+fn set_validity(out: &mut impl Validity, len: usize, nulls: Option<&NullBuffer>) {
+    if let Some(nulls) = nulls {
+        assert_eq!(nulls.len(), len, "null buffer length does not match row count");
+    }
+    let nulls = nulls.filter(|nulls| nulls.null_count() > 0);
+    if len == 0 || (nulls.is_none() && out.validity().is_none()) {
+        return;
+    }
+
+    // SAFETY: callers write values for rows `0..len` before DuckDB reads the vector.
+    let words = unsafe { out.validity_mut() };
+    let (full, tail) = (len / 64, len % 64);
+    let tail_bits = match nulls {
+        Some(nulls) => {
+            let chunks = nulls.inner().bit_chunks();
+            words[..full]
+                .iter_mut()
+                .zip(chunks.iter())
+                .for_each(|(word, bits)| *word = bits);
+            chunks.remainder_bits()
+        }
+        None => {
+            words[..full].fill(u64::MAX);
+            u64::MAX
+        }
+    };
+    if tail > 0 {
+        let mask = (1u64 << tail) - 1;
+        words[full] = (words[full] & !mask) | (tail_bits & mask);
+    }
 }
