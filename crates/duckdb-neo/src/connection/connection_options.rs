@@ -1,5 +1,7 @@
 //! Configuration options for instances, connections, and callback contexts.
 
+use std::ptr::NonNull;
+
 use std::marker::PhantomData;
 
 use crate::api;
@@ -41,7 +43,7 @@ use crate::{AsRaw, DropHandle, FromRaw, Result};
 #[drop_handle(ffi::duckdb_v2_option_destroy)]
 pub struct ConfigOption {
     /// The owned DuckDB option handle.
-    pub(crate) handle: ffi::duckdb_v2_option_handle,
+    pub(crate) handle: NonNull<ffi::_duckdb_v2_option>,
 }
 
 // SAFETY: the descriptor owns self-contained metadata, read only through `&self`.

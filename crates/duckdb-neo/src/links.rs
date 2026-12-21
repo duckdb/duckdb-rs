@@ -60,7 +60,7 @@ pub(crate) trait ConnectionOrigin {
 
 impl ConnectionOrigin for Connection {
     fn connection_origin(&self) -> Option<ffi::duckdb_v2_connection_handle> {
-        Some(self.inner.handle)
+        Some(self.inner.handle.as_ptr())
     }
 }
 

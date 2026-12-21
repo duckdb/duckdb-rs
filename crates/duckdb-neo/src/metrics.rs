@@ -103,7 +103,7 @@ impl<'a> QueryMetricsNode<'a> {
 #[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_query_metrics_destroy)]
 pub struct QueryMetrics {
-    pub(crate) handle: ffi::duckdb_v2_query_metrics_handle,
+    pub(crate) handle: NonNull<ffi::_duckdb_v2_query_metrics>,
 }
 
 impl QueryMetrics {

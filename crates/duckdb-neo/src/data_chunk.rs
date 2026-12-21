@@ -434,7 +434,7 @@ impl ChildrenMut<'_> {
 /// chunk it lent, and each chunk is still destroyed only by its owner.
 #[derive(AsRaw)]
 pub struct DataChunk<'a> {
-    pub(crate) handle: ffi::duckdb_v2_data_chunk_handle,
+    pub(crate) handle: NonNull<ffi::_duckdb_v2_data_chunk>,
     vectors: VectorCollection,
     /// `None` for a borrowed chunk. Destroying through a field, not a `Drop` impl on the chunk,
     /// lets a borrowed chunk's borrow end at its last use.
@@ -443,14 +443,14 @@ pub struct DataChunk<'a> {
 }
 
 struct ChunkOwner {
-    handle: ffi::duckdb_v2_data_chunk_handle,
+    handle: NonNull<ffi::_duckdb_v2_data_chunk>,
     /// Keeps the instance behind a connection allocator alive; dropped after the chunk is destroyed.
     instance: Option<KeepAlive>,
 }
 
 impl Drop for ChunkOwner {
     fn drop(&mut self) {
-        let _ = api::call_no_err!(ffi::duckdb_v2_data_chunk_destroy, &mut self.handle);
+        let _ = api::call_no_err!(ffi::duckdb_v2_data_chunk_destroy, &mut self.handle.as_ptr());
     }
 }
 
@@ -483,7 +483,7 @@ impl DataChunk<'static> {
 
     /// Create a chunk without a keep-alive; the caller must not let it outlive the factory's instance.
     pub(crate) fn allocate(factory: &Factory, types: &[LogicalType], writable: bool) -> Result<Self> {
-        let type_handles = types.iter().map(|lt| lt.raw()).collect::<Vec<_>>();
+        let type_handles = types.iter().map(RawExt::raw).collect::<Vec<_>>();
         let handle = api::call!(
             ffi::duckdb_v2_data_chunk_create,
             factory.raw(),
@@ -498,13 +498,14 @@ impl DataChunk<'static> {
 impl<'a> DataChunk<'a> {
     /// Take ownership of `handle`, destroying it if wrapping fails.
     pub(crate) fn new(handle: ffi::duckdb_v2_data_chunk_handle, is_writable: bool) -> Result<Self> {
+        let handle = api::non_null(handle)?;
         let owner = ChunkOwner { handle, instance: None };
         Self::wrap(handle, is_writable, Some(owner))
     }
 
     /// Borrow `handle`, which its owner keeps alive and destroys.
     pub(crate) fn borrowed(handle: ffi::duckdb_v2_data_chunk_handle, is_writable: bool) -> Result<Self> {
-        Self::wrap(handle, is_writable, None)
+        Self::wrap(api::non_null(handle)?, is_writable, None)
     }
 
     /// Ask DuckDB for the logical type id of every vector.
@@ -526,11 +527,12 @@ impl<'a> DataChunk<'a> {
         }
     }
 
-    fn wrap(handle: ffi::duckdb_v2_data_chunk_handle, is_writable: bool, owner: Option<ChunkOwner>) -> Result<Self> {
-        let count: ffi::idx_t = api::call!(ffi::duckdb_v2_data_chunk_get_vector_count, handle, RET)?;
+    fn wrap(handle: NonNull<ffi::_duckdb_v2_data_chunk>, is_writable: bool, owner: Option<ChunkOwner>) -> Result<Self> {
+        let raw = handle.as_ptr();
+        let count: ffi::idx_t = api::call!(ffi::duckdb_v2_data_chunk_get_vector_count, raw, RET)?;
         let mut handles = Vec::with_capacity(count as usize);
         for index in 0..count {
-            handles.push(api::call!(ffi::duckdb_v2_data_chunk_get_vector, handle, index, RET)?);
+            handles.push(api::call!(ffi::duckdb_v2_data_chunk_get_vector, raw, index, RET)?);
         }
         let access = if is_writable {
             Access::Writable
@@ -540,7 +542,7 @@ impl<'a> DataChunk<'a> {
 
         Ok(Self {
             handle,
-            vectors: VectorCollection::new(handles, access, RowCount::Chunk(handle)),
+            vectors: VectorCollection::new(handles, access, RowCount::Chunk(raw)),
             owner,
             _marker: std::marker::PhantomData,
         })
@@ -650,7 +652,7 @@ impl<'a> DataChunk<'a> {
     /// The copy keeps its instance alive under the same rules as [`DataChunk::create`].
     #[allow(private_bounds)]
     pub fn copy<C: HasFactory + InstanceKeepAlive>(&self, link: &C) -> Result<DataChunk<'static>> {
-        let handle = api::call!(ffi::duckdb_v2_data_chunk_copy, link.factory()?.raw(), self.handle, RET)?;
+        let handle = api::call!(ffi::duckdb_v2_data_chunk_copy, link.factory()?.raw(), self.raw(), RET)?;
         Ok(DataChunk::new(handle, true)?.keep_alive(link))
     }
 
@@ -658,7 +660,7 @@ impl<'a> DataChunk<'a> {
     /// Writability is kept. On a borrowed chunk, such as a callback's output, this discards its rows.
     pub fn clear(&mut self) -> Result<()> {
         self.evict_cached();
-        api::call!(ffi::duckdb_v2_data_chunk_clear, self.handle)
+        api::call!(ffi::duckdb_v2_data_chunk_clear, self.raw())
     }
 }
 
@@ -701,7 +703,7 @@ mod tests {
         assert_eq!(data_chunk.col_count(), 1);
         assert_eq!(data_chunk.capacity()?, 2048);
         // SAFETY: this only compares the borrowed handle and does not mutate the chunk.
-        assert_eq!(unsafe { data_chunk.get_raw() }, data_chunk.handle);
+        assert_eq!(unsafe { data_chunk.get_raw() }, data_chunk.handle.as_ptr());
 
         Ok(())
     }

@@ -7,6 +7,8 @@
 //! The raw structs follow the C Data Interface layout, so they can be
 //! transmuted to the FFI types of an Arrow library such as arrow-rs.
 
+use std::ptr::NonNull;
+
 use std::mem::ManuallyDrop;
 
 use crate::api;
@@ -151,7 +153,7 @@ impl Drop for ArrowArray {
 #[derive(Debug, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_arrow_exporter_destroy)]
 pub struct ArrowExporter<'ctx> {
-    handle: ffi::duckdb_v2_arrow_exporter_handle,
+    handle: NonNull<ffi::_duckdb_v2_arrow_exporter>,
     _context: std::marker::PhantomData<&'ctx Context>,
 }
 
@@ -173,6 +175,7 @@ impl<'ctx> ArrowExporter<'ctx> {
             batch_size.unwrap_or(0) as u64,
             RET
         )
+        .and_then(api::non_null)
         .map(|handle| ArrowExporter {
             handle,
             _context: std::marker::PhantomData,
@@ -185,10 +188,10 @@ impl<'ctx> ArrowExporter<'ctx> {
     /// chunk is only read.
     pub fn append(&mut self, chunk: &DataChunk<'_>, flush: bool) -> Result<()> {
         // With `consume` false DuckDB leaves the handle untouched, so a local copy suffices.
-        let mut handle = chunk.handle;
+        let mut handle = chunk.raw();
         api::call!(
             ffi::duckdb_v2_arrow_exporter_append,
-            self.handle,
+            self.handle.as_ptr(),
             &raw mut handle,
             false,
             flush
@@ -199,7 +202,7 @@ impl<'ctx> ArrowExporter<'ctx> {
     pub fn flush(&mut self) -> Result<()> {
         api::call!(
             ffi::duckdb_v2_arrow_exporter_append,
-            self.handle,
+            self.handle.as_ptr(),
             std::ptr::null_mut(),
             false,
             true
@@ -208,14 +211,18 @@ impl<'ctx> ArrowExporter<'ctx> {
 
     /// Return the Arrow schema.
     pub fn schema(&self) -> Result<ArrowSchema> {
-        api::call!(ffi::duckdb_v2_arrow_exporter_get_schema, self.handle, RET).map(|raw| ArrowSchema { raw })
+        api::call!(ffi::duckdb_v2_arrow_exporter_get_schema, self.handle.as_ptr(), RET).map(|raw| ArrowSchema { raw })
     }
 
     /// Take the next completed array, or `None` when none is ready.
     pub fn next_array(&mut self) -> Result<Option<ArrowArray>> {
         // DuckDB only clears `release` when nothing is ready, so start from a fully initialized array.
         let mut raw = ffi::ArrowArray::empty();
-        api::call!(ffi::duckdb_v2_arrow_exporter_next_array, self.handle, &raw mut raw)?;
+        api::call!(
+            ffi::duckdb_v2_arrow_exporter_next_array,
+            self.handle.as_ptr(),
+            &raw mut raw
+        )?;
         // DuckDB signals "nothing ready" with a released array.
         Ok(raw.release.is_some().then_some(ArrowArray { raw }))
     }
@@ -228,7 +235,7 @@ impl<'ctx> ArrowExporter<'ctx> {
 #[derive(Debug, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_arrow_importer_destroy)]
 pub struct ArrowImporter<'ctx> {
-    handle: ffi::duckdb_v2_arrow_importer_handle,
+    handle: NonNull<ffi::_duckdb_v2_arrow_importer>,
     _context: std::marker::PhantomData<&'ctx Context>,
 }
 
@@ -247,6 +254,7 @@ impl<'ctx> ArrowImporter<'ctx> {
             batch_size.unwrap_or(0) as u64,
             RET
         )
+        .and_then(api::non_null)
         .map(|handle| ArrowImporter {
             handle,
             _context: std::marker::PhantomData,
@@ -268,7 +276,7 @@ impl<'ctx> ArrowImporter<'ctx> {
     pub unsafe fn append_referenced(&mut self, array: &mut ArrowArray, flush: bool) -> Result<()> {
         api::call!(
             ffi::duckdb_v2_arrow_importer_append,
-            self.handle,
+            self.handle.as_ptr(),
             &raw mut array.raw,
             false,
             flush
@@ -285,7 +293,7 @@ impl<'ctx> ArrowImporter<'ctx> {
         let mut array = array.into();
         api::call!(
             ffi::duckdb_v2_arrow_importer_append,
-            self.handle,
+            self.handle.as_ptr(),
             &raw mut array.raw,
             true,
             flush
@@ -296,7 +304,7 @@ impl<'ctx> ArrowImporter<'ctx> {
     pub fn flush(&mut self) -> Result<()> {
         api::call!(
             ffi::duckdb_v2_arrow_importer_append,
-            self.handle,
+            self.handle.as_ptr(),
             std::ptr::null_mut(),
             false,
             true
@@ -305,12 +313,17 @@ impl<'ctx> ArrowImporter<'ctx> {
 
     /// Return the owned DuckDB schema resolved from the Arrow schema.
     pub fn schema(&self) -> Result<Schema> {
-        api::handle!(Schema, ffi::duckdb_v2_arrow_importer_get_schema, self.handle, RET)
+        api::handle!(
+            Schema,
+            ffi::duckdb_v2_arrow_importer_get_schema,
+            self.handle.as_ptr(),
+            RET
+        )
     }
 
     /// Take the next chunk, or return `None` when the current array is drained.
     pub fn next_chunk(&mut self) -> Result<Option<DataChunk<'static>>> {
-        let handle = api::call!(ffi::duckdb_v2_arrow_importer_next_chunk, self.handle, RET)?;
+        let handle = api::call!(ffi::duckdb_v2_arrow_importer_next_chunk, self.handle.as_ptr(), RET)?;
 
         if handle.is_null() {
             Ok(None)

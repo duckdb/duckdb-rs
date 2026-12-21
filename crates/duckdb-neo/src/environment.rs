@@ -8,9 +8,12 @@
 //! [`StorageLocation`] selects either a transient in-memory database or a
 //! persistent database file.
 
+use std::ptr::NonNull;
+
 use std::sync::Arc;
 
 use crate::api;
+use crate::raw::RawExt;
 use crate::{
     AsRaw, DropHandle, FromRaw, Result, ffi,
     instance::{AttachBuilder, Instance},
@@ -20,7 +23,7 @@ use crate::{
 #[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_environment_destroy)]
 pub struct EnvironmentHandle {
-    pub(crate) handle: ffi::duckdb_v2_environment_handle,
+    pub(crate) handle: NonNull<ffi::_duckdb_v2_environment>,
 }
 impl EnvironmentHandle {
     fn new() -> Result<Self> {
@@ -123,7 +126,7 @@ impl Environment {
 
     /// Return a diagnostic snapshot of the number of live instances, not attached databases.
     pub fn instance_count(&self) -> Result<usize> {
-        api::call!(ffi::duckdb_v2_environment_get_instance_count, self.handle.handle, RET).map(|x| x as usize)
+        api::call!(ffi::duckdb_v2_environment_get_instance_count, self.handle.raw(), RET).map(|x| x as usize)
     }
 
     /// Create an instance and attach `location` as its default database.

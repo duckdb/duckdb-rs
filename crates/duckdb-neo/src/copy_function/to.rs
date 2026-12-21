@@ -181,7 +181,7 @@ fn batch_to_callback<T: CopyToFunctionCallbacks>(
     )?;
 
     let collection = ColumnDataCollection {
-        handle: api::call!(ffi::duckdb_v2_copy_to_batch_take_input, info, RET)?,
+        handle: api::call!(ffi::duckdb_v2_copy_to_batch_take_input, info, RET).and_then(api::non_null)?,
         logical_types: Arc::clone(&bind_data.logical_types),
         column_names: None,
         origin: None,
@@ -427,14 +427,13 @@ impl CopyToBindInput<'_> {
             RET_2
         )?;
 
-        let owned_type = api::call!(
+        let logical_type = api::handle!(
+            LogicalType,
             ffi::duckdb_v2_copy_to_bind_get_column_type,
             self.handle,
             index as u64,
             RET
         )?;
-
-        let logical_type = LogicalType::from_handle(owned_type);
 
         Ok((DuckDBStr::from_raw(name).as_str().unwrap_or_default(), logical_type))
     }

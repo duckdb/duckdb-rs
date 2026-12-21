@@ -277,10 +277,8 @@ impl PartialEq for LogicalType {
 
 impl Clone for LogicalType {
     fn clone(&self) -> Self {
-        let handle =
-            api::call!(ffi::duckdb_v2_logical_type_copy, self.raw(), RET).expect("Failed to clone logical type");
-
-        LogicalType::from_handle(handle)
+        api::handle!(LogicalType, ffi::duckdb_v2_logical_type_copy, self.raw(), RET)
+            .expect("Failed to clone logical type")
     }
 }
 

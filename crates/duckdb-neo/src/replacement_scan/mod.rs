@@ -64,9 +64,7 @@ impl ReplacementScanInput<'_> {
         if let Some(name) = self.name.get() {
             return Ok(name);
         }
-        let name = QualifiedName {
-            handle: api::call!(ffi::duckdb_v2_replacement_scan_get_name, self.info, RET)?,
-        };
+        let name = api::handle!(QualifiedName, ffi::duckdb_v2_replacement_scan_get_name, self.info, RET)?;
         Ok(self.name.get_or_init(|| name))
     }
 

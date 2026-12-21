@@ -1,6 +1,8 @@
 //! Lazy, streaming query results.
 
 use std::marker::PhantomData;
+use std::mem::ManuallyDrop;
+use std::ptr::NonNull;
 
 use crate::api;
 use crate::builder_helpers::copy_render_box;
@@ -183,7 +185,7 @@ macro_rules! query_result {
             #[must_use = "a result does nothing until stepped, fetched or drained; dropping it aborts the statement"]
             #[derive(Debug)]
             pub struct $name<'a> {
-                pub(crate) handle: ffi::[<$prefix _handle>],
+                pub(crate) handle: NonNull<ffi::[<_ $prefix>]>,
                 // DuckDB reads these while the result executes.
                 _collections: BoundCollections<'a>,
                 phantom: PhantomData<&'a mut Connection>,
@@ -191,12 +193,12 @@ macro_rules! query_result {
 
             impl Drop for $name<'_> {
                 fn drop(&mut self) {
-                    let _ = api::call_no_err!(ffi::[<$prefix _destroy>], &mut self.handle);
+                    let _ = api::call_no_err!(ffi::[<$prefix _destroy>], &mut self.handle.as_ptr());
                 }
             }
 
             impl<'a> $name<'a> {
-                pub(crate) fn new(handle: ffi::[<$prefix _handle>], collections: BoundCollections<'a>) -> Self {
+                pub(crate) fn new(handle: NonNull<ffi::[<_ $prefix>]>, collections: BoundCollections<'a>) -> Self {
                     Self {
                         handle,
                         _collections: collections,
@@ -204,12 +206,18 @@ macro_rules! query_result {
                     }
                 }
 
+                /// Release the handle without destroying it, with the collections DuckDB may still read.
+                fn into_raw(self) -> (ffi::[<$prefix _handle>], BoundCollections<'a>) {
+                    let mut this = ManuallyDrop::new(self);
+                    (this.handle.as_ptr(), std::mem::take(&mut this._collections))
+                }
+
                 /// Run one bounded unit of execution and return its state.
                 pub fn step(&mut self) -> Result<$step> {
                     let mut status = ffi::DUCKDB_V2_RESULT_STEP_STATUS::DUCKDB_V2_RESULT_STEP_STATUS_WAITING;
 
                     let mut raw = <$item as ResultItem>::empty_raw();
-                    api::call!(ffi::[<$prefix _step>], self.handle, &mut raw, &mut status)?;
+                    api::call!(ffi::[<$prefix _step>], self.handle.as_ptr(), &mut raw, &mut status)?;
 
                     Ok(match status {
                         ffi::DUCKDB_V2_RESULT_STEP_STATUS::DUCKDB_V2_RESULT_STEP_STATUS_WAITING => $step::Waiting,
@@ -225,13 +233,13 @@ macro_rules! query_result {
 
                 /// Block until another execution step can make progress.
                 pub fn wait(&self) -> Result<()> {
-                    api::call!(ffi::[<$prefix _wait>], self.handle)
+                    api::call!(ffi::[<$prefix _wait>], self.handle.as_ptr())
                 }
 
                 #[doc = concat!("Block until the next owned ", $noun, " or the end of the stream.")]
                 pub fn $next(&mut self) -> Result<Option<$item>> {
                     let mut raw = <$item as ResultItem>::empty_raw();
-                    api::call!(ffi::[<$prefix _ $fetch>], self.handle, &mut raw)?;
+                    api::call!(ffi::[<$prefix _ $fetch>], self.handle.as_ptr(), &mut raw)?;
 
                     <$item as ResultItem>::from_raw(raw)
                 }
@@ -243,12 +251,12 @@ macro_rules! query_result {
                     "not already been consumed. Draining an already finished result succeeds.",
                 )]
                 pub fn drain(&mut self) -> Result<usize> {
-                    api::call!(ffi::[<$prefix _drain>], self.handle, RET).map(|count| count as usize)
+                    api::call!(ffi::[<$prefix _drain>], self.handle.as_ptr(), RET).map(|count| count as usize)
                 }
 
                 /// Return the SQL statement type that produced this result.
                 pub fn statement_type(&self) -> Result<StatementType> {
-                    api::call!(ffi::[<$prefix _get_statement_type>], self.handle, RET)?.try_into()
+                    api::call!(ffi::[<$prefix _get_statement_type>], self.handle.as_ptr(), RET)?.try_into()
                 }
 
                 /// Return whether the result contains rows, changed rows, or no output.
@@ -256,7 +264,7 @@ macro_rules! query_result {
                 /// Expanding statements can return `DUCKDB_V2_ERROR_INPUT_METADATA_DEFERRED`
                 /// until stepping resolves their output metadata.
                 pub fn result_type(&self) -> Result<ResultType> {
-                    api::call!(ffi::[<$prefix _get_result_type>], self.handle, RET)?.try_into()
+                    api::call!(ffi::[<$prefix _get_result_type>], self.handle.as_ptr(), RET)?.try_into()
                 }
             }
         }
@@ -347,7 +355,7 @@ impl QueryResult<'_> {
     /// Expanding statements return `DUCKDB_V2_ERROR_INPUT_METADATA_DEFERRED`
     /// until stepping binds their row-producing statement.
     pub fn schema(&self) -> Result<Schema> {
-        api::handle!(Schema, ffi::duckdb_v2_result_get_schema, self.handle, RET)
+        api::handle!(Schema, ffi::duckdb_v2_result_get_schema, self.handle.as_ptr(), RET)
     }
 
     /// Consume the remaining rows and render DuckDB's box table.
@@ -369,7 +377,7 @@ impl QueryResult<'_> {
     /// # }
     /// ```
     pub fn to_text(
-        mut self,
+        self,
         max_rows: usize,
         max_width: usize,
         max_col_width: usize,
@@ -378,10 +386,10 @@ impl QueryResult<'_> {
     ) -> Result<String> {
         let mut string = String::new();
 
-        // DuckDB nulls the handle once it adopts the result, so `Drop` is then a no-op.
-        api::call!(
+        let (mut handle, collections) = self.into_raw();
+        let result = api::call!(
             ffi::duckdb_v2_result_render_box,
-            &raw mut self.handle,
+            &raw mut handle,
             max_rows as u64,
             max_width as u64,
             max_col_width as u64,
@@ -391,9 +399,12 @@ impl QueryResult<'_> {
             limit as u64,
             Some(copy_render_box),
             (&raw mut string).cast::<std::os::raw::c_void>(),
-        )?;
-
-        Ok(string)
+        );
+        // DuckDB keeps the result only when it rejects the arguments.
+        if let Some(handle) = NonNull::new(handle) {
+            drop(Self::new(handle, collections));
+        }
+        result.map(|()| string)
     }
 }
 
@@ -404,7 +415,7 @@ impl<'a> ArrowQueryResult<'a> {
     /// until stepping binds their row-producing statement.
     pub fn schema(&self) -> Result<ArrowSchema> {
         // SAFETY: DuckDB returns an owned schema.
-        api::call!(ffi::duckdb_v2_arrow_result_get_schema, self.handle, RET)
+        api::call!(ffi::duckdb_v2_arrow_result_get_schema, self.handle.as_ptr(), RET)
             .map(|raw| unsafe { ArrowSchema::from_raw(raw) })
     }
 
@@ -426,10 +437,18 @@ impl<'a> ArrowQueryResult<'a> {
     /// # Ok(())
     /// # }
     /// ```
-    pub fn to_arrow_stream(mut self) -> Result<ArrowStream<'a>> {
-        // On success the stream owns the result and the handle is nulled, so `Drop` is a no-op.
-        api::call!(ffi::duckdb_v2_arrow_result_to_arrow_c_stream, &raw mut self.handle, RET)
-            .map(|stream| ArrowStream::new(stream, std::mem::take(&mut self._collections)))
+    pub fn to_arrow_stream(self) -> Result<ArrowStream<'a>> {
+        let (mut handle, collections) = self.into_raw();
+        match api::call!(ffi::duckdb_v2_arrow_result_to_arrow_c_stream, &raw mut handle, RET) {
+            // The stream now owns the result, and DuckDB nulled the handle.
+            Ok(stream) => Ok(ArrowStream::new(stream, collections)),
+            Err(error) => {
+                if let Some(handle) = NonNull::new(handle) {
+                    drop(Self::new(handle, collections));
+                }
+                Err(error)
+            }
+        }
     }
 }
 

@@ -1,5 +1,7 @@
 //! Catalog metadata for a resolved base table.
 
+use std::ptr::NonNull;
+
 use crate::api;
 use crate::ffi;
 
@@ -16,7 +18,7 @@ use crate::{
 #[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_column_description_destroy)]
 pub struct ColumnDescription {
-    handle: ffi::duckdb_v2_column_description_handle,
+    handle: NonNull<ffi::_duckdb_v2_column_description>,
 }
 
 // SAFETY: an owned C++ snapshot; `&self` methods only read it and shared types are atomically refcounted.
@@ -26,25 +28,25 @@ unsafe impl Sync for ColumnDescription {}
 impl ColumnDescription {
     /// Return the column's name with its declared casing.
     pub fn name(&self) -> Result<&str> {
-        api::call!(ffi::duckdb_v2_column_description_get_name, self.handle, RET, RET_2)
+        api::call!(ffi::duckdb_v2_column_description_get_name, self.raw(), RET, RET_2)
             .map(|name| DuckDBStr::from_raw(name).as_str().unwrap_or_default())
     }
 
     /// Return an owned copy of the column's logical type.
     pub fn logical_type(&self) -> Result<LogicalType> {
-        let mut handle = api::call!(ffi::duckdb_v2_column_description_get_type, self.handle, RET)?;
+        let mut handle = api::call!(ffi::duckdb_v2_column_description_get_type, self.raw(), RET)?;
 
         LogicalType::copy_handle(&mut handle)
     }
 
     /// Return whether the column declares a default expression; false for generated columns.
     pub fn has_default(&self) -> Result<bool> {
-        api::call!(ffi::duckdb_v2_column_description_has_default, self.handle, RET)
+        api::call!(ffi::duckdb_v2_column_description_has_default, self.raw(), RET)
     }
 
     /// Return whether the column is generated from an expression.
     pub fn has_generated(&self) -> Result<bool> {
-        api::call!(ffi::duckdb_v2_column_description_has_generated, self.handle, RET)
+        api::call!(ffi::duckdb_v2_column_description_has_generated, self.raw(), RET)
     }
 }
 
@@ -80,7 +82,7 @@ impl ColumnDescription {
 #[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_table_description_destroy)]
 pub struct TableDescription {
-    handle: ffi::duckdb_v2_table_description_handle,
+    handle: NonNull<ffi::_duckdb_v2_table_description>,
 }
 
 // SAFETY: an owned C++ snapshot; `&self` methods only read it and shared types are atomically refcounted.
@@ -105,14 +107,14 @@ impl TableDescription {
         api::handle!(
             QualifiedName,
             ffi::duckdb_v2_table_description_get_qname,
-            self.handle,
+            self.raw(),
             RET
         )
     }
 
     /// Return the number of columns, including generated columns.
     pub fn column_count(&self) -> Result<usize> {
-        api::call!(ffi::duckdb_v2_table_description_get_column_count, self.handle, RET).map(|count| count as usize)
+        api::call!(ffi::duckdb_v2_table_description_get_column_count, self.raw(), RET).map(|count| count as usize)
     }
 
     /// Return an owned description at the zero-based index; out-of-range indices return an error.
@@ -121,7 +123,7 @@ impl TableDescription {
         api::handle!(
             ColumnDescription,
             ffi::duckdb_v2_table_description_get_column,
-            self.handle,
+            self.raw(),
             index as u64,
             RET
         )
@@ -142,7 +144,7 @@ impl TableDescription {
     /// Return whether the table belongs to a read-only catalog.
     /// A `false` result does not guarantee that writes will succeed.
     pub fn readonly(&self) -> Result<bool> {
-        api::call!(ffi::duckdb_v2_table_description_is_readonly, self.handle, RET)
+        api::call!(ffi::duckdb_v2_table_description_is_readonly, self.raw(), RET)
     }
 }
 

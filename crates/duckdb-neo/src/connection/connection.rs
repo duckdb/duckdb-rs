@@ -1,5 +1,6 @@
 use std::cell::{Cell, OnceCell};
 use std::marker::PhantomData;
+use std::ptr::NonNull;
 use std::sync::Arc;
 
 use crate::api;
@@ -41,10 +42,12 @@ pub struct Connection {
 
 impl Connection {
     pub(crate) fn new(instance: &Instance) -> Result<Self> {
-        api::call!(ffi::duckdb_v2_connection_create, instance.raw(), RET).map(|handle| Self::from_handle(handle, false))
+        api::call!(ffi::duckdb_v2_connection_create, instance.raw(), RET)
+            .and_then(api::non_null)
+            .map(|handle| Self::from_handle(handle, false))
     }
 
-    pub(crate) fn from_handle(handle: ffi::duckdb_v2_connection_handle, in_callback_transaction: bool) -> Self {
+    pub(crate) fn from_handle(handle: NonNull<ffi::_duckdb_v2_connection>, in_callback_transaction: bool) -> Self {
         Connection {
             inner: Arc::new(InnerConnection {
                 handle,
@@ -112,7 +115,7 @@ impl Connection {
 
     /// Request cancellation of the active query, or do nothing if idle.
     pub fn interrupt_query(&self) -> Result<()> {
-        api::call!(ffi::duckdb_v2_connection_interrupt, self.inner.handle)
+        api::call!(ffi::duckdb_v2_connection_interrupt, self.inner.handle.as_ptr())
     }
 
     /// Return an [`InterruptHandle`] that can cancel this connection's active query from another thread.
@@ -177,6 +180,6 @@ impl AsRaw for Connection {
     type Raw = ffi::duckdb_v2_connection_handle;
 
     unsafe fn get_raw(&self) -> Self::Raw {
-        self.inner.handle
+        self.inner.handle.as_ptr()
     }
 }

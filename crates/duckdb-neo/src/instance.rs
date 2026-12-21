@@ -1,5 +1,7 @@
 //! DuckDB instances and their global configuration.
 
+use std::ptr::NonNull;
+
 use std::{
     borrow::Borrow,
     ffi::c_void,
@@ -34,7 +36,7 @@ unsafe extern "C" fn open_shared_init_callback<F: FnOnce(&Instance) -> Result<()
             // Borrowed: DuckDB frees the handle when the callback returns, and nothing reachable from
             // `&Instance` uses it after that.
             init(&Instance::from_handle(InstanceHandle {
-                handle: instance,
+                handle: api::non_null(instance)?,
                 _env: state.environment.handle.clone(),
                 owned: false,
             }))
@@ -52,7 +54,7 @@ struct OpenSharedInit<'env, F> {
 #[derive(Debug)]
 pub struct InstanceHandle {
     /// The DuckDB instance handle.
-    pub(crate) handle: ffi::duckdb_v2_instance_handle,
+    pub(crate) handle: NonNull<ffi::_duckdb_v2_instance>,
 
     /// The environment kept alive by this instance.
     pub(crate) _env: Arc<EnvironmentHandle>,
@@ -68,14 +70,14 @@ impl Drop for InstanceHandle {
         if !self.owned {
             return;
         }
-        let _ = api::call_no_err!(ffi::duckdb_v2_instance_destroy, &mut self.handle);
+        let _ = api::call_no_err!(ffi::duckdb_v2_instance_destroy, &mut self.handle.as_ptr());
     }
 }
 
 #[derive(Debug, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_attach_options_destroy)]
 struct AttachOptions {
-    handle: ffi::duckdb_v2_attach_options_handle,
+    handle: NonNull<ffi::_duckdb_v2_attach_options>,
 }
 
 /// Configures startup options for an initially empty [`Instance`].
@@ -128,7 +130,7 @@ impl InstanceBuilder {
         let (values, value_lengths) = ffi_str::str_arrays(self.options.iter().map(|(_, value)| value.as_str()));
         api::call!(
             ffi::duckdb_v2_instance_create_with_options,
-            environment.handle.handle,
+            environment.handle.raw(),
             names.as_ptr(),
             name_lengths.as_ptr(),
             values.as_ptr(),
@@ -136,6 +138,7 @@ impl InstanceBuilder {
             self.options.len() as u64,
             RET
         )
+        .and_then(api::non_null)
         .map(|handle| Instance::owned(handle, environment))
     }
 
@@ -172,7 +175,7 @@ impl InstanceBuilder {
         let mut state = OpenSharedInit { init, environment };
         api::call!(
             ffi::duckdb_v2_instance_open_shared,
-            environment.handle.handle,
+            environment.handle.raw(),
             path.as_ptr().cast(),
             path.len() as u64,
             names.as_ptr(),
@@ -184,6 +187,7 @@ impl InstanceBuilder {
             (&raw mut state).cast::<c_void>(),
             RET
         )
+        .and_then(api::non_null)
         .map(|handle| Instance::owned(handle, environment))
     }
 }
@@ -314,7 +318,7 @@ impl AsRaw for Instance {
     type Raw = ffi::duckdb_v2_instance_handle;
 
     unsafe fn get_raw(&self) -> Self::Raw {
-        self.handle.lock().unwrap().handle
+        self.handle.lock().unwrap().handle.as_ptr()
     }
 }
 
@@ -330,7 +334,7 @@ impl HasFactory for Instance {
 }
 
 impl Instance {
-    fn owned(handle: ffi::duckdb_v2_instance_handle, environment: &Environment) -> Self {
+    fn owned(handle: NonNull<ffi::_duckdb_v2_instance>, environment: &Environment) -> Self {
         Self::from_handle(InstanceHandle {
             handle,
             _env: environment.handle.clone(),
@@ -358,12 +362,12 @@ impl Instance {
             None
         } else {
             let options = AttachOptions {
-                handle: api::call!(ffi::duckdb_v2_attach_options_create, self.raw(), RET)?,
+                handle: api::call!(ffi::duckdb_v2_attach_options_create, self.raw(), RET).and_then(api::non_null)?,
             };
             for (key, value) in &attachment.options {
                 api::call!(
                     ffi::duckdb_v2_attach_options_set,
-                    options.handle,
+                    options.handle.as_ptr(),
                     key.as_ptr().cast(),
                     key.len() as u64,
                     value.as_ptr().cast(),
@@ -381,7 +385,9 @@ impl Instance {
             alias.len() as u64,
             location.as_ptr().cast(),
             location.len() as u64,
-            options.as_ref().map_or(std::ptr::null_mut(), |options| options.handle),
+            options
+                .as_ref()
+                .map_or(std::ptr::null_mut(), |options| options.handle.as_ptr()),
             attachment.make_default
         )?;
         Ok(self)

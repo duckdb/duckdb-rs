@@ -1,5 +1,7 @@
 //! SQL tokenization into typed lexemes with source offsets.
 
+use std::ptr::NonNull;
+
 use crate::api;
 use crate::{AsRaw, DropHandle, FromRaw, Result, connection::Connection, enums::TokenType, ffi, raw::RawExt};
 
@@ -28,7 +30,7 @@ impl TokenData {
 #[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_token_iterator_destroy)]
 pub struct SqlTokenIterator {
-    handle: ffi::duckdb_v2_token_iterator_handle,
+    handle: NonNull<ffi::_duckdb_v2_token_iterator>,
 }
 
 // SAFETY: the handle owns only token data and has no connection or thread affinity.
@@ -53,7 +55,7 @@ impl SqlTokenIterator {
     /// Whether the input ends inside an open string, quoted identifier, block comment or
     /// dollar-quoted string, or in a line comment with no trailing newline.
     pub fn ends_unterminated(&self) -> Result<bool> {
-        api::call!(ffi::duckdb_v2_token_iterator_ends_unterminated, self.handle, RET)
+        api::call!(ffi::duckdb_v2_token_iterator_ends_unterminated, self.raw(), RET)
     }
 }
 
@@ -67,7 +69,7 @@ impl Iterator for SqlTokenIterator {
 
         if let Err(e) = api::call!(
             ffi::duckdb_v2_token_iterator_next,
-            self.handle,
+            self.raw(),
             &raw mut token_type,
             &raw mut start,
             &raw mut length,

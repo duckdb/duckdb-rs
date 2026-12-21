@@ -3,6 +3,7 @@
 use std::{
     marker::PhantomData,
     path::{Path, PathBuf},
+    ptr::NonNull,
 };
 
 use duckdb_loadable_macros::{AsRaw, DropHandle, FromRaw};
@@ -300,7 +301,7 @@ impl<'link> FileSystem<'link> {
 #[drop_handle(ffi::duckdb_v2_file_metadata_destroy)]
 pub struct FileBuilder<'link> {
     fs: &'link FileSystem<'link>,
-    handle: ffi::duckdb_v2_file_metadata_handle,
+    handle: NonNull<ffi::_duckdb_v2_file_metadata>,
     path: Vec<u8>,
     flags: Vec<ffi::DUCKDB_V2_FILE_FLAG>,
 }
@@ -310,12 +311,14 @@ impl<'link> FileBuilder<'link> {
     pub fn new<P: FilePath + ?Sized>(fs: &'link FileSystem<'link>, path: &P) -> Result<FileBuilder<'link>> {
         let path = path.path_bytes()?.to_vec();
 
-        api::call!(ffi::duckdb_v2_file_metadata_create, RET).map(|handle| FileBuilder {
-            fs,
-            handle,
-            path,
-            flags: Vec::new(),
-        })
+        api::call!(ffi::duckdb_v2_file_metadata_create, RET)
+            .and_then(api::non_null)
+            .map(|handle| FileBuilder {
+                fs,
+                handle,
+                path,
+                flags: Vec::new(),
+            })
     }
 
     /// Enable write access.
@@ -379,7 +382,7 @@ impl<'link> FileBuilder<'link> {
     pub fn set_value(self, name: &str, value: &Value) -> Result<Self> {
         api::call!(
             ffi::duckdb_v2_file_metadata_set_value,
-            self.handle,
+            self.raw(),
             name.as_ptr().cast(),
             name.len() as ffi::idx_t,
             value.raw()
@@ -389,7 +392,7 @@ impl<'link> FileBuilder<'link> {
 
     /// Open the path with the configured flags.
     pub fn open(self) -> Result<File> {
-        let metadata = api::call!(ffi::duckdb_v2_file_metadata_as_view, self.handle, RET)?;
+        let metadata = api::call!(ffi::duckdb_v2_file_metadata_as_view, self.raw(), RET)?;
         File::open(self.fs, &self.path, &self.flags, metadata)
     }
 }
@@ -426,7 +429,7 @@ impl<'link> FileBuilder<'link> {
 #[derive(Debug, AsRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_file_destroy)]
 pub struct File {
-    handle: ffi::duckdb_v2_file_handle,
+    handle: NonNull<ffi::_duckdb_v2_file>,
     // Keep the instance alive until the file handle is destroyed.
     _instance: Option<KeepAlive>,
 }
@@ -441,7 +444,7 @@ impl File {
     /// The handle is still destroyed on drop but cannot be read, written,
     /// or synchronized after this call.
     pub fn close(&self) -> crate::Result<()> {
-        api::call!(ffi::duckdb_v2_file_close, self.handle)
+        api::call!(ffi::duckdb_v2_file_close, self.raw())
     }
 
     pub(crate) fn open(
@@ -460,6 +463,7 @@ impl File {
             metadata,
             RET
         )
+        .and_then(api::non_null)
         .map(|handle| File {
             handle,
             _instance: fs.instance.clone(),
@@ -480,7 +484,7 @@ impl File {
 
         api::call!(
             ffi::duckdb_v2_file_read,
-            self.handle,
+            self.raw(),
             buffer.as_mut_ptr() as *mut std::ffi::c_void,
             buffer.len() as u64,
             &raw mut bytes_read,
@@ -491,22 +495,22 @@ impl File {
 
     /// Set the current position to an absolute byte offset.
     pub fn seek(&self, position: usize) -> Result<()> {
-        api::call!(ffi::duckdb_v2_file_seek, self.handle, position as u64)
+        api::call!(ffi::duckdb_v2_file_seek, self.raw(), position as u64)
     }
 
     /// Return the file size in bytes.
     pub fn size(&self) -> Result<u64> {
-        api::call!(ffi::duckdb_v2_file_size, self.handle, RET)
+        api::call!(ffi::duckdb_v2_file_size, self.raw(), RET)
     }
 
     /// Flush buffered writes to persistent storage.
     pub fn sync(&self) -> Result<()> {
-        api::call!(ffi::duckdb_v2_file_sync, self.handle)
+        api::call!(ffi::duckdb_v2_file_sync, self.raw())
     }
 
     /// Return the current byte position.
     pub fn tell(&self) -> Result<u64> {
-        api::call!(ffi::duckdb_v2_file_tell, self.handle, RET)
+        api::call!(ffi::duckdb_v2_file_tell, self.raw(), RET)
     }
 
     /// Write bytes at the current position and return the number written.
@@ -515,7 +519,7 @@ impl File {
 
         api::call!(
             ffi::duckdb_v2_file_write,
-            self.handle,
+            self.raw(),
             buffer.as_ptr() as *const std::ffi::c_void,
             buffer.len() as u64,
             &raw mut bytes_written,
@@ -536,7 +540,7 @@ impl File {
     pub fn read_exact_at(&self, position: usize, buffer: &mut [u8]) -> Result<()> {
         let bytes_read = api::call!(
             ffi::duckdb_v2_file_read_at,
-            self.handle,
+            self.raw(),
             buffer.as_mut_ptr() as *mut std::ffi::c_void,
             buffer.len() as u64,
             position as u64,
@@ -558,7 +562,7 @@ impl File {
     pub fn write_at(&self, position: usize, buffer: &[u8]) -> Result<usize> {
         api::call!(
             ffi::duckdb_v2_file_write_at,
-            self.handle,
+            self.raw(),
             buffer.as_ptr() as *const std::ffi::c_void,
             buffer.len() as u64,
             position as u64,

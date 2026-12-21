@@ -1,8 +1,11 @@
 //! Qualified names for catalog objects.
 
+use std::ptr::NonNull;
+
 use crate::api;
 use crate::ffi;
 use crate::ffi_str::DuckDBStr;
+use crate::raw::RawExt;
 use crate::{AsRaw, DropHandle, FromRaw, Result, error::Error};
 
 /// Owned identifier parts extracted positionally from a [`QualifiedName`].
@@ -35,7 +38,7 @@ pub struct QualifiedNameView {
 #[derive(AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_qname_destroy)]
 pub struct QualifiedName {
-    pub(crate) handle: ffi::duckdb_v2_qname_handle,
+    pub(crate) handle: NonNull<ffi::_duckdb_v2_qname>,
 }
 
 // SAFETY: an owned, self-contained copy of the name; `&self` methods only read it.
@@ -83,17 +86,17 @@ impl QualifiedName {
     /// The hash follows DuckDB's case-insensitive identifier equality and is
     /// not stable across processes or library versions.
     pub fn hash(&self) -> Result<u64> {
-        api::call!(ffi::duckdb_v2_qname_hash, self.handle, RET)
+        api::call!(ffi::duckdb_v2_qname_hash, self.raw(), RET)
     }
 
     /// Render the name as SQL, quoting and escaping parts when needed.
     pub fn render(&self) -> Result<String> {
-        api::string!(ffi::duckdb_v2_qname_render, self.handle)
+        api::string!(ffi::duckdb_v2_qname_render, self.raw())
     }
 
     /// Return the number of identifier parts.
     pub fn parts_count(&self) -> Result<usize> {
-        api::call!(ffi::duckdb_v2_qname_get_part_count, self.handle, RET).map(|count| count as usize)
+        api::call!(ffi::duckdb_v2_qname_get_part_count, self.raw(), RET).map(|count| count as usize)
     }
 
     /// Copy parts into positional fields, leaving absent qualifiers as `None`.
@@ -120,13 +123,13 @@ impl QualifiedName {
     /// Parts are ordered outermost first. An out-of-range index returns an
     /// error.
     pub fn part(&self, index: usize) -> Result<String> {
-        api::call!(ffi::duckdb_v2_qname_get_part, self.handle, index as u64, RET, RET_2)
+        api::call!(ffi::duckdb_v2_qname_get_part, self.raw(), index as u64, RET, RET_2)
             .map(|data| DuckDBStr::from_raw(data).as_str().unwrap_or_default().to_owned())
     }
 
     /// Return all identifier parts, ordered outermost first.
     pub fn parts(&self) -> Result<Vec<String>> {
-        let count = api::call!(ffi::duckdb_v2_qname_get_part_count, self.handle, RET)?;
+        let count = api::call!(ffi::duckdb_v2_qname_get_part_count, self.raw(), RET)?;
 
         let mut parts = Vec::with_capacity(count as usize);
         for i in 0..count {
@@ -148,7 +151,7 @@ impl std::fmt::Debug for QualifiedName {
 
 impl PartialEq for QualifiedName {
     fn eq(&self, other: &Self) -> bool {
-        api::call!(ffi::duckdb_v2_qname_equals, self.handle, other.handle, RET).unwrap()
+        api::call!(ffi::duckdb_v2_qname_equals, self.raw(), other.raw(), RET).unwrap()
     }
 }
 

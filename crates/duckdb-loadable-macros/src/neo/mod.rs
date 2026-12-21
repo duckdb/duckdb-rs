@@ -71,8 +71,12 @@ fn raw_handle_field(input: &syn::DeriveInput) -> syn::Result<(syn::Member, &syn:
 
 /// The pointee of a `NonNull<T>` handle field, whose raw handle is `*mut T`.
 fn non_null_pointee(ty: &syn::Type) -> Option<&syn::Type> {
-    let syn::Type::Path(path) = ty else {
-        return None;
+    let path = match ty {
+        syn::Type::Path(path) => path,
+        // `macro_rules!` wraps `$ty` fragments in an invisible group.
+        syn::Type::Group(group) => return non_null_pointee(&group.elem),
+        syn::Type::Paren(paren) => return non_null_pointee(&paren.elem),
+        _ => return None,
     };
     let segment = path.path.segments.last()?;
     let syn::PathArguments::AngleBracketed(args) = &segment.arguments else {

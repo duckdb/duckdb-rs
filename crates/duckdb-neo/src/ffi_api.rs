@@ -131,7 +131,7 @@ macro_rules! handle {
 /// Evaluates inputs once and returns `Result<String>`.
 ///
 /// ```ignore
-/// api::string!(ffi::duckdb_v2_logical_type_to_text, self.handle)
+/// api::string!(ffi::duckdb_v2_logical_type_to_text, self.raw())
 /// ```
 macro_rules! string {
     ($call:expr $(, $arg:expr)* $(,)?) => {{

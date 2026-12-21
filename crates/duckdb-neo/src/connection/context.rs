@@ -45,7 +45,8 @@ impl Context {
     /// Run `f` on a connection in this context's transaction, closed when `f` returns.
     /// Returns an error when the context has no active transaction or it was aborted.
     pub fn with_connection_in_transaction<R>(&self, f: impl FnOnce(&Connection) -> Result<R>) -> Result<R> {
-        let handle = api::call!(ffi::duckdb_v2_connection_create_in_transaction, self.raw(), RET)?;
+        let handle =
+            api::call!(ffi::duckdb_v2_connection_create_in_transaction, self.raw(), RET).and_then(api::non_null)?;
         f(&Connection::from_handle(handle, true))
     }
 
