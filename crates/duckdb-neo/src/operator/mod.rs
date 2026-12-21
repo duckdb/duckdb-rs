@@ -35,7 +35,8 @@ ffi_enum_redeclaration! {
         NeedMoreInput = DUCKDB_V2_OPERATOR_RESULT_NEED_MORE_INPUT,
         /// The output chunk is full; execute runs again with the same input chunk.
         HaveMoreOutput = DUCKDB_V2_OPERATOR_RESULT_HAVE_MORE_OUTPUT,
-        /// The operator needs no more input at all; finalize runs next, if enabled.
+        /// The operator needs no more input at all; every thread stops and none finalizes,
+        /// so rows other threads held back are dropped.
         Finished = DUCKDB_V2_OPERATOR_RESULT_FINISHED,
     }
 }
@@ -384,8 +385,8 @@ pub trait OperatorInitLocalCallbacks: OperatorCallbacks {
 
 /// Writes the output an operator held back, e.g. the rows of a buffering operator.
 ///
-/// Runs on every thread once its input is exhausted, or once
-/// [`execute`](OperatorCallbacks::execute) returned [`OperatorResult::Finished`].
+/// Runs on every thread once its input is exhausted, even if it received none, but on
+/// no thread once [`execute`](OperatorCallbacks::execute) returned [`OperatorResult::Finished`].
 /// Not every way of running an operator supports it. Enable it with
 /// [`OperatorBuilder::with_finalize`].
 pub trait OperatorFinalizeCallbacks: OperatorCallbacks {
