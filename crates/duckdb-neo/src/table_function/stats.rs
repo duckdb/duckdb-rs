@@ -1,25 +1,27 @@
 use std::marker::PhantomData;
 
-use super::{TableFunctionBuilder, TableFunctionCallbacks};
+use super::{OperatorTableFunctionBuilder, TableBindCallbacks, TableFunctionBuilder, TableFunctionCallbacks};
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
     check_api_call,
     connection::Context,
     ffi,
+    operator::OperatorCallbacks,
     raw::FromRaw,
     stats::Stats,
 };
 
 /// Narrows the statistics of a table function's columns during query optimization.
 ///
-/// Enable the callback with [`TableFunctionBuilder::with_stats`]; it is ignored,
+/// Enable the callback with [`TableFunctionBuilder::with_stats`] or
+/// [`OperatorTableFunctionBuilder::with_stats`]; it is ignored,
 /// and never registered, without it. DuckDB calls it for each declared column the
 /// query reads, possibly more than once per column.
 ///
 /// The column statistics start out unknown. Narrowing them is a guarantee DuckDB
 /// uses to simplify the query: output that breaks it produces wrong query results.
-pub trait TableStatsCallbacks: TableFunctionCallbacks {
+pub trait TableStatsCallbacks: TableBindCallbacks {
     /// **Stats:** narrow `stats` for the declared column at [`TableStatsInput::column_index`].
     fn stats(&self, context: &Context, input: TableStatsInput<'_, Self>, stats: &mut Stats<'_>) -> Result<()>;
 }
@@ -62,14 +64,26 @@ fn stats_callback<T: TableStatsCallbacks>(
     T::stats(user_data, context, input, &mut stats)
 }
 
-impl<T: TableStatsCallbacks> TableFunctionBuilder<T> {
+fn stats_trampoline<T: TableStatsCallbacks>() -> ffi::duckdb_v2_table_function_stats_callback_fn {
+    callback_trampoline! {
+        T = TableStatsCallbacks,
+        args = (info: ffi::duckdb_v2_table_function_stats_info_handle),
+        exec = stats_callback,
+    }
+}
+
+impl<T: TableStatsCallbacks + TableFunctionCallbacks> TableFunctionBuilder<T> {
     /// Enable [`TableStatsCallbacks::stats`] during query optimization.
     pub fn with_stats(mut self) -> Self {
-        self.stats_callback = callback_trampoline! {
-            T = TableStatsCallbacks,
-            args = (info: ffi::duckdb_v2_table_function_stats_info_handle),
-            exec = stats_callback,
-        };
+        self.common.stats_callback = stats_trampoline::<T>();
+        self
+    }
+}
+
+impl<T: TableStatsCallbacks, O: OperatorCallbacks<BindData = T::BindData>> OperatorTableFunctionBuilder<T, O> {
+    /// Enable [`TableStatsCallbacks::stats`] during query optimization.
+    pub fn with_stats(mut self) -> Self {
+        self.common.stats_callback = stats_trampoline::<T>();
         self
     }
 }

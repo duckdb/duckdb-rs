@@ -18,9 +18,9 @@ use crate::{
     multi_file::MultiFileFunctionBuilder,
     signature::{FunctionParameter, SignatureBuilder},
     table_function::{
-        TableBindInput, TableClaimBatchCallbacks, TableClaimBatchInput, TableExecInput, TableFunctionBuilder,
-        TableFunctionCallbacks, TableGetBindInfoCallbacks, TableGetBindInfoInput, TableInitGlobalInput,
-        TableInitLocalInput,
+        TableBindCallbacks, TableBindInput, TableClaimBatchCallbacks, TableClaimBatchInput, TableExecInput,
+        TableFunctionBuilder, TableFunctionCallbacks, TableGetBindInfoCallbacks, TableGetBindInfoInput,
+        TableInitGlobalInput, TableInitLocalInput,
     },
 };
 
@@ -46,12 +46,8 @@ impl KvFile {
     }
 }
 
-impl TableFunctionCallbacks for KvReader {
+impl TableBindCallbacks for KvReader {
     type BindData = KvFile;
-    /// The next batch to hand out.
-    type GlobalState = AtomicUsize;
-    /// The rows of the batch this thread claimed, until exec produced them.
-    type LocalState = Option<Range<usize>>;
 
     fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
         let arguments = input.arguments();
@@ -86,6 +82,13 @@ impl TableFunctionCallbacks for KvReader {
 
         Ok(KvFile { columns, rows })
     }
+}
+
+impl TableFunctionCallbacks for KvReader {
+    /// The next batch to hand out.
+    type GlobalState = AtomicUsize;
+    /// The rows of the batch this thread claimed, until exec produced them.
+    type LocalState = Option<Range<usize>>;
 
     fn init_global_state(
         &self,

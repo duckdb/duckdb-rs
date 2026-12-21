@@ -71,6 +71,7 @@ pub mod logical_type;
 pub mod macro_function;
 pub mod metrics;
 pub mod multi_file;
+pub mod operator;
 pub mod pragma_function;
 pub mod qualified_name;
 pub mod query_progress;

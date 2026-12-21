@@ -1,9 +1,12 @@
 //! User-defined table functions and their scan lifecycle.
 //!
-//! Implement [`TableFunctionCallbacks`] to bind arguments and declare output
-//! columns, initialize shared and worker-local scan state, and produce chunks.
-//! [`TableFunctionBuilder`] registers the implementation and configures
-//! projection pushdown. Optional cardinality estimates and progress reports
+//! Implement [`TableBindCallbacks`] to bind arguments and declare output
+//! columns, and [`TableFunctionCallbacks`] to initialize shared and
+//! worker-local scan state and produce chunks. [`TableFunctionBuilder`]
+//! registers the implementation and configures projection pushdown.
+//! [`OperatorTableFunctionBuilder`] instead registers a table in-out function,
+//! whose rows an [`OperatorBuilder`](crate::operator::OperatorBuilder) produces
+//! from an input. Optional cardinality estimates and progress reports
 //! help DuckDB optimize query plans and track execution. Functions that can
 //! apply the query's filters themselves implement
 //! [`TableFilterPushdownCallbacks`] on top, and functions that can describe the
@@ -44,20 +47,24 @@ macro_rules! table_input_accessors {
         $(, columns = ($count_getter:path, $index_getter:path))?
         $(,)?
     ) => {
-        impl<'a, T: TableFunctionCallbacks + ?Sized> $input<'a, T> {
-            /// The data [`TableFunctionCallbacks::bind`] returned.
+        impl<'a, T: $crate::table_function::TableBindCallbacks + ?Sized> $input<'a, T> {
+            /// The data [`TableBindCallbacks::bind`]($crate::table_function::TableBindCallbacks::bind) returned.
             pub fn bind_data(&self) -> Result<&'a T::BindData> {
                 get_callback_data!(&'a T::BindData, $bind_getter, self.info)
             }
+        }
 
-            $(
+        $(
+            impl<'a, T: $crate::table_function::TableFunctionCallbacks + ?Sized> $input<'a, T> {
                 /// The state [`TableFunctionCallbacks::init_global_state`] returned, if any.
                 pub fn global_state(&self) -> Result<Option<&'a T::GlobalState>> {
                     get_callback_data!(Option<&'a T::GlobalState>, $global_getter, self.info)
                 }
-            )?
+            }
+        )?
 
-            $(
+        $(
+            impl<'a, T: ?Sized> $input<'a, T> {
                 /// The number of columns the scan produces.
                 pub fn column_count(&self) -> Result<usize> {
                     check_api_call!($count_getter, self.info, RET).map(|count| count as usize)
@@ -68,8 +75,8 @@ macro_rules! table_input_accessors {
                     check_api_call!($index_getter, self.info, index as u64, RET)
                         .and_then($crate::table_function::ColumnIndex::from_raw)
                 }
-            )?
-        }
+            }
+        )?
     };
 }
 
@@ -77,6 +84,7 @@ mod claim_batch;
 mod filter_pushdown;
 mod get_bind_info;
 mod metrics;
+mod operator;
 mod partitioning;
 mod stats;
 mod to_string;
@@ -86,6 +94,9 @@ pub use claim_batch::{TableClaimBatchCallbacks, TableClaimBatchInput};
 pub use filter_pushdown::{TableFilterPushdownCallbacks, TableFilterPushdownInput};
 pub use get_bind_info::{TableGetBindInfoCallbacks, TableGetBindInfoInput};
 pub use metrics::{ScanMetric, TableMetricsCallbacks, TableMetricsInput};
+pub use operator::{
+    OperatorTableFunctionBuilder, TableOperatorInput, TableOperatorProgressCallbacks, TableOperatorProgressInput,
+};
 pub use partitioning::{
     TablePartitionDataInput, TablePartitionInfo, TablePartitioningCallbacks, TablePartitioningInput,
 };
@@ -93,11 +104,21 @@ pub use stats::{TableStatsCallbacks, TableStatsInput};
 pub use to_string::{TableToStringCallbacks, TableToStringInput};
 pub use virtual_columns::{ColumnIndex, TableVirtualColumn};
 
-/// Binds the schema, initializes shared and worker-local state, then produces chunks.
-/// Progress is optional; filter pushdown and partitioning use separate callback traits.
-pub trait TableFunctionCallbacks: Send + Sync + 'static {
+/// Binds a table function call: validates its arguments and declares its columns.
+///
+/// The rows come from the scan of [`TableFunctionCallbacks`], or from the operator passed to
+/// [`OperatorTableFunctionBuilder::new`]; both read the bind data created here.
+pub trait TableBindCallbacks: Send + Sync + 'static {
     /// Data shared from binding through optimization and execution.
     type BindData: Any + Send + Sync;
+
+    /// **Bind:** validate arguments, declare columns, and create shared data.
+    fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData>;
+}
+
+/// Initializes shared and worker-local state, then produces chunks.
+/// Progress is optional; filter pushdown and partitioning use separate callback traits.
+pub trait TableFunctionCallbacks: TableBindCallbacks {
     /// Mutable state local to one execution worker.
     type LocalState: Any + Send;
     /// State shared by all workers scanning one function instance.
@@ -112,9 +133,6 @@ pub trait TableFunctionCallbacks: Send + Sync + 'static {
         local_state: Option<&mut Self::LocalState>,
         output: &mut DataChunk<'_>,
     ) -> Result<()>;
-
-    /// **Bind:** validate arguments, declare columns, and create shared data.
-    fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData>;
 
     /// **Progress:** report execution progress from `0.0` to `1.0`.
     ///
@@ -162,7 +180,7 @@ ffi_enum_redeclaration! {
     }
 }
 
-/// What [`TableFunctionCallbacks::bind`] works with, valid for the callback.
+/// What [`TableBindCallbacks::bind`] works with, valid for the callback.
 #[derive(Debug)]
 pub struct TableBindInput<'a> {
     arguments: BindArguments<'a>,
@@ -241,7 +259,7 @@ impl<'a> TableBindInput<'a> {
     }
 }
 
-fn bind_callback<T: TableFunctionCallbacks>(
+fn bind_callback<T: TableBindCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_function_bind_info_handle,
     result: ffi::duckdb_v2_table_function_bind_info_handle,
@@ -429,22 +447,98 @@ fn progress_callback<T: TableFunctionCallbacks>(
     Ok(())
 }
 
-/// Builds and registers a user-defined table function.
+/// What every table function registers, whether it scans or runs an operator.
 #[derive(Debug)]
-pub struct TableFunctionBuilder<T: TableFunctionCallbacks> {
+struct TableFunctionCommon<T: TableBindCallbacks> {
     name: String,
     signature: SignatureBuilder,
     user_data: OpaqueHandle<T>,
     properties: HashMap<ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY, ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE>,
+    to_string_callback: ffi::duckdb_v2_table_function_to_string_callback_fn,
+    stats_callback: ffi::duckdb_v2_table_function_stats_callback_fn,
+}
+
+impl<T: TableBindCallbacks> TableFunctionCommon<T> {
+    fn new(name: &str, signature: SignatureBuilder, implementation: T) -> Self {
+        Self {
+            name: name.to_string(),
+            signature,
+            user_data: OpaqueHandle::new(implementation),
+            properties: HashMap::new(),
+            to_string_callback: None,
+            stats_callback: None,
+        }
+    }
+
+    fn set_property(&mut self, item: TableFunctionProperty) {
+        let (key, value) = item.into();
+        self.properties.insert(key, value);
+    }
+
+    fn build(&mut self, handle: &TableFunctionBuilderHandle, link: &dyn HasFactory) -> Result<()> {
+        check_api_call!(
+            ffi::duckdb_v2_table_function_set_name,
+            handle.raw(),
+            self.name.as_ptr().cast(),
+            self.name.len() as u64
+        )?;
+
+        let signature = check_api_call!(ffi::duckdb_v2_table_function_get_signature, handle.raw(), RET)?;
+
+        let docs = check_api_call!(ffi::duckdb_v2_table_function_get_docs, handle.raw(), RET)?;
+
+        std::mem::take(&mut self.signature).build(link, &signature, &docs)?;
+
+        for (key, value) in &self.properties {
+            check_api_call!(ffi::duckdb_v2_table_function_set_property, handle.raw(), *key, *value)?;
+        }
+
+        check_api_call!(
+            ffi::duckdb_v2_table_function_set_user_data,
+            handle.raw(),
+            &mut self.user_data.to_handle()
+        )?;
+
+        if self.stats_callback.is_some() {
+            check_api_call!(
+                ffi::duckdb_v2_table_function_set_stats_callback,
+                handle.raw(),
+                self.stats_callback
+            )?;
+        }
+
+        if self.to_string_callback.is_some() {
+            check_api_call!(
+                ffi::duckdb_v2_table_function_set_to_string_callback,
+                handle.raw(),
+                self.to_string_callback
+            )?;
+        }
+
+        register_callback! {
+            T = TableBindCallbacks,
+            cb = ffi::duckdb_v2_table_function_set_bind_callback,
+            handle = handle.raw(),
+            args = (
+                info: ffi::duckdb_v2_function_bind_info_handle,
+                result: ffi::duckdb_v2_table_function_bind_info_handle,
+            ),
+            exec = bind_callback,
+        }
+    }
+}
+
+/// Builds and registers a user-defined table function.
+#[derive(Debug)]
+pub struct TableFunctionBuilder<T: TableFunctionCallbacks> {
+    common: TableFunctionCommon<T>,
     projection_pushdown: bool,
     virtual_columns: Vec<TableVirtualColumn>,
     progress_callback: ffi::duckdb_v2_data_source_progress_callback_fn,
     metrics_callback: ffi::duckdb_v2_data_source_metrics_callback_fn,
-    to_string_callback: ffi::duckdb_v2_table_function_to_string_callback_fn,
     filter_pushdown_callback: ffi::duckdb_v2_table_function_filter_pushdown_callback_fn,
     partition_data_callback: ffi::duckdb_v2_data_source_partition_data_callback_fn,
     partitioning_callback: ffi::duckdb_v2_table_function_partitioning_callback_fn,
-    stats_callback: ffi::duckdb_v2_table_function_stats_callback_fn,
     claim_batch_callback: ffi::duckdb_v2_data_source_claim_batch_callback_fn,
     get_bind_info_callback: ffi::duckdb_v2_table_function_get_bind_info_callback_fn,
 }
@@ -453,28 +547,22 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
     /// Create a builder from a name, signature, and callback implementation.
     pub fn new(name: &str, signature: SignatureBuilder, implementation: T) -> Self {
         TableFunctionBuilder {
-            name: name.to_string(),
-            signature,
-            user_data: OpaqueHandle::new(implementation),
-            properties: HashMap::new(),
+            common: TableFunctionCommon::new(name, signature, implementation),
             projection_pushdown: false,
             virtual_columns: Vec::new(),
             progress_callback: None,
             metrics_callback: None,
-            to_string_callback: None,
             filter_pushdown_callback: None,
             partition_data_callback: None,
             partitioning_callback: None,
             claim_batch_callback: None,
-            stats_callback: None,
             get_bind_info_callback: None,
         }
     }
 
     /// Set a DuckDB function property.
     pub fn set_property(mut self, item: TableFunctionProperty) -> Self {
-        let (key, value) = item.into();
-        self.properties.insert(key, value);
+        self.common.set_property(item);
         self
     }
 
@@ -501,22 +589,7 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
     }
 
     fn build(&mut self, handle: &TableFunctionBuilderHandle, link: &dyn HasFactory) -> Result<()> {
-        check_api_call!(
-            ffi::duckdb_v2_table_function_set_name,
-            handle.raw(),
-            self.name.as_ptr().cast(),
-            self.name.len() as u64
-        )?;
-
-        let signature = check_api_call!(ffi::duckdb_v2_table_function_get_signature, handle.raw(), RET)?;
-
-        let docs = check_api_call!(ffi::duckdb_v2_table_function_get_docs, handle.raw(), RET)?;
-
-        std::mem::take(&mut self.signature).build(link, &signature, &docs)?;
-
-        for (key, value) in &self.properties {
-            check_api_call!(ffi::duckdb_v2_table_function_set_property, handle.raw(), *key, *value)?;
-        }
+        self.common.build(handle, link)?;
 
         check_api_call!(
             ffi::duckdb_v2_table_function_set_projection_pushdown,
@@ -531,12 +604,6 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
                 (*virtual_column).into()
             )?;
         }
-
-        check_api_call!(
-            ffi::duckdb_v2_table_function_set_user_data,
-            handle.raw(),
-            &mut self.user_data.to_handle()
-        )?;
 
         // Without user data of its own, the data source's callbacks read the table function's.
         let data_source = DataSourceHandle::create(link)?;
@@ -631,32 +698,7 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
             )?;
         }
 
-        if self.stats_callback.is_some() {
-            check_api_call!(
-                ffi::duckdb_v2_table_function_set_stats_callback,
-                handle.raw(),
-                self.stats_callback
-            )?;
-        }
-
-        if self.to_string_callback.is_some() {
-            check_api_call!(
-                ffi::duckdb_v2_table_function_set_to_string_callback,
-                handle.raw(),
-                self.to_string_callback
-            )?;
-        }
-
-        register_callback! {
-            T = TableFunctionCallbacks,
-            cb = ffi::duckdb_v2_table_function_set_bind_callback,
-            handle = handle.raw(),
-            args = (
-                info: ffi::duckdb_v2_function_bind_info_handle,
-                result: ffi::duckdb_v2_table_function_bind_info_handle,
-            ),
-            exec = bind_callback,
-        }
+        Ok(())
     }
 
     /// Register through a connection, consuming the builder.
