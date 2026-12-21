@@ -11,6 +11,7 @@ use crate::{
     builder_helpers::handle_unwind,
     check_api_call,
     connection::{Config, Connection, HasFactory},
+    crypto::CryptoClient,
     environment::{Environment, EnvironmentHandle, StorageLocation},
     error::check_api_call_no_err,
     ffi, ffi_str,
@@ -426,6 +427,11 @@ impl Instance {
             handle,
             conn: std::marker::PhantomData,
         })
+    }
+
+    /// Return the cryptographic primitives of the instance's crypto provider.
+    pub fn crypto(&self) -> CryptoClient<'_> {
+        CryptoClient::new(self)
     }
 }
 

@@ -4,10 +4,8 @@ use crate::{
         AesCtr, AesGcm, Cipher, CryptoCipher, CryptoCipherType, CryptoMode, Decrypt, Encrypt, tests::open_instance,
     },
     environment::Environment,
-    error::{DuckDBError, check_api_call},
-    ffi,
+    error::DuckDBError,
     instance::Instance,
-    raw::RawExt,
 };
 
 fn unhex<const N: usize>(hex: &str) -> [u8; N] {
@@ -145,8 +143,7 @@ fn test_update_needs_equal_lengths() -> Result<()> {
 fn test_encrypting_needs_a_secure_provider() -> Result<()> {
     let env = Environment::new()?;
     let instance = open_instance(&env)?;
-    let mut byte = 0_u8;
-    assert!(check_api_call!(ffi::duckdb_v2_crypto_random_bytes, instance.raw(), &raw mut byte, 1).is_err());
+    assert!(instance.crypto().random_bytes(1).is_err());
     assert!(AesGcm::<Encrypt>::new(&instance, &[0; 16], &[0; 12], &[]).is_err());
     AesGcm::<Decrypt>::new(&instance, &[0; 16], &[0; 12], &[])?;
     Ok(())

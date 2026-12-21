@@ -6,17 +6,18 @@
 //! [`with_hash`](CryptoProviderBuilder::with_hash) and [`with_hmac`](CryptoProviderBuilder::with_hmac);
 //! DuckDB's built-in implementation serves every function they do not declare.
 //!
-//! [`AesGcm`], [`AesCtr`] and [`CryptoCipher`] encrypt and decrypt with an instance's provider.
+//! [`AesGcm`], [`AesCtr`] and [`CryptoCipher`] encrypt and decrypt with an instance's provider, and
+//! [`Instance::crypto`](crate::instance::Instance::crypto) hashes, computes HMACs and draws random bytes with it.
 
-use crate::{Result, builder_helpers::ffi_enum_redeclaration, error::check_api_call, ffi, instance::Instance};
+use crate::{Result, builder_helpers::ffi_enum_redeclaration, error::check_api_call, ffi};
 
+mod client;
 mod crypto_builder;
 mod crypto_cipher;
 mod hash;
 mod hmac;
 
-use crate::raw::RawExt;
-
+pub use client::CryptoClient;
 pub use crypto_builder::*;
 pub use crypto_cipher::*;
 pub use hash::{CryptoProviderHashCallbacks, CryptoProviderHashInput};
@@ -53,39 +54,9 @@ ffi_enum_redeclaration! {
 
 impl HashFunction {
     /// Return the size in bytes of the function's digest, which is also the size of its HMAC.
-    pub fn digest_size(self) -> usize {
-        match self {
-            HashFunction::Md5 => 16,
-            HashFunction::Sha1 => 20,
-            HashFunction::Sha256 => 32,
-        }
+    pub fn digest_size(self) -> Result<usize> {
+        check_api_call!(ffi::duckdb_v2_crypto_hash_digest_size, self.into(), RET).map(|x| x as usize)
     }
-}
-
-/// Return the size in bytes of the digest of `function`, which is also the size of its HMAC.
-pub fn hash_digest_size(function: HashFunction) -> Result<usize> {
-    check_api_call!(ffi::duckdb_v2_crypto_hash_digest_size, function.into(), RET).map(|x| x as usize)
-}
-
-/// Return whether the crypto provider of `instance` can hash with `function`.
-pub fn supports_hash(instance: &Instance, function: HashFunction) -> Result<bool> {
-    check_api_call!(
-        ffi::duckdb_v2_crypto_supports_hash,
-        instance.raw(),
-        function.into(),
-        RET
-    )
-}
-
-/// Return whether the crypto provider of `instance` can compute HMACs with `function`.
-/// DuckDB's built-in provider only supports SHA-256.
-pub fn supports_hmac(instance: &Instance, function: HashFunction) -> Result<bool> {
-    check_api_call!(
-        ffi::duckdb_v2_crypto_supports_hmac,
-        instance.raw(),
-        function.into(),
-        RET
-    )
 }
 
 #[cfg(test)]

@@ -48,10 +48,11 @@ fn hash_callback<T: CryptoProviderHashCallbacks>(
     out: *mut u8,
 ) -> Result<()> {
     let function = HashFunction::try_from(function)?;
+    let out_length = function.digest_size()? as ffi::idx_t;
     // SAFETY: DuckDB passes the provider's user data, the input and a digest-sized output, valid during the call.
     let provider: &T = unsafe { from_raw_parts(user_data, 1, USER_DATA) }?;
     let data = unsafe { from_raw_parts(in_, in_length, "crypto input") }?;
-    let out = unsafe { from_raw_parts(out, function.digest_size() as ffi::idx_t, "crypto digest") }?;
+    let out = unsafe { from_raw_parts(out, out_length, "crypto digest") }?;
 
     T::hash(provider, CryptoProviderHashInput { function, data }, out)
 }

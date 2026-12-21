@@ -57,12 +57,13 @@ fn hmac_callback<T: CryptoProviderHmacCallbacks>(
     out: *mut u8,
 ) -> Result<()> {
     let function = HashFunction::try_from(function)?;
+    let out_length = function.digest_size()? as ffi::idx_t;
     // SAFETY: DuckDB passes the provider's user data, a key, the input and a digest-sized output, valid
     // during the call.
     let provider: &T = unsafe { from_raw_parts(user_data, 1, USER_DATA) }?;
     let key = unsafe { from_raw_parts(key, key_length, "crypto key") }?;
     let data = unsafe { from_raw_parts(in_, in_length, "crypto input") }?;
-    let out = unsafe { from_raw_parts(out, function.digest_size() as ffi::idx_t, "crypto MAC") }?;
+    let out = unsafe { from_raw_parts(out, out_length, "crypto MAC") }?;
 
     T::hmac(provider, CryptoProviderHmacInput { function, key, data }, out)
 }

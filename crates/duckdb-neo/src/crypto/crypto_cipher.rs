@@ -91,12 +91,13 @@ impl CryptoCipher {
     /// Start the stream, once. AES-GCM takes a 12-byte IV and optional AAD, AES-CTR a 16-byte IV and no AAD.
     pub fn init(&mut self, iv: impl AsRef<[u8]>, aad: impl AsRef<[u8]>) -> Result<()> {
         let (iv, aad) = (iv.as_ref(), aad.as_ref());
+        let aad_ptr = if aad.is_empty() { std::ptr::null() } else { aad.as_ptr() };
         check_api_call!(
             ffi::duckdb_v2_crypto_cipher_init,
             self.raw(),
             iv.as_ptr(),
             iv.len() as ffi::idx_t,
-            aad.as_ptr(),
+            aad_ptr,
             aad.len() as ffi::idx_t
         )
     }

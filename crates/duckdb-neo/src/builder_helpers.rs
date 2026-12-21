@@ -196,13 +196,15 @@ pub(crate) trait CallbackData: Sized {
 }
 
 impl<T> CallbackData for Option<&T> {
-    unsafe fn from_raw_parts(ptr: *mut c_void, _: usize, _: &'static str) -> Result<Self> {
+    unsafe fn from_raw_parts(ptr: *mut c_void, len: usize, _: &'static str) -> Result<Self> {
+        debug_assert_eq!(len, 1, "a reference views one value");
         Ok(unsafe { (ptr as *const T).as_ref() })
     }
 }
 
 impl<T> CallbackData for Option<&mut T> {
-    unsafe fn from_raw_parts(ptr: *mut c_void, _: usize, _: &'static str) -> Result<Self> {
+    unsafe fn from_raw_parts(ptr: *mut c_void, len: usize, _: &'static str) -> Result<Self> {
+        debug_assert_eq!(len, 1, "a reference views one value");
         Ok(unsafe { (ptr as *mut T).as_mut() })
     }
 }

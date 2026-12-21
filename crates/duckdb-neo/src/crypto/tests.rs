@@ -7,10 +7,8 @@ use crate::{
     Parameters, Result,
     connection::Connection,
     environment::{Environment, StorageLocation},
-    error::{DuckDBError, Error, check_api_call},
-    ffi,
+    error::{DuckDBError, Error},
     instance::{AttachBuilder, Instance, InstanceBuilder},
-    raw::RawExt,
 };
 
 use super::*;
@@ -105,7 +103,7 @@ impl CryptoProviderCallbacks for XorProvider {
 
 impl CryptoProviderHashCallbacks for XorProvider {
     fn hash(&self, input: CryptoProviderHashInput<'_>, out: &mut [u8]) -> Result<()> {
-        assert_eq!(out.len(), input.function().digest_size());
+        assert_eq!(out.len(), input.function().digest_size().unwrap());
         self.0.hash_calls.fetch_add(1, Ordering::SeqCst);
         out.fill(0x11);
         Ok(())
@@ -114,7 +112,7 @@ impl CryptoProviderHashCallbacks for XorProvider {
 
 impl CryptoProviderHmacCallbacks for XorProvider {
     fn hmac(&self, input: CryptoProviderHmacInput<'_>, out: &mut [u8]) -> Result<()> {
-        assert_eq!(out.len(), input.function().digest_size());
+        assert_eq!(out.len(), input.function().digest_size().unwrap());
         assert_eq!(input.key(), b"k");
         assert_eq!(input.data(), b"data");
         self.0.hmac_calls.fetch_add(1, Ordering::SeqCst);
@@ -154,38 +152,6 @@ fn apply(cipher: &mut impl Cipher, input: &[u8]) -> Result<Vec<u8>> {
     cipher.update(first_in, first_out)?;
     cipher.update(second_in, second_out)?;
     Ok(output)
-}
-
-fn hash(instance: &Instance, function: HashFunction, data: &[u8]) -> Result<Vec<u8>> {
-    let mut digest = [0_u8; 32];
-    let length: ffi::idx_t = check_api_call!(
-        ffi::duckdb_v2_crypto_hash,
-        instance.raw(),
-        function.into(),
-        data.as_ptr(),
-        data.len() as ffi::idx_t,
-        digest.as_mut_ptr(),
-        digest.len() as ffi::idx_t,
-        RET
-    )?;
-    Ok(digest[..length as usize].to_vec())
-}
-
-fn hmac(instance: &Instance, function: HashFunction, key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
-    let mut mac = [0_u8; 32];
-    let length: ffi::idx_t = check_api_call!(
-        ffi::duckdb_v2_crypto_hmac,
-        instance.raw(),
-        function.into(),
-        key.as_ptr(),
-        key.len() as ffi::idx_t,
-        data.as_ptr(),
-        data.len() as ffi::idx_t,
-        mac.as_mut_ptr(),
-        mac.len() as ffi::idx_t,
-        RET
-    )?;
-    Ok(mac[..length as usize].to_vec())
 }
 
 fn query_string(conn: &Connection, sql: &str) -> Result<Option<String>> {
@@ -308,28 +274,21 @@ fn test_hash_hmac_and_random() -> Result<()> {
     let (_env, instance, stats) = setup()?;
 
     // Declared functions go to the provider, the others to the built-in implementation.
-    assert_eq!(hash(&instance, HashFunction::Sha256, b"abc")?, [0x11; 32]);
-    assert_eq!(hash(&instance, HashFunction::Sha256, &[])?, [0x11; 32]);
+    assert_eq!(instance.crypto().hash(HashFunction::Sha256, b"abc")?, [0x11; 32]);
+    assert_eq!(instance.crypto().hash(HashFunction::Sha256, &[])?, [0x11; 32]);
     assert_eq!(
-        hash(&instance, HashFunction::Md5, b"abc")?,
+        instance.crypto().hash(HashFunction::Md5, b"abc")?,
         [
             0x90, 0x01, 0x50, 0x98, 0x3c, 0xd2, 0x4f, 0xb0, 0xd6, 0x96, 0x3f, 0x7d, 0x28, 0xe1, 0x7f, 0x72
         ]
     );
     assert_eq!(stats.hash_calls.load(Ordering::SeqCst), 2);
 
-    assert_eq!(hmac(&instance, HashFunction::Sha1, b"k", b"data")?, [0x22; 20]);
-    assert_eq!(hmac(&instance, HashFunction::Sha256, b"k", b"data")?.len(), 32);
+    assert_eq!(instance.crypto().hmac(HashFunction::Sha1, b"k", b"data")?, [0x22; 20]);
+    assert_eq!(instance.crypto().hmac(HashFunction::Sha256, b"k", b"data")?.len(), 32);
     assert_eq!(stats.hmac_calls.load(Ordering::SeqCst), 1);
 
-    let mut random = [0_u8; 8];
-    check_api_call!(
-        ffi::duckdb_v2_crypto_random_bytes,
-        instance.raw(),
-        random.as_mut_ptr(),
-        random.len() as ffi::idx_t
-    )?;
-    assert_eq!(random, [0x5A; 8]);
+    assert_eq!(instance.crypto().random_bytes(8)?, [0x5A; 8]);
     assert_eq!(stats.random_calls.load(Ordering::SeqCst), 1);
 
     // SQL hashes through the provider as well.
@@ -397,7 +356,7 @@ fn test_registration_rules() -> Result<()> {
     let plain = Arc::new(Stats::default());
     CryptoProviderBuilder::new(XorProvider(plain.clone())).register(&other)?;
     assert_eq!(
-        hash(&other, HashFunction::Sha256, b"abc")?[..4],
+        other.crypto().hash(HashFunction::Sha256, b"abc")?[..4],
         [0xba, 0x78, 0x16, 0xbf]
     );
     assert_eq!(plain.hash_calls.load(Ordering::SeqCst), 0);
@@ -415,12 +374,9 @@ const HASH_FUNCTIONS: [HashFunction; 3] = [HashFunction::Md5, HashFunction::Sha1
 fn test_hash_digest_size() -> Result<()> {
     let sizes = HASH_FUNCTIONS
         .into_iter()
-        .map(hash_digest_size)
+        .map(HashFunction::digest_size)
         .collect::<Result<Vec<_>>>()?;
     assert_eq!(sizes, [16, 20, 32]);
-    for function in HASH_FUNCTIONS {
-        assert_eq!(hash_digest_size(function)?, function.digest_size());
-    }
     Ok(())
 }
 
@@ -429,9 +385,9 @@ fn test_built_in_support() -> Result<()> {
     let env = Environment::new()?;
     let instance = open_instance(&env)?;
     for function in HASH_FUNCTIONS {
-        assert!(supports_hash(&instance, function)?, "{function:?}");
+        assert!(instance.crypto().supports_hash(function)?, "{function:?}");
         assert_eq!(
-            supports_hmac(&instance, function)?,
+            instance.crypto().supports_hmac(function)?,
             function == HashFunction::Sha256,
             "{function:?}"
         );
@@ -443,17 +399,17 @@ fn test_built_in_support() -> Result<()> {
 fn test_provider_adds_support() -> Result<()> {
     let (_env, instance, _stats) = setup()?;
     // The provider serves HMAC-SHA1, the built-in fallback HMAC-SHA256.
-    assert!(supports_hmac(&instance, HashFunction::Sha1)?);
-    assert!(supports_hmac(&instance, HashFunction::Sha256)?);
-    assert!(!supports_hmac(&instance, HashFunction::Md5)?);
+    assert!(instance.crypto().supports_hmac(HashFunction::Sha1)?);
+    assert!(instance.crypto().supports_hmac(HashFunction::Sha256)?);
+    assert!(!instance.crypto().supports_hmac(HashFunction::Md5)?);
     for function in HASH_FUNCTIONS {
-        assert!(supports_hash(&instance, function)?, "{function:?}");
+        assert!(instance.crypto().supports_hash(function)?, "{function:?}");
     }
 
     // A provider without `with_hmac` adds nothing.
     let env = Environment::new()?;
     let other = open_instance(&env)?;
     CryptoProviderBuilder::new(XorProvider(Arc::default())).register(&other)?;
-    assert!(!supports_hmac(&other, HashFunction::Sha1)?);
+    assert!(!other.crypto().supports_hmac(HashFunction::Sha1)?);
     Ok(())
 }
