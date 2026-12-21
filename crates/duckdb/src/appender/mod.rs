@@ -3,7 +3,7 @@ use std::{ffi::c_void, fmt, os::raw::c_char};
 
 use crate::{
     Error,
-    error::{error_from_appender_code, result_from_duckdb_appender},
+    error::{duckdb_failure_from_message, error_from_appender_code, result_from_duckdb_appender},
     types::{
         OwnedDuckValue, ToSql, ToSqlOutput, create_owned_container, is_owned_container, to_duckdb_hugeint,
         to_duckdb_uhugeint, value_ref_from_value,
@@ -158,6 +158,12 @@ impl Appender<'_> {
             .collect::<Result<Vec<ToSqlOutput<'_>>>>()?;
 
         let containers = self.prepare_owned_containers(&values)?;
+
+        // After all active columns are bound, ending the row would buffer it
+        // even if binding an excess value failed.
+        if !self.app.is_null() && values.len() as ffi::idx_t > unsafe { ffi::duckdb_appender_column_count(self.app) } {
+            return Err(duckdb_failure_from_message("Too many appends for chunk!"));
+        }
 
         if let Err(err) = self.bind_parameter_values(&values, containers) {
             // A failed bind can leave DuckDB with a partial row. End the row
@@ -831,6 +837,51 @@ mod test {
         let count: i64 = db.query_row("SELECT count(*) FROM foo", [], |row| row.get(0))?;
         assert_eq!(count, 2);
 
+        Ok(())
+    }
+
+    #[test]
+    fn test_append_row_rejects_excess_parameters() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch("CREATE TABLE foo(a INTEGER, b INTEGER)")?;
+
+        let mut app = db.appender("foo")?;
+        app.append_row([1, 2])?;
+        assert!(matches!(
+            app.append_row([3, 4, 5]),
+            Err(Error::DuckDBFailure(_, Some(msg))) if msg.contains("Too many appends")
+        ));
+        app.append_row([6, 7])?;
+        app.flush()?;
+
+        let rows: Vec<(i32, i32)> = db
+            .prepare("SELECT a, b FROM foo ORDER BY a")?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_>>()?;
+        assert_eq!(rows, vec![(1, 2), (6, 7)]);
+        Ok(())
+    }
+
+    #[test]
+    fn test_append_row_rejects_excess_parameters_with_columns() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch("CREATE TABLE foo(a INTEGER DEFAULT 42, b INTEGER)")?;
+
+        let mut app = db.appender_with_columns("foo", &["b"])?;
+        assert!(matches!(
+            app.append_row([1, 2]),
+            Err(Error::DuckDBFailure(_, Some(msg))) if msg.contains("Too many appends")
+        ));
+        app.flush()?;
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM foo", [], |row| row.get::<_, i64>(0))?,
+            0
+        );
+
+        app.append_row([3])?;
+        app.flush()?;
+        let row = db.query_row("SELECT a, b FROM foo", [], |row| <(i32, i32)>::try_from(row))?;
+        assert_eq!(row, (42, 3));
         Ok(())
     }
 
