@@ -451,9 +451,9 @@ pub struct TableFunctionBuilder<T: TableFunctionCallbacks> {
 
 impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
     /// Create a builder from a name, signature, and callback implementation.
-    pub fn new(name: &str, signature: SignatureBuilder, implementation: T) -> Self {
+    pub fn new(name: impl Into<String>, signature: SignatureBuilder, implementation: T) -> Self {
         TableFunctionBuilder {
-            name: name.to_string(),
+            name: name.into(),
             signature,
             user_data: OpaqueHandle::new(implementation),
             properties: HashMap::new(),

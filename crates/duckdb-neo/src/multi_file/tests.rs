@@ -366,7 +366,7 @@ fn test_multi_file_function_errors() -> Result<()> {
         ("read_kv_path", (0, &[0][..]), "out of range for a field of type BIGINT"),
     ] {
         TableFunctionBuilder::new(
-            &format!("{name}_file"),
+            format!("{name}_file"),
             SignatureBuilder::new().param(FunctionParameter::new::<String>("file")),
             KvReader {
                 extra_identifier: Some(extra_identifier),

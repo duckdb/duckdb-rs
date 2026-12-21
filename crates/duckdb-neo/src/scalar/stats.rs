@@ -71,6 +71,16 @@ impl<'a, T: ScalarCallbacks + ?Sized> ScalarStatsInput<'a, T> {
         // SAFETY: valid until the callback returns, which `'a` cannot outlive.
         .map(|handle| unsafe { Stats::from_raw(handle) })
     }
+
+    /// Replace the result statistics with the bounds of the declared monotonicity, discarding earlier narrowing.
+    /// Returns `false`, changing nothing, if an argument is unbounded, its monotonicity unknown, or a bound gives NULL.
+    pub fn propagate_monotone_bounds(&self) -> Result<bool> {
+        check_api_call!(
+            ffi::duckdb_v2_scalar_function_stats_propagate_monotone_bounds,
+            self.info,
+            RET
+        )
+    }
 }
 
 fn stats_callback<T: ScalarStatsCallbacks>(
