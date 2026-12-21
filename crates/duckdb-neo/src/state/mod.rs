@@ -5,7 +5,10 @@
 //! the connection they run on. Keys are case-sensitive and shared by everything on the connection,
 //! DuckDB's own extensions included: prefix them with the extension name, e.g. `my_extension.session`.
 //!
-//! A state may hook into the queries, transactions and profiles of its connection, see [`StateInitBuilder`].
+//! The type of a state's data is only checked for states this crate created. Reading a state that other code created
+//! through the C API under the same key is undefined behavior.
+//!
+//! A state may hook into the queries, transactions and profiles of its connection, see [`StateBuilder`].
 
 use std::{
     ffi::{c_char, c_void},
@@ -168,7 +171,7 @@ impl<'conn> State<'conn> {
             args = (context, user_data: *mut c_void, state: ffi::duckdb_v2_context_state_handle),
             exec = init_callback,
         };
-        // SAFETY: `init_callback` takes the `Option<StateInitBuilder>` passed with it, which outlives the call.
+        // SAFETY: `init_callback` takes the `Option<StateBuilder>` passed with it, which outlives the call.
         let data = unsafe {
             self.handle
                 .get_or_create_state_raw(key, trampoline, (&raw mut init).cast())
@@ -185,37 +188,37 @@ impl<'conn> State<'conn> {
     }
 }
 
-/// Runs when a query starts, enabled with [`StateInitBuilder::with_query_begin`].
+/// Runs when a query starts, enabled with [`StateBuilder::with_query_begin`].
 pub trait StateQueryBeginCallbacks: Send + Sync + 'static {
     /// Called before any of the query runs. An error fails the query, which still ends: the query end hooks run.
     fn query_begin(&self, context: &Context) -> Result<()>;
 }
 
-/// Runs when a query ends, enabled with [`StateInitBuilder::with_query_end`].
+/// Runs when a query ends, enabled with [`StateBuilder::with_query_end`].
 pub trait StateQueryEndCallbacks: Send + Sync + 'static {
     /// Called with the error of the query if it failed or was cancelled. An error of the hook is dropped.
     fn query_end(&self, context: &Context, error: Option<&str>) -> Result<()>;
 }
 
-/// Runs when a transaction starts, enabled with [`StateInitBuilder::with_transaction_begin`].
+/// Runs when a transaction starts, enabled with [`StateBuilder::with_transaction_begin`].
 pub trait StateTransactionBeginCallbacks: Send + Sync + 'static {
     /// An error fails the statement starting the transaction and rolls the transaction back.
     fn transaction_begin(&self, context: &Context) -> Result<()>;
 }
 
-/// Runs after a transaction committed, enabled with [`StateInitBuilder::with_transaction_commit`].
+/// Runs after a transaction committed, enabled with [`StateBuilder::with_transaction_commit`].
 pub trait StateTransactionCommitCallbacks: Send + Sync + 'static {
     /// An error of the hook is dropped.
     fn transaction_commit(&self, context: &Context) -> Result<()>;
 }
 
-/// Runs after a transaction was rolled back, enabled with [`StateInitBuilder::with_transaction_rollback`].
+/// Runs after a transaction was rolled back, enabled with [`StateBuilder::with_transaction_rollback`].
 pub trait StateTransactionRollbackCallbacks: Send + Sync + 'static {
     /// Called also for a transaction whose commit failed. An error of the hook is dropped.
     fn transaction_rollback(&self, context: &Context) -> Result<()>;
 }
 
-/// Adds to the profile of a query, enabled with [`StateInitBuilder::with_profiling`].
+/// Adds to the profile of a query, enabled with [`StateBuilder::with_profiling`].
 pub trait StateProfilingCallbacks: Send + Sync + 'static {
     /// Called when the text profile of a query is written, as `EXPLAIN ANALYZE` does.
     /// An error of the hook is dropped.
@@ -249,11 +252,12 @@ pub struct StateBuilder<T, F> {
 
 impl<T, F> std::fmt::Debug for StateBuilder<T, F> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("StateInitBuilder").finish_non_exhaustive()
+        f.debug_struct("StateBuilder").finish_non_exhaustive()
     }
 }
 
 impl<T: Send + Sync + 'static, F: FnOnce(&Context) -> Result<T>> StateBuilder<T, F> {
+    /// Set up a state whose data `init` creates, without hooks.
     pub fn new(init: F) -> Self {
         StateBuilder {
             init,
@@ -393,48 +397,36 @@ fn register<F: StateInit>(
 ) -> Result<()> {
     let data = builder.init.init(context)?;
     let hooks = builder.hooks;
-    if hooks.query_begin.is_some() {
-        check_api_call!(
-            ffi::duckdb_v2_context_state_set_query_begin_callback,
-            state,
-            hooks.query_begin
-        )?;
-    }
-    if hooks.query_end.is_some() {
-        check_api_call!(
-            ffi::duckdb_v2_context_state_set_query_end_callback,
-            state,
-            hooks.query_end
-        )?;
-    }
-    if hooks.transaction_begin.is_some() {
-        check_api_call!(
-            ffi::duckdb_v2_context_state_set_transaction_begin_callback,
-            state,
-            hooks.transaction_begin
-        )?;
-    }
-    if hooks.transaction_commit.is_some() {
-        check_api_call!(
-            ffi::duckdb_v2_context_state_set_transaction_commit_callback,
-            state,
-            hooks.transaction_commit
-        )?;
-    }
-    if hooks.transaction_rollback.is_some() {
-        check_api_call!(
-            ffi::duckdb_v2_context_state_set_transaction_rollback_callback,
-            state,
-            hooks.transaction_rollback
-        )?;
-    }
-    if hooks.profiling.is_some() {
-        check_api_call!(
-            ffi::duckdb_v2_context_state_set_profiling_callback,
-            state,
-            hooks.profiling
-        )?;
-    }
+    check_api_call!(
+        ffi::duckdb_v2_context_state_set_query_begin_callback,
+        state,
+        hooks.query_begin
+    )?;
+    check_api_call!(
+        ffi::duckdb_v2_context_state_set_query_end_callback,
+        state,
+        hooks.query_end
+    )?;
+    check_api_call!(
+        ffi::duckdb_v2_context_state_set_transaction_begin_callback,
+        state,
+        hooks.transaction_begin
+    )?;
+    check_api_call!(
+        ffi::duckdb_v2_context_state_set_transaction_commit_callback,
+        state,
+        hooks.transaction_commit
+    )?;
+    check_api_call!(
+        ffi::duckdb_v2_context_state_set_transaction_rollback_callback,
+        state,
+        hooks.transaction_rollback
+    )?;
+    check_api_call!(
+        ffi::duckdb_v2_context_state_set_profiling_callback,
+        state,
+        hooks.profiling
+    )?;
     check_api_call!(
         ffi::duckdb_v2_context_state_set_user_data,
         state,
@@ -447,7 +439,7 @@ fn init_callback<F: StateInit>(
     user_data: *mut c_void,
     state: ffi::duckdb_v2_context_state_handle,
 ) -> Result<()> {
-    // SAFETY: `get_or_create` passes its `Option<StateInitBuilder>`, borrowed for the duration of the call.
+    // SAFETY: `get_or_create` passes its `Option<StateBuilder>`, borrowed for the duration of the call.
     let init = unsafe { user_data.cast::<Option<StateBuilder<F::Data, F>>>().as_mut() }
         .ok_or_else(|| Error::internal("connection state init without a builder"))?
         .take()

@@ -4,6 +4,9 @@
 //! as the cache is shared by everything on the instance. Obtain the cache with
 //! [`Instance::object_cache`](crate::instance::Instance::object_cache) or
 //! [`Context::object_cache`](crate::connection::Context::object_cache).
+//!
+//! The type of an entry's data is only checked for entries this crate created. Reading an entry that other code
+//! created through the C API under the same type and key is undefined behavior.
 
 use std::ffi::c_void;
 use std::marker::PhantomData;
@@ -23,6 +26,11 @@ pub struct ObjectCache<'conn> {
     pub(crate) handle: ffi::duckdb_v2_object_cache_handle,
     pub(crate) conn: PhantomData<&'conn ()>,
 }
+
+// SAFETY: the handle points to the instance's cache, which locks its own state and outlives `'conn`.
+unsafe impl Send for ObjectCache<'_> {}
+// SAFETY: as above.
+unsafe impl Sync for ObjectCache<'_> {}
 
 /// A hold on the data of a cache entry, like an [`Arc`](std::sync::Arc).
 ///
@@ -96,7 +104,7 @@ unsafe extern "C" fn create_callback<T: Send + Sync + 'static, F: FnOnce() -> Re
             // SAFETY: DuckDB hands out valid slots for the duration of the callback.
             unsafe {
                 data.write(into_stored_opaque(created));
-                size_bytes.write(size_of::<T>() as u64);
+                size_bytes.write(size_of::<T>() as ffi::idx_t);
             }
             Ok(())
         },
@@ -112,11 +120,11 @@ impl ObjectCache<'_> {
             ffi::duckdb_v2_object_cache_put,
             self.raw(),
             object_type.as_ptr().cast(),
-            object_type.len() as u64,
+            object_type.len() as ffi::idx_t,
             key.as_ptr().cast(),
-            key.len() as u64,
+            key.len() as ffi::idx_t,
             &mut into_stored_opaque(data),
-            size_of::<T>() as u64,
+            size_of::<T>() as ffi::idx_t,
         )
     }
 
@@ -126,9 +134,9 @@ impl ObjectCache<'_> {
             ffi::duckdb_v2_object_cache_delete,
             self.raw(),
             object_type.as_ptr().cast(),
-            object_type.len() as u64,
+            object_type.len() as ffi::idx_t,
             key.as_ptr().cast(),
-            key.len() as u64
+            key.len() as ffi::idx_t
         )
     }
 
@@ -139,16 +147,16 @@ impl ObjectCache<'_> {
             ffi::duckdb_v2_object_cache_get,
             self.raw(),
             object_type.as_ptr().cast(),
-            object_type.len() as u64,
+            object_type.len() as ffi::idx_t,
             key.as_ptr().cast(),
-            key.len() as u64,
+            key.len() as ffi::idx_t,
             RET
         )
         .and_then(|handle| CacheEntry::from_handle(handle, object_type, key))
     }
 
     /// Look up the entry under the type and key, creating it as [`put`](Self::put) does if there is none; like `get`,
-    /// fails on another type than `T`. Racing callers wait for the one running `create`, so it must not use the cache.
+    /// fails on another type than `T`. Racing callers wait for `create`, which deadlocks if it waits on this entry.
     pub fn get_or_create<T: Send + Sync + 'static, F: FnOnce() -> Result<T>>(
         &self,
         object_type: &str,
@@ -160,9 +168,9 @@ impl ObjectCache<'_> {
             ffi::duckdb_v2_object_cache_get_or_create,
             self.raw(),
             object_type.as_ptr().cast(),
-            object_type.len() as u64,
+            object_type.len() as ffi::idx_t,
             key.as_ptr().cast(),
-            key.len() as u64,
+            key.len() as ffi::idx_t,
             Some(create_callback::<T, F>),
             (&mut create as *mut Option<F>).cast::<c_void>(),
             RET
@@ -270,14 +278,14 @@ mod tests {
     fn test_get_or_create_races_on_one_key() -> Result<()> {
         const THREADS: usize = 8;
         let (_env, instance) = open()?;
+        let cache = instance.object_cache()?;
         let calls = AtomicUsize::new(0);
         let barrier = Barrier::new(THREADS);
         let values = std::thread::scope(|scope| {
             let handles: Vec<_> = (0..THREADS)
                 .map(|thread| {
-                    let (instance, calls, barrier) = (&instance, &calls, &barrier);
+                    let (cache, calls, barrier) = (&cache, &calls, &barrier);
                     scope.spawn(move || -> Result<usize> {
-                        let cache = instance.object_cache()?;
                         barrier.wait();
                         let entry = cache.get_or_create(TYPE, "shared", || {
                             calls.fetch_add(1, Ordering::SeqCst);
