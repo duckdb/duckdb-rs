@@ -140,6 +140,10 @@ fn test_update_needs_equal_lengths() -> Result<()> {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "bundled-cmake-httpfs",
+    ignore = "linked httpfs registers its own crypto provider"
+)]
 fn test_encrypting_needs_a_secure_provider() -> Result<()> {
     let env = Environment::new()?;
     let instance = open_instance(&env)?;

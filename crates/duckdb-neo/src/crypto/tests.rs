@@ -122,7 +122,7 @@ impl CryptoProviderHmacCallbacks for XorProvider {
 }
 
 /// An instance without autoloaded extensions: probing its crypto provider would otherwise install and
-/// load httpfs, whose provider takes the slot.
+/// load httpfs, whose provider takes the slot. A linked httpfs takes it at startup regardless.
 pub(super) fn open_instance(env: &Environment) -> Result<Instance> {
     let instance = InstanceBuilder::new()
         .option("autoinstall_known_extensions", "false")
@@ -161,6 +161,10 @@ fn query_string(conn: &Connection, sql: &str) -> Result<Option<String>> {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "bundled-cmake-httpfs",
+    ignore = "linked httpfs registers its own crypto provider"
+)]
 fn test_gcm_round_trip() -> Result<()> {
     let (_env, instance, stats) = setup()?;
     let iv = [5_u8; 12];
@@ -191,6 +195,10 @@ fn test_gcm_round_trip() -> Result<()> {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "bundled-cmake-httpfs",
+    ignore = "linked httpfs registers its own crypto provider"
+)]
 fn test_ctr_has_no_tag() -> Result<()> {
     let (_env, instance, stats) = setup()?;
     let iv = [3_u8; 16];
@@ -216,6 +224,10 @@ fn test_ctr_has_no_tag() -> Result<()> {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "bundled-cmake-httpfs",
+    ignore = "linked httpfs registers its own crypto provider"
+)]
 fn test_raw_cipher_reaches_provider() -> Result<()> {
     let (_env, instance, stats) = setup()?;
 
@@ -240,6 +252,10 @@ fn test_raw_cipher_reaches_provider() -> Result<()> {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "bundled-cmake-httpfs",
+    ignore = "linked httpfs registers its own crypto provider"
+)]
 fn test_callback_errors_and_panics_surface() -> Result<()> {
     let (_env, instance, stats) = setup()?;
     let iv = [5_u8; 12];
@@ -270,6 +286,10 @@ fn test_callback_errors_and_panics_surface() -> Result<()> {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "bundled-cmake-httpfs",
+    ignore = "linked httpfs registers its own crypto provider"
+)]
 fn test_hash_hmac_and_random() -> Result<()> {
     let (_env, instance, stats) = setup()?;
 
@@ -299,6 +319,10 @@ fn test_hash_hmac_and_random() -> Result<()> {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "bundled-cmake-httpfs",
+    ignore = "linked httpfs registers its own crypto provider"
+)]
 fn test_encrypted_database_round_trip() -> Result<()> {
     let (_env, instance, stats) = setup()?;
     let conn = instance.connect()?;
@@ -338,6 +362,10 @@ fn test_encrypted_database_round_trip() -> Result<()> {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "bundled-cmake-httpfs",
+    ignore = "linked httpfs registers its own crypto provider"
+)]
 fn test_registration_rules() -> Result<()> {
     let (_env, instance, stats) = setup()?;
 
@@ -365,6 +393,27 @@ fn test_registration_rules() -> Result<()> {
     drop(other);
     assert!(plain.provider_dropped.load(Ordering::SeqCst));
     assert!(!stats.provider_dropped.load(Ordering::SeqCst));
+    Ok(())
+}
+
+#[test]
+#[cfg(feature = "bundled-cmake-httpfs")]
+fn test_linked_httpfs_takes_the_provider_slot() -> Result<()> {
+    let env = Environment::new()?;
+    let instance = open_instance(&env)?;
+    let rejected = Arc::new(Stats::default());
+    let error = CryptoProviderBuilder::new(XorProvider(rejected.clone()))
+        .register(&instance)
+        .unwrap_err();
+    assert_eq!(error.code, DuckDBError::InputInvalid);
+    assert!(error.message.contains("already registered"), "{}", error.message);
+    assert!(rejected.provider_dropped.load(Ordering::SeqCst));
+
+    // Its provider is secure, so encrypting needs no opt-in.
+    assert_eq!(instance.crypto().random_bytes(16)?.len(), 16);
+    let mut encrypt = AesGcm::<Encrypt>::new(&instance, &KEY, &[5; 12], &[])?;
+    apply(&mut encrypt, b"data")?;
+    encrypt.finalize()?;
     Ok(())
 }
 
@@ -396,6 +445,10 @@ fn test_built_in_support() -> Result<()> {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "bundled-cmake-httpfs",
+    ignore = "linked httpfs registers its own crypto provider"
+)]
 fn test_provider_adds_support() -> Result<()> {
     let (_env, instance, _stats) = setup()?;
     // The provider serves HMAC-SHA1, the built-in fallback HMAC-SHA256.
