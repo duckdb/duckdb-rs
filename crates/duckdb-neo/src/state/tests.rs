@@ -39,14 +39,14 @@ fn test_get_or_create_runs_once() -> Result<()> {
     let mut calls = 0;
     let first = state.get_or_create(
         KEY,
-        StateInitBuilder::new(|_| {
+        StateBuilder::new(|_| {
             calls += 1;
             Ok(7_u64)
         }),
     )?;
     let second = state.get_or_create(
         KEY,
-        StateInitBuilder::new(|_| {
+        StateBuilder::new(|_| {
             calls += 1;
             Ok(0_u64)
         }),
@@ -62,7 +62,7 @@ fn test_get_or_create_runs_once() -> Result<()> {
 fn test_type_mismatch_is_an_error() -> Result<()> {
     let (_env, conn) = open()?;
     let state = conn.state();
-    state.get_or_create(KEY, StateInitBuilder::new(|_| Ok(1_u32)))?;
+    state.get_or_create(KEY, StateBuilder::new(|_| Ok(1_u32)))?;
 
     let error = state.get::<u64>(KEY).unwrap_err();
     assert_eq!(error.code, DuckDBError::InputInvalid);
@@ -70,9 +70,7 @@ fn test_type_mismatch_is_an_error() -> Result<()> {
         error.message,
         "connection state 'duckdb_neo.test' does not hold a `u64`"
     );
-    let error = state
-        .get_or_create(KEY, StateInitBuilder::new(|_| Ok(1_i32)))
-        .unwrap_err();
+    let error = state.get_or_create(KEY, StateBuilder::new(|_| Ok(1_i32))).unwrap_err();
     assert_eq!(error.code, DuckDBError::InputInvalid);
     assert_eq!(state.get::<u32>(KEY)?, Some(&1));
     Ok(())
@@ -84,7 +82,7 @@ fn test_remove_and_connection_drop_release_data() -> Result<()> {
     let drops = Arc::new(AtomicUsize::new(0));
     let state = conn.state();
 
-    state.get_or_create(KEY, StateInitBuilder::new(|_| Ok(Tracked(drops.clone()))))?;
+    state.get_or_create(KEY, StateBuilder::new(|_| Ok(Tracked(drops.clone()))))?;
     // SAFETY: no reference to the state's data is kept.
     unsafe { state.remove(KEY) }?;
     assert_eq!(drops.load(Ordering::SeqCst), 1);
@@ -92,7 +90,7 @@ fn test_remove_and_connection_drop_release_data() -> Result<()> {
     // SAFETY: as above.
     unsafe { state.remove("never there") }?;
 
-    state.get_or_create(KEY, StateInitBuilder::new(|_| Ok(Tracked(drops.clone()))))?;
+    state.get_or_create(KEY, StateBuilder::new(|_| Ok(Tracked(drops.clone()))))?;
     drop(conn);
     assert_eq!(drops.load(Ordering::SeqCst), 2);
     Ok(())
@@ -103,12 +101,9 @@ fn test_states_belong_to_one_connection() -> Result<()> {
     let env = Environment::new()?;
     let instance = env.open(StorageLocation::InMemory)?;
     let (first, second) = (instance.connect()?, instance.connect()?);
-    first.state().get_or_create(KEY, StateInitBuilder::new(|_| Ok(1_u8)))?;
+    first.state().get_or_create(KEY, StateBuilder::new(|_| Ok(1_u8)))?;
     assert!(second.state().get::<u8>(KEY)?.is_none());
-    assert_eq!(
-        second.state().get_or_create(KEY, StateInitBuilder::new(|_| Ok(2_u8)))?,
-        &2
-    );
+    assert_eq!(second.state().get_or_create(KEY, StateBuilder::new(|_| Ok(2_u8)))?, &2);
     assert_eq!(first.state().get::<u8>(KEY)?, Some(&1));
     Ok(())
 }
@@ -119,21 +114,18 @@ fn test_failing_init_leaves_no_state() -> Result<()> {
     let state = conn.state();
 
     let error = state
-        .get_or_create::<u64, _>(
-            KEY,
-            StateInitBuilder::new(|_| Err(Error::invalid_input("cannot create"))),
-        )
+        .get_or_create::<u64, _>(KEY, StateBuilder::new(|_| Err(Error::invalid_input("cannot create"))))
         .unwrap_err();
     assert!(error.message.contains("cannot create"), "{error}");
     assert!(state.get::<u64>(KEY)?.is_none());
 
     let error = state
-        .get_or_create::<u64, _>(KEY, StateInitBuilder::new(|_| panic!("init panicked")))
+        .get_or_create::<u64, _>(KEY, StateBuilder::new(|_| panic!("init panicked")))
         .unwrap_err();
     assert!(error.message.contains("init panicked"), "{error}");
     assert!(state.get::<u64>(KEY)?.is_none());
 
-    assert_eq!(state.get_or_create(KEY, StateInitBuilder::new(|_| Ok(5_u64)))?, &5);
+    assert_eq!(state.get_or_create(KEY, StateBuilder::new(|_| Ok(5_u64)))?, &5);
     Ok(())
 }
 
@@ -142,10 +134,8 @@ fn test_init_may_use_state() -> Result<()> {
     let (_env, conn) = open()?;
     let value = conn.state().get_or_create(
         KEY,
-        StateInitBuilder::new(|context| {
-            let other = context
-                .state()
-                .get_or_create(OTHER, StateInitBuilder::new(|_| Ok(1_u64)))?;
+        StateBuilder::new(|context| {
+            let other = context.state().get_or_create(OTHER, StateBuilder::new(|_| Ok(1_u64)))?;
             Ok(*other + 1)
         }),
     )?;
@@ -162,7 +152,7 @@ impl PragmaExecCallbacks for ReadState {
         let state = context.state();
         let value = *state.get::<usize>(KEY)?.expect("created through the connection");
         self.0.store(value, Ordering::SeqCst);
-        state.get_or_create(OTHER, StateInitBuilder::new(|_| Ok(value * 2)))?;
+        state.get_or_create(OTHER, StateBuilder::new(|_| Ok(value * 2)))?;
         Ok(())
     }
 }
@@ -170,8 +160,7 @@ impl PragmaExecCallbacks for ReadState {
 #[test]
 fn test_context_and_connection_share_states() -> Result<()> {
     let (_env, conn) = open()?;
-    conn.state()
-        .get_or_create(KEY, StateInitBuilder::new(|_| Ok(3_usize)))?;
+    conn.state().get_or_create(KEY, StateBuilder::new(|_| Ok(3_usize)))?;
     let seen = Arc::new(AtomicUsize::new(0));
     PragmaFunctionBuilder::exec("rs_read_state", SignatureBuilder::new(), ReadState(seen.clone())).register(&conn)?;
     conn.execute("PRAGMA rs_read_state", Parameters::None)?;
@@ -234,7 +223,7 @@ fn test_raw_states() -> Result<()> {
     assert!(conn.get_state_raw(KEY)?.is_none());
 
     // The typed data of a state is behind its raw pointer too.
-    let typed = conn.state().get_or_create(KEY, StateInitBuilder::new(|_| Ok(1_u8)))?;
+    let typed = conn.state().get_or_create(KEY, StateBuilder::new(|_| Ok(1_u8)))?;
     assert!(!conn.get_state_raw(KEY)?.unwrap().is_null());
     assert_eq!(*typed, 1);
     Ok(())
@@ -306,8 +295,8 @@ impl StateProfilingCallbacks for Recorder {
     }
 }
 
-fn recording() -> StateInitBuilder<Recorder, impl FnOnce(&Context) -> Result<Recorder>> {
-    StateInitBuilder::new(|_| Ok(Recorder::default()))
+fn recording() -> StateBuilder<Recorder, impl FnOnce(&Context) -> Result<Recorder>> {
+    StateBuilder::new(|_| Ok(Recorder::default()))
         .with_query_begin()
         .with_query_end()
         .with_transaction_begin()
@@ -442,7 +431,7 @@ fn test_end_hook_failures_are_dropped() -> Result<()> {
     let (_env, conn) = open()?;
     let ends = conn.state().get_or_create(
         KEY,
-        StateInitBuilder::new(|_| Ok(FailingEnds::default()))
+        StateBuilder::new(|_| Ok(FailingEnds::default()))
             .with_query_end()
             .with_transaction_commit()
             .with_transaction_rollback()
@@ -482,7 +471,7 @@ fn test_profiling_adds_to_the_profile() -> Result<()> {
 fn test_hooks_of_existing_state_are_kept() -> Result<()> {
     let (_env, conn) = open()?;
     let state = conn.state();
-    let recorder = state.get_or_create(KEY, StateInitBuilder::new(|_| Ok(Recorder::default())))?;
+    let recorder = state.get_or_create(KEY, StateBuilder::new(|_| Ok(Recorder::default())))?;
     assert!(std::ptr::eq(state.get_or_create(KEY, recording())?, recorder));
     conn.execute("SELECT 1", Parameters::None)?;
     assert!(
@@ -514,7 +503,7 @@ fn test_hooks_see_the_state_and_stop_on_removal() -> Result<()> {
     let begins = Arc::new(AtomicUsize::new(0));
     let watched = conn.state().get_or_create(
         KEY,
-        StateInitBuilder::new(|_| {
+        StateBuilder::new(|_| {
             Ok(Watched {
                 begins: begins.clone(),
                 _tracked: Tracked(drops.clone()),

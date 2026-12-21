@@ -160,7 +160,7 @@ impl<'conn> State<'conn> {
     pub fn get_or_create<T: Send + Sync + 'static, F: FnOnce(&Context) -> Result<T>>(
         &self,
         key: &str,
-        init: StateInitBuilder<T, F>,
+        init: StateBuilder<T, F>,
     ) -> Result<&'conn T> {
         let mut init = Some(init);
         let trampoline: ffi::duckdb_v2_context_state_init_callback_fn = callback_trampoline! {
@@ -241,21 +241,21 @@ struct Hooks {
 ///
 /// Hooks also run for the queries DuckDB runs on behalf of another. Errors and panics of the hooks for events that
 /// cannot fail any longer, such as a commit, are dropped.
-pub struct StateInitBuilder<T, F> {
+pub struct StateBuilder<T, F> {
     init: F,
     hooks: Hooks,
     data: PhantomData<fn() -> T>,
 }
 
-impl<T, F> std::fmt::Debug for StateInitBuilder<T, F> {
+impl<T, F> std::fmt::Debug for StateBuilder<T, F> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("StateInitBuilder").finish_non_exhaustive()
     }
 }
 
-impl<T: Send + Sync + 'static, F: FnOnce(&Context) -> Result<T>> StateInitBuilder<T, F> {
+impl<T: Send + Sync + 'static, F: FnOnce(&Context) -> Result<T>> StateBuilder<T, F> {
     pub fn new(init: F) -> Self {
-        StateInitBuilder {
+        StateBuilder {
             init,
             hooks: Hooks::default(),
             data: PhantomData,
@@ -387,7 +387,7 @@ impl<T: Send + Sync + 'static, F: FnOnce(&Context) -> Result<T>> StateInit for F
 }
 
 fn register<F: StateInit>(
-    builder: StateInitBuilder<F::Data, F>,
+    builder: StateBuilder<F::Data, F>,
     context: &Context,
     state: ffi::duckdb_v2_context_state_handle,
 ) -> Result<()> {
@@ -448,7 +448,7 @@ fn init_callback<F: StateInit>(
     state: ffi::duckdb_v2_context_state_handle,
 ) -> Result<()> {
     // SAFETY: `get_or_create` passes its `Option<StateInitBuilder>`, borrowed for the duration of the call.
-    let init = unsafe { user_data.cast::<Option<StateInitBuilder<F::Data, F>>>().as_mut() }
+    let init = unsafe { user_data.cast::<Option<StateBuilder<F::Data, F>>>().as_mut() }
         .ok_or_else(|| Error::internal("connection state init without a builder"))?
         .take()
         .ok_or_else(|| Error::internal("connection state init called twice"))?;
