@@ -7,6 +7,7 @@ use crate::{
     connection::{Factory, HasFactory},
     error::{DuckDBError, check_api_call},
     ffi,
+    object_cache::ObjectCache,
 };
 use duckdb_loadable_macros::FromRaw;
 
@@ -55,6 +56,14 @@ impl Context {
             Err(error) if error.code == DuckDBError::RuntimeInterrupt => Ok(true),
             Err(error) => Err(error),
         }
+    }
+
+    /// Borrow the object cache of the instance the callback runs on.
+    pub fn object_cache<'conn>(&'conn self) -> Result<ObjectCache<'conn>> {
+        check_api_call!(ffi::duckdb_v2_context_get_object_cache, self.raw(), RET).map(|handle| ObjectCache {
+            handle,
+            conn: std::marker::PhantomData,
+        })
     }
 }
 

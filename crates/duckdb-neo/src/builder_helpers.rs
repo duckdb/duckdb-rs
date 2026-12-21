@@ -138,6 +138,29 @@ pub(crate) fn into_opaque<T>(value: T) -> ffi::duckdb_v2_opaque {
     }
 }
 
+/// Data stored behind an opaque pointer together with its type, which [`downcast_stored`] checks.
+pub(crate) struct Stored(Box<dyn Any + Send + Sync>);
+
+pub(crate) fn into_stored_opaque<T: Send + Sync + 'static>(value: T) -> ffi::duckdb_v2_opaque {
+    into_opaque(Stored(Box::new(value)))
+}
+
+/// Reads the `T` behind a pointer set from [`into_stored_opaque`], naming `source` when it holds none.
+///
+/// # Safety
+/// `ptr` must be NULL or point to a [`Stored`] that outlives `'a`.
+pub(crate) unsafe fn downcast_stored<'a, T: 'static>(
+    ptr: *mut c_void,
+    source: impl std::fmt::Display,
+) -> Result<&'a T> {
+    let stored = unsafe { ptr.cast::<Stored>().as_ref() }
+        .ok_or_else(|| Error::invalid_input(format!("{source} holds no data")))?;
+    stored
+        .0
+        .downcast_ref::<T>()
+        .ok_or_else(|| Error::invalid_input(format!("{source} does not hold a `{}`", std::any::type_name::<T>())))
+}
+
 pub(crate) fn into_opaque_eq<T: PartialEq>(value: T) -> ffi::duckdb_v2_opaque {
     ffi::duckdb_v2_opaque {
         equals: Some(equals_opaque::<T>),
@@ -274,6 +297,59 @@ macro_rules! callback_trampoline {
             $crate::builder_helpers::handle_unwind(
                 || -> $crate::Result<()> { $exec::<$generic>($($arg),*) },
                 err,
+            );
+        }
+
+        Some(trampoline::<$generic>)
+    }};
+    // A bare `context` in `args` marks where the context handle goes; `err = none` is for callbacks that cannot
+    // fail, whose errors and panics are dropped.
+    (
+        $generic:ident = $bound:path,
+        $(err = $no_err:ident,)?
+        args = ($($args:tt)*),
+        exec = $exec:ident $(,)?
+    ) => {
+        $crate::builder_helpers::callback_trampoline!(@munch [$generic, $bound, $exec, [$($no_err)?]] [] [] [] $($args)*)
+    };
+    (@munch $meta:tt [$($params:tt)*] [$($calls:tt)*] [] $context:ident $(, $($rest:tt)*)?) => {
+        $crate::builder_helpers::callback_trampoline!(
+            @munch $meta
+            [$($params)* $context: $crate::ffi::duckdb_v2_context_handle,]
+            [$($calls)* &$context,]
+            [$context]
+            $($($rest)*)?
+        )
+    };
+    (@munch $meta:tt [$($params:tt)*] [$($calls:tt)*] $found:tt $arg:ident: $arg_type:ty $(, $($rest:tt)*)?) => {
+        $crate::builder_helpers::callback_trampoline!(
+            @munch $meta [$($params)* $arg: $arg_type,] [$($calls)* $arg,] $found $($($rest)*)?
+        )
+    };
+    (@munch [$generic:ident, $bound:path, $exec:ident, []] [$($params:tt)*] [$($calls:tt)*] [$context:ident]) => {{
+        unsafe extern "C" fn trampoline<$generic: $bound>(
+            $($params)*
+            err: *mut $crate::ffi::duckdb_v2_error_info_handle,
+        ) {
+            $crate::builder_helpers::handle_unwind(
+                || -> $crate::Result<()> {
+                    let $context = unsafe { <$crate::connection::Context as $crate::raw::FromRaw>::from_raw($context) };
+                    $exec::<$generic>($($calls)*)
+                },
+                err,
+            );
+        }
+
+        Some(trampoline::<$generic>)
+    }};
+    (@munch [$generic:ident, $bound:path, $exec:ident, [none]] [$($params:tt)*] [$($calls:tt)*] [$context:ident]) => {{
+        unsafe extern "C" fn trampoline<$generic: $bound>($($params)*) {
+            $crate::builder_helpers::handle_unwind(
+                || -> $crate::Result<()> {
+                    let $context = unsafe { <$crate::connection::Context as $crate::raw::FromRaw>::from_raw($context) };
+                    $exec::<$generic>($($calls)*)
+                },
+                ::std::ptr::null_mut(),
             );
         }
 

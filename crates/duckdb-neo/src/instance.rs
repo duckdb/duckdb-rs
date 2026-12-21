@@ -14,6 +14,7 @@ use crate::{
     environment::{Environment, EnvironmentHandle, StorageLocation},
     error::check_api_call_no_err,
     ffi, ffi_str,
+    object_cache::ObjectCache,
     raw::RawExt,
 };
 
@@ -417,6 +418,14 @@ impl Instance {
     /// Access global instance configuration; writes to the session scope return an error.
     pub fn config(&self) -> Result<Config<'_>> {
         check_api_call!(ffi::duckdb_v2_instance_get_config, self.raw(), RET).map(Config::new)
+    }
+
+    /// Borrow the instance's object cache, shared by every connection and query on it.
+    pub fn object_cache<'conn>(&'conn self) -> Result<ObjectCache<'conn>> {
+        check_api_call!(ffi::duckdb_v2_instance_get_object_cache, self.raw(), RET).map(|handle| ObjectCache {
+            handle,
+            conn: std::marker::PhantomData,
+        })
     }
 }
 
