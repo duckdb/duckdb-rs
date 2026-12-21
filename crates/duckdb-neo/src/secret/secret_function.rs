@@ -1,6 +1,6 @@
 use crate::{
-    Error, Result,
-    builder_helpers::{OpaqueHandle, register_callback},
+    Result,
+    builder_helpers::{CallbackData, OpaqueHandle, register_callback},
     connection::{Context, FunctionRegistrar},
     error::check_api_call,
     ffi,
@@ -38,7 +38,7 @@ fn create_callback<T: SecretFunctionCallbacks>(
     user_data: *mut std::ffi::c_void,
 ) -> Result<()> {
     // SAFETY: the user data is the `T` set in `build`, alive while the function is registered.
-    let user_data = unsafe { user_data.cast::<T>().as_ref() }.ok_or_else(|| Error::internal("user_data is NULL"))?;
+    let user_data = unsafe { <&T>::from_ptr(user_data, "user_data") }?;
 
     // SAFETY: both handles are borrowed for the duration of the callback; `from_raw` does not own them.
     let input = SecretCreateInput {

@@ -3,7 +3,8 @@
 //! A [`Secret`] holds credentials: a type, a provider, a name, scopes (the path prefixes it applies
 //! to) and keys with values, some of them redacted. Look secrets up for a path with
 //! [`Secret::lookup`], fetch one by name with [`Secret::find`], or build one with [`Secret::new`] and
-//! store it with [`Secret::create`], through a [`Connection`] or a callback's [`Context`].
+//! store it with [`Secret::create`], through a [`Connection`](crate::connection::Connection) or a
+//! callback's [`Context`](crate::connection::Context).
 //!
 //! A [`SecretFunctionBuilder`] registers a provider of a secret type, which fills the secret of every
 //! `CREATE SECRET` statement naming that type and provider.
@@ -14,10 +15,16 @@ pub use secret_function::*;
 
 use std::marker::PhantomData;
 
-use crate::connection::{Connection, Context};
 use crate::{
-    Result, builder_helpers::ffi_enum_redeclaration, connection::HasFactory, error::check_api_call, ffi,
-    ffi_str::DuckDBStr, raw::RawExt, value::Value,
+    Result,
+    builder_helpers::ffi_enum_redeclaration,
+    connection::HasFactory,
+    error::check_api_call,
+    ffi,
+    ffi_str::DuckDBStr,
+    links::{SecretByNameLink, SecretCreateLink, SecretLookupLink},
+    raw::RawExt,
+    value::Value,
 };
 use duckdb_loadable_macros::{AsRaw, FromRaw};
 
@@ -46,94 +53,6 @@ ffi_enum_redeclaration! {
         Ignore = DUCKDB_V2_SECRET_ON_CONFLICT_IGNORE,
         /// Replace the existing secret, as `CREATE OR REPLACE SECRET` does.
         Replace = DUCKDB_V2_SECRET_ON_CONFLICT_REPLACE,
-    }
-}
-
-trait HasSecret {
-    fn secret_lookup(&self, path: &str, secret_type: &str) -> Result<Option<(Secret<'static>, i64)>>;
-
-    fn get_secret(&self, name: &str) -> Result<Option<Secret<'static>>>;
-
-    fn create(&self, secret: &Secret<'_>, on_conflict: OnConflict) -> Result<Option<Secret<'static>>>;
-}
-
-impl HasSecret for Connection {
-    fn secret_lookup(&self, path: &str, secret_type: &str) -> Result<Option<(Secret<'static>, i64)>> {
-        // The score stays unwritten when nothing matches, so it cannot be a `RET` out-parameter.
-        let mut score = 0;
-        check_api_call!(
-            ffi::duckdb_v2_connection_lookup_secret,
-            self.raw(),
-            path.as_ptr().cast(),
-            path.len() as u64,
-            secret_type.as_ptr().cast(),
-            secret_type.len() as u64,
-            RET,
-            &mut score
-        )
-        .map(|handle| Secret::owned_or_none(handle).map(|secret| (secret, score)))
-    }
-
-    fn get_secret(&self, name: &str) -> Result<Option<Secret<'static>>> {
-        check_api_call!(
-            ffi::duckdb_v2_connection_get_secret_by_name,
-            self.raw(),
-            name.as_ptr().cast(),
-            name.len() as u64,
-            RET
-        )
-        .map(Secret::owned_or_none)
-    }
-
-    fn create(&self, secret: &Secret<'_>, on_conflict: OnConflict) -> Result<Option<Secret<'static>>> {
-        check_api_call!(
-            ffi::duckdb_v2_connection_create_secret,
-            self.raw(),
-            secret.raw(),
-            on_conflict.into(),
-            RET
-        )
-        .map(Secret::owned_or_none)
-    }
-}
-
-impl HasSecret for Context {
-    fn secret_lookup(&self, path: &str, secret_type: &str) -> Result<Option<(Secret<'static>, i64)>> {
-        // The score stays unwritten when nothing matches, so it cannot be a `RET` out-parameter.
-        let mut score = 0;
-        check_api_call!(
-            ffi::duckdb_v2_context_lookup_secret,
-            self.raw(),
-            path.as_ptr().cast(),
-            path.len() as u64,
-            secret_type.as_ptr().cast(),
-            secret_type.len() as u64,
-            RET,
-            &mut score
-        )
-        .map(|handle| Secret::owned_or_none(handle).map(|secret| (secret, score)))
-    }
-
-    fn get_secret(&self, name: &str) -> Result<Option<Secret<'static>>> {
-        check_api_call!(
-            ffi::duckdb_v2_context_get_secret_by_name,
-            self.raw(),
-            name.as_ptr().cast(),
-            name.len() as u64,
-            RET
-        )
-        .map(Secret::owned_or_none)
-    }
-
-    fn create(&self, secret: &Secret<'_>, on_conflict: OnConflict) -> Result<Option<Secret<'static>>> {
-        check_api_call!(
-            ffi::duckdb_v2_context_create_secret,
-            self.raw(),
-            secret.raw(),
-            on_conflict.into(),
-            RET
-        )
-        .map(Secret::owned_or_none)
     }
 }
 
@@ -178,21 +97,23 @@ impl Secret<'static> {
     /// Find the secret of `secret_type` whose scope best matches `path`, with its score: the length of
     /// the longest matching scope prefix.
     #[allow(private_bounds)]
-    pub fn lookup<C: HasSecret>(link: &C, path: &str, secret_type: &str) -> Result<Option<(Self, i64)>> {
-        link.secret_lookup(path, secret_type)
+    pub fn lookup<C: SecretLookupLink>(link: &C, path: &str, secret_type: &str) -> Result<Option<(Self, i64)>> {
+        let mut score = 0;
+        link.lookup_secret(path, secret_type, &mut score)
+            .map(|handle| Self::owned_or_none(handle).map(|secret| (secret, score)))
     }
 
     /// Find the secret named `name`.
     #[allow(private_bounds)]
-    pub fn find<C: HasSecret>(link: &C, name: &str) -> Result<Option<Self>> {
-        link.get_secret(name)
+    pub fn find<C: SecretByNameLink>(link: &C, name: &str) -> Result<Option<Self>> {
+        link.get_secret_by_name(name).map(Self::owned_or_none)
     }
 
     /// Create `secret` through its type's provider and return the secret that now exists, the existing one with
     /// [`OnConflict::Ignore`]. `None` when an ignored conflict's secret lives in another storage than requested.
     #[allow(private_bounds)]
-    pub fn create<C: HasSecret>(link: &C, secret: &Secret<'_>, on_conflict: OnConflict) -> Result<Option<Self>> {
-        link.create(secret, on_conflict)
+    pub fn create<C: SecretCreateLink>(link: &C, secret: &Secret<'_>, on_conflict: OnConflict) -> Result<Option<Self>> {
+        link.create_secret(secret, on_conflict).map(Self::owned_or_none)
     }
 }
 

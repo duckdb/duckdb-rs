@@ -7,6 +7,7 @@ use crate::{
     extension::Extension,
     ffi,
     instance::Instance,
+    secret::{OnConflict, Secret},
 };
 
 /// Keeps a connection and its instance alive, and so their allocator and buffer managers.
@@ -124,5 +125,43 @@ define_link! {
         Connection => ffi::duckdb_v2_connection_get_file_system,
         Context => ffi::duckdb_v2_context_get_file_system,
         Instance => ffi::duckdb_v2_instance_get_file_system,
+    },
+}
+
+// The score stays unwritten when nothing matches, so it cannot be a `RET` out-parameter.
+define_link! {
+    name: SecretLookupLink,
+    method: fn lookup_secret(path: &str, secret_type: &str, score: &mut i64) -> ffi::duckdb_v2_secret_handle,
+    args: (
+        path.as_ptr().cast(),
+        path.len() as u64,
+        secret_type.as_ptr().cast(),
+        secret_type.len() as u64,
+        RET,
+        score
+    ),
+    implementations: {
+        Connection => ffi::duckdb_v2_connection_lookup_secret,
+        Context => ffi::duckdb_v2_context_lookup_secret,
+    },
+}
+
+define_link! {
+    name: SecretByNameLink,
+    method: fn get_secret_by_name(name: &str) -> ffi::duckdb_v2_secret_handle,
+    args: (name.as_ptr().cast(), name.len() as u64, RET),
+    implementations: {
+        Connection => ffi::duckdb_v2_connection_get_secret_by_name,
+        Context => ffi::duckdb_v2_context_get_secret_by_name,
+    },
+}
+
+define_link! {
+    name: SecretCreateLink,
+    method: fn create_secret(secret: &Secret<'_>, on_conflict: OnConflict) -> ffi::duckdb_v2_secret_handle,
+    args: (secret.raw(), on_conflict.into(), RET),
+    implementations: {
+        Connection => ffi::duckdb_v2_connection_create_secret,
+        Context => ffi::duckdb_v2_context_create_secret,
     },
 }
