@@ -4834,6 +4834,539 @@ unsafe extern "C" {
     #[doc = " Destroys the column description, releasing its resources.\n\n Null-safe: passing a null pointer or null handle is a no-op. The handle is set to null on return to prevent\n double-destruction. Any name or type borrowed from it becomes dangling.\n\n history:\n - unstable: v2.0.0\n\n @param column The column description to destroy.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_column_description_destroy(column: *mut duckdb_v2_column_description_handle) -> DUCKDB_V2_ERROR;
 }
+#[doc = " An owned opaque handle to a custom copy function being built: an output format for `COPY ... TO`, an input format for\n `COPY ... FROM`, or both. Created with `duckdb_v2_copy_function_create()`, configured with the setter functions (e.g.\n `duckdb_v2_copy_function_set_name()`, `duckdb_v2_copy_to_set_batch_callback()`,\n `duckdb_v2_copy_from_set_table_function()`, etc.), made available with\n `duckdb_v2_connection_register_copy_function()` or `duckdb_v2_extension_register_copy_function()`, and destroyed with\n `duckdb_v2_copy_function_destroy()`."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_function {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " An owned opaque handle to a custom copy function being built: an output format for `COPY ... TO`, an input format for\n `COPY ... FROM`, or both. Created with `duckdb_v2_copy_function_create()`, configured with the setter functions (e.g.\n `duckdb_v2_copy_function_set_name()`, `duckdb_v2_copy_to_set_batch_callback()`,\n `duckdb_v2_copy_from_set_table_function()`, etc.), made available with\n `duckdb_v2_connection_register_copy_function()` or `duckdb_v2_extension_register_copy_function()`, and destroyed with\n `duckdb_v2_copy_function_destroy()`."]
+pub type duckdb_v2_copy_function_handle = *mut _duckdb_v2_copy_function;
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the query preparation \"bind\" phase of a\n `COPY ... TO` statement. The \"bind\" callback receives this handle and can use it to e.g. inspect the names and types\n of the columns being written, read the statement's options and initialize some constant state."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_to_bind_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the query preparation \"bind\" phase of a\n `COPY ... TO` statement. The \"bind\" callback receives this handle and can use it to e.g. inspect the names and types\n of the columns being written, read the statement's options and initialize some constant state."]
+pub type duckdb_v2_copy_to_bind_info_handle = *mut _duckdb_v2_copy_to_bind_info;
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch size\" phase of a `COPY ...\n TO` statement. The \"batch size\" callback receives this handle and must use it to report how many rows a batch should\n carry."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_to_batch_size_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch size\" phase of a `COPY ...\n TO` statement. The \"batch size\" callback receives this handle and must use it to report how many rows a batch should\n carry."]
+pub type duckdb_v2_copy_to_batch_size_info_handle = *mut _duckdb_v2_copy_to_batch_size_info;
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"init\" phase of a `COPY ...\n TO` statement. The \"init\" callback receives this handle and can use it to e.g. read the path of the file being\n written and set up the state shared by every batch written to that file."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_to_init_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"init\" phase of a `COPY ...\n TO` statement. The \"init\" callback receives this handle and can use it to e.g. read the path of the file being\n written and set up the state shared by every batch written to that file."]
+pub type duckdb_v2_copy_to_init_info_handle = *mut _duckdb_v2_copy_to_init_info;
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch\" phase of a `COPY ... TO`\n statement. The \"batch\" callback receives this handle and can use it to take ownership of the rows of the batch and to\n set the prepared form of the batch handed to the \"flush\" callback."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_to_batch_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch\" phase of a `COPY ... TO`\n statement. The \"batch\" callback receives this handle and can use it to take ownership of the rows of the batch and to\n set the prepared form of the batch handed to the \"flush\" callback."]
+pub type duckdb_v2_copy_to_batch_info_handle = *mut _duckdb_v2_copy_to_batch_info;
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"flush\" phase of a `COPY ... TO`\n statement. The \"flush\" callback receives this handle and can use it to access the prepared batch and write it to the\n output."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_to_flush_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"flush\" phase of a `COPY ... TO`\n statement. The \"flush\" callback receives this handle and can use it to access the prepared batch and write it to the\n output."]
+pub type duckdb_v2_copy_to_flush_info_handle = *mut _duckdb_v2_copy_to_flush_info;
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"finalize\" phase of a `COPY\n ... TO` statement. The \"finalize\" callback receives this handle and can use it to e.g. close the file after every\n batch has been flushed to it."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_to_finalize_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"finalize\" phase of a `COPY\n ... TO` statement. The \"finalize\" callback receives this handle and can use it to e.g. close the file after every\n batch has been flushed to it."]
+pub type duckdb_v2_copy_to_finalize_info_handle = *mut _duckdb_v2_copy_to_finalize_info;
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function when a `COPY ... TO` statement reports\n statistics about the files it wrote (e.g. with `RETURN_STATS`). The \"statistics\" callback receives this handle and\n uses it to report the statistics of one written file."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_to_statistics_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function when a `COPY ... TO` statement reports\n statistics about the files it wrote (e.g. with `RETURN_STATS`). The \"statistics\" callback receives this handle and\n uses it to report the statistics of one written file."]
+pub type duckdb_v2_copy_to_statistics_info_handle = *mut _duckdb_v2_copy_to_statistics_info;
+pub type duckdb_v2_copy_to_bind_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_v2_copy_to_bind_info_handle,
+        context: duckdb_v2_context_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ),
+>;
+pub type duckdb_v2_copy_to_batch_size_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_v2_copy_to_batch_size_info_handle,
+        context: duckdb_v2_context_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ),
+>;
+pub type duckdb_v2_copy_to_init_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_v2_copy_to_init_info_handle,
+        context: duckdb_v2_context_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ),
+>;
+pub type duckdb_v2_copy_to_batch_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_v2_copy_to_batch_info_handle,
+        context: duckdb_v2_context_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ),
+>;
+pub type duckdb_v2_copy_to_flush_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_v2_copy_to_flush_info_handle,
+        context: duckdb_v2_context_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ),
+>;
+pub type duckdb_v2_copy_to_finalize_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_v2_copy_to_finalize_info_handle,
+        context: duckdb_v2_context_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ),
+>;
+pub type duckdb_v2_copy_to_statistics_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_v2_copy_to_statistics_info_handle,
+        context: duckdb_v2_context_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ),
+>;
+pub type duckdb_v2_copy_to_file_size_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(info: duckdb_v2_copy_to_statistics_info_handle, err: *mut duckdb_v2_error_info_handle),
+>;
+unsafe extern "C" {
+    #[doc = " Creates a new copy function through a factory.\n\n A copy function implements a file format for `COPY`: once registered, SQL reaches it with `COPY ... TO 'path' (FORMAT\n name)` and `COPY table FROM 'path' (FORMAT name)`. The function starts out empty: configure it with the setter\n functions (e.g. `duckdb_v2_copy_function_set_name()`, the `copy_to_set_*` callbacks for writing,\n `duckdb_v2_copy_from_set_table_function()` for reading, or both), then make it available with\n `duckdb_v2_connection_register_copy_function()` or `duckdb_v2_extension_register_copy_function()`. The caller owns\n the returned handle and must destroy it with `duckdb_v2_copy_function_destroy()`, also after registration.\n\n The copy function can only be registered on the database the factory belongs to.\n\n history:\n - unstable: v2.0.0\n\n @param factory The factory to create the copy function through.\n @param function On success, receives the newly created copy function. Owned by the caller.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_function_create(
+        factory: duckdb_v2_factory_handle,
+        function: *mut duckdb_v2_copy_function_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets the name of the copy function.\n\n The name is the format SQL selects the function with: `COPY ... TO 'path' (FORMAT name)` or `COPY table FROM 'path'\n (FORMAT name)`. It is borrowed and copied. Calling this again replaces the previous name. A name must be set before\n registration.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_function_set_name(
+        function: duckdb_v2_copy_function_handle,
+        name: *const ::std::os::raw::c_char,
+        name_length: idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets the file extension of the files the copy function writes, without the leading dot, e.g. `parquet`.\n\n DuckDB uses it when it names files itself, e.g. the files of `COPY ... TO 'dir' (PARTITION_BY ...)` or\n `(PER_THREAD_OUTPUT)`. A statement can override it with the `FILE_EXTENSION` option. An extension starting with a dot\n is rejected. The extension is borrowed and copied. Calling this again replaces the previous extension. Optional, but\n without it the names DuckDB gives files end in a bare dot, e.g. `data_0.`.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the file extension of.\n @param extension The extension to set, without the leading dot. Borrowed and copied.\n @param extension_length The length of `extension` in bytes. `extension` need not be null-terminated and may be NULL\n only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_function_set_file_extension(
+        function: duckdb_v2_copy_function_handle,
+        extension: *const ::std::os::raw::c_char,
+        extension_length: idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets arbitrary user data on the copy function.\n\n Associates an opaque pointer with the function, retrievable from each callback of either side via its user data\n accessor (e.g. `duckdb_v2_copy_to_bind_get_user_data()`, `duckdb_v2_data_source_exec_get_user_data()`, etc.). The\n opaque handle bundles the pointer with an optional destructor, invoked when the data is no longer needed.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the user data of.\n @param data Opaque handle bundling the user data pointer plus an optional destructor.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_function_set_user_data(
+        function: duckdb_v2_copy_function_handle,
+        data: *mut duckdb_v2_opaque,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets the optional bind callback of the `COPY ... TO` side.\n\n The bind callback is invoked during query planning for each `COPY ... TO` statement that uses the function. It can\n inspect the names and types of the columns being written, read the statement's options and set \"bind data\" that is\n shared with the other `COPY ... TO` callbacks.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_set_bind_callback(
+        function: duckdb_v2_copy_function_handle,
+        callback: duckdb_v2_copy_to_bind_callback_fn,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets the optional batch size callback of the `COPY ... TO` side.\n\n The batch size callback is invoked during query planning, after the bind callback, for each `COPY ... TO` statement\n that does not set `BATCH_SIZE` itself. It should report how many rows a batch should carry via\n `duckdb_v2_copy_to_batch_size_set_target()`; the engine then cuts the rows being written into batches of that size\n and hands each to the batch callback. Without a batch size from either the statement or the callback, a batch is cut\n for every chunk of rows sunk, i.e. a vector at a time. A batch may still be smaller than the reported size (the last\n one of a file, or when `BATCH_SIZE_BYTES` cuts it first).\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_set_batch_size_callback(
+        function: duckdb_v2_copy_function_handle,
+        callback: duckdb_v2_copy_to_batch_size_callback_fn,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets the optional init callback of the `COPY ... TO` side.\n\n The init callback is invoked once per output file, before any batch destined for that file is prepared. It can read\n the path of the file via `duckdb_v2_copy_to_init_get_file_path()` and set \"init data\" that is shared with the batch,\n flush and finalize callbacks of that file. A statement may write several files, e.g. when its output is partitioned;\n each gets its own init data.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_set_init_callback(
+        function: duckdb_v2_copy_function_handle,
+        callback: duckdb_v2_copy_to_init_callback_fn,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets the batch callback of the `COPY ... TO` side.\n\n The batch callback is invoked during query execution with a batch of the rows being written, taken via\n `duckdb_v2_copy_to_batch_take_input()`. It prepares the batch for writing, e.g. by encoding it into the output\n format, and sets \"batch data\" via `duckdb_v2_copy_to_batch_set_batch_data()` that is handed to the flush callback.\n Batches may be prepared by several threads at once, so the callback must synchronize its own access to the init data.\n A batch callback must be set for the `COPY ... TO` side to be registered.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_set_batch_callback(
+        function: duckdb_v2_copy_function_handle,
+        callback: duckdb_v2_copy_to_batch_callback_fn,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets the flush callback of the `COPY ... TO` side.\n\n The flush callback is invoked once per prepared batch to write its batch data, available via\n `duckdb_v2_copy_to_flush_get_batch_data()`, to the output. Flushes of the same file never run concurrently. A flush\n callback must be set for the `COPY ... TO` side to be registered.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_set_flush_callback(
+        function: duckdb_v2_copy_function_handle,
+        callback: duckdb_v2_copy_to_flush_callback_fn,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets the optional finalize callback of the `COPY ... TO` side.\n\n The finalize callback is invoked once per output file after the last batch destined for that file has been flushed.\n It can e.g. write a footer and close the file.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_set_finalize_callback(
+        function: duckdb_v2_copy_function_handle,
+        callback: duckdb_v2_copy_to_finalize_callback_fn,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_bind_get_user_data(
+        info: duckdb_v2_copy_to_bind_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets the function's \"bind data\" from the bind callback.\n\n The bind data is stored with the bound statement and retrievable from the other callbacks of the same side. The\n opaque handle bundles the pointer with an optional destructor, invoked when the bind data is no longer needed, and an\n optional equality callback used when comparing two bound statements; without one, pointer equality is used.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param data Opaque handle bundling the bind data pointer plus optional destructor and equality callbacks.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_bind_set_bind_data(
+        info: duckdb_v2_copy_to_bind_info_handle,
+        data: *mut duckdb_v2_opaque,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the path the `COPY ... TO` statement writes to, as written in the statement.\n\n This is the target before the engine's own rewrites: the path of each file actually being written, e.g. a temporary\n name or a per-partition path, is only known to the init callback via `duckdb_v2_copy_to_init_get_file_path()`. The\n path is borrowed and valid only for the duration of the callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param path Receives a borrowed pointer to the file path. Valid only for the duration of the callback.\n @param path_length Receives the length of `*path` in bytes. `*path` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_bind_get_file_path(
+        info: duckdb_v2_copy_to_bind_info_handle,
+        path: *mut *const ::std::os::raw::c_char,
+        path_length: *mut idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Returns the number of columns being written, i.e. the columns of the rows every batch carries.\n\n Valid indices for `duckdb_v2_copy_to_bind_get_column_type()` and `duckdb_v2_copy_to_bind_get_column_name()` are `[0,\n count)`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param count Receives the number of columns.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_bind_get_column_count(
+        info: duckdb_v2_copy_to_bind_info_handle,
+        count: *mut idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the type of the column at the given index.\n\n Fails if the index is out of bounds. The returned type is owned by the caller and must be destroyed via\n `duckdb_v2_logical_type_destroy()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param index The index of the column to get the type of.\n @param type Receives the column type. Owned by the caller; destroy via `duckdb_v2_logical_type_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_bind_get_column_type(
+        info: duckdb_v2_copy_to_bind_info_handle,
+        index: idx_t,
+        type_: *mut duckdb_v2_logical_type_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the name of the column at the given index.\n\n Fails if the index is out of bounds. The name is borrowed and valid only for the duration of the callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param index The index of the column to get the name of.\n @param name Receives a borrowed pointer to the column name. Valid only for the duration of the callback.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_bind_get_column_name(
+        info: duckdb_v2_copy_to_bind_info_handle,
+        index: idx_t,
+        name: *mut *const ::std::os::raw::c_char,
+        name_length: *mut idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Returns the number of options the `COPY` statement passed to the function.\n\n The engine's own options (e.g. `USE_TMP_FILE` or `BATCH_SIZE`) are handled before the function sees the statement and\n are not included. Valid indices for `duckdb_v2_copy_to_bind_get_option_name()` and\n `duckdb_v2_copy_to_bind_get_option_value()` are `[0, count)`. The options are ordered by name.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param count Receives the number of options.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_bind_get_option_count(
+        info: duckdb_v2_copy_to_bind_info_handle,
+        count: *mut idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the name of the option at the given index.\n\n Option names are SQL identifiers, matched case-insensitively. Fails if the index is out of bounds. The name is\n borrowed and valid only for the duration of the callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param index The index of the option to get the name of.\n @param name Receives a borrowed pointer to the option name. Valid only for the duration of the callback.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_bind_get_option_name(
+        info: duckdb_v2_copy_to_bind_info_handle,
+        index: idx_t,
+        name: *mut *const ::std::os::raw::c_char,
+        name_length: *mut idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the value of the option at the given index.\n\n - An option written with a single value (e.g. `DELIM ','`) yields that value.\n - An option written as a bare name (e.g. `HEADER`) yields the BOOLEAN `true`.\n - An option written with a parenthesized list (e.g. `KEYS (a, b)`) yields a tuple: an unnamed STRUCT with one field\n per element, in order.\n\n Fails if the index is out of bounds. The returned value is owned by the caller and must be destroyed via\n `duckdb_v2_value_destroy()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param index The index of the option.\n @param value Receives the option's value. Owned by the caller; destroy via `duckdb_v2_value_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_bind_get_option_value(
+        info: duckdb_v2_copy_to_bind_info_handle,
+        index: idx_t,
+        value: *mut duckdb_v2_value_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch size info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_batch_size_get_user_data(
+        info: duckdb_v2_copy_to_batch_size_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch size info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_batch_size_get_bind_data(
+        info: duckdb_v2_copy_to_batch_size_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets the number of rows a batch should carry, as the target the engine cuts batches at. The batch size callback must\n set this to a value greater than 0; the statement fails otherwise. DuckDB defines the `BATCH_SIZE` on omission of\n calling the function.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch size info handle.\n @param rows The number of rows a batch should carry. Must be greater than 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_batch_size_set_target(
+        info: duckdb_v2_copy_to_batch_size_info_handle,
+        rows: idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_init_get_user_data(
+        info: duckdb_v2_copy_to_init_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_init_get_bind_data(
+        info: duckdb_v2_copy_to_init_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the path of the file the init callback is preparing.\n\n This is the path the batches of this file are to be written to, after the engine has applied its own rewrites (e.g. a\n temporary name while the file is being written, or a per-partition path). The path is borrowed and valid only for the\n duration of the callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param path Receives a borrowed pointer to the file path. Valid only for the duration of the callback.\n @param path_length Receives the length of `*path` in bytes. `*path` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_init_get_file_path(
+        info: duckdb_v2_copy_to_init_info_handle,
+        path: *mut *const ::std::os::raw::c_char,
+        path_length: *mut idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets the function's \"init data\" from the init callback.\n\n The init data lives for the duration of the file being written and is retrievable from the batch, flush and finalize\n callbacks of that file. Batches may be prepared by several threads at once, so the function must synchronize its own\n access to it from the batch callback. The opaque handle bundles the pointer with an optional destructor, invoked when\n the file is done with the data.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param data Opaque handle bundling the init data pointer plus an optional destructor.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_init_set_init_data(
+        info: duckdb_v2_copy_to_init_info_handle,
+        data: *mut duckdb_v2_opaque,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_batch_get_user_data(
+        info: duckdb_v2_copy_to_batch_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_batch_get_bind_data(
+        info: duckdb_v2_copy_to_batch_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the init data set by the function's `COPY ... TO` init callback for the file this batch belongs to.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch info handle.\n @param data Receives the init data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_batch_get_init_data(
+        info: duckdb_v2_copy_to_batch_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Takes ownership of the rows of the batch to prepare.\n\n The collection holds one column per column reported by `duckdb_v2_copy_to_bind_get_column_count()`, in the same\n order, and can be scanned with `duckdb_v2_column_data_collection_scan()`. The batch can only be taken once: a second\n call fails. Once taken, the caller owns the collection and must destroy it via\n `duckdb_v2_column_data_collection_destroy()`, e.g. by keeping it as the batch data with that destructor. A batch that\n is never taken is destroyed when the callback returns.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch info handle.\n @param collection Receives the collection holding the rows of the batch. Owned by the caller; destroy via\n `duckdb_v2_column_data_collection_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_batch_take_input(
+        info: duckdb_v2_copy_to_batch_info_handle,
+        collection: *mut duckdb_v2_column_data_collection_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets the prepared \"batch data\" from the batch callback.\n\n The batch data is the prepared form of the batch and is handed to the flush callback via\n `duckdb_v2_copy_to_flush_get_batch_data()`. The opaque handle bundles the pointer with an optional destructor,\n invoked once the batch has been flushed.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch info handle.\n @param data Opaque handle bundling the batch data pointer plus an optional destructor.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_batch_set_batch_data(
+        info: duckdb_v2_copy_to_batch_info_handle,
+        data: *mut duckdb_v2_opaque,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The flush info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_flush_get_user_data(
+        info: duckdb_v2_copy_to_flush_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The flush info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_flush_get_bind_data(
+        info: duckdb_v2_copy_to_flush_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the init data set by the function's `COPY ... TO` init callback for the file this batch belongs to.\n\n history:\n - unstable: v2.0.0\n\n @param info The flush info handle.\n @param data Receives the init data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_flush_get_init_data(
+        info: duckdb_v2_copy_to_flush_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the batch data set by the function's batch callback for the batch being flushed.\n\n history:\n - unstable: v2.0.0\n\n @param info The flush info handle.\n @param data Receives the batch data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_flush_get_batch_data(
+        info: duckdb_v2_copy_to_flush_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The finalize info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_finalize_get_user_data(
+        info: duckdb_v2_copy_to_finalize_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The finalize info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_finalize_get_bind_data(
+        info: duckdb_v2_copy_to_finalize_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the init data set by the function's `COPY ... TO` init callback for the file being finalized.\n\n history:\n - unstable: v2.0.0\n\n @param info The finalize info handle.\n @param data Receives the init data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_finalize_get_init_data(
+        info: duckdb_v2_copy_to_finalize_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Makes the `COPY ... FROM` side of the copy function read through the given table function.\n\n The statement calls the table function with the path of the file as its argument and the options of the statement as\n its named parameters (a bare option means `true`, and an option takes a single value). The columns come from the\n target table instead of the file: they are passed to the bind of the function as the columns it is expected to\n produce, which it can ignore if it produces them anyway, but has to produce exactly: `COPY target(b) FROM ...`\n expects one column, or every column of the target table when the statement has none. A multi-file function reads\n every file of a glob with those columns, without determining a schema from them. The table function is looked up when\n the copy function is registered, and must have been registered before it, on the database the copy function is\n registered on.\n\n history:\n - unstable: v2.1.0\n\n @param function The copy function to set the `COPY ... FROM` side of.\n @param name The name of the table function. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` need not be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_from_set_table_function(
+        function: duckdb_v2_copy_function_handle,
+        name: *const ::std::os::raw::c_char,
+        name_length: idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Registers the copy function, making it available as a `COPY` format.\n\n The function is registered on the connection's database, visible to every connection, in the connection's\n transaction: inside an explicit transaction, it is invisible to other connections until the transaction commits, and\n a rollback undoes it. Registration requires a name and at least one configured side: a `COPY ... TO` side needs its\n batch and flush callbacks, a `COPY ... FROM` side needs the table function it reads through, set via\n `duckdb_v2_copy_from_set_table_function()`. A statement in a direction the function does not implement fails with an\n error. The copy function must have been created through a factory of the same database. The caller still owns the\n handle after registration and must destroy it with `duckdb_v2_copy_function_destroy()`, which does not affect the\n registered function.\n\n history:\n - unstable: v2.0.0\n\n @param conn The connection to register on.\n @param function The copy function to register.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_connection_register_copy_function(
+        conn: duckdb_v2_connection_handle,
+        function: duckdb_v2_copy_function_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Registers the copy function, making it available as a `COPY` format.\n\n The function is registered on the loading extension's database and attributed to the extension. Use this from the\n extension's load callback. Registration requires a name and at least one configured side: a `COPY ... TO` side needs\n its batch and flush callbacks, a `COPY ... FROM` side needs the table function it reads through, set via\n `duckdb_v2_copy_from_set_table_function()`. A statement in a direction the function does not implement fails with an\n error. The copy function must have been created through a factory of the same database. The caller still owns the\n handle after registration and must destroy it with `duckdb_v2_copy_function_destroy()`, which does not affect the\n registered function.\n\n history:\n - unstable: v2.0.0\n\n @param extension The loading extension.\n @param function The copy function to register.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_extension_register_copy_function(
+        extension: duckdb_v2_extension_handle,
+        function: duckdb_v2_copy_function_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Destroys the copy function, releasing its resources.\n\n Null-safe: passing a null pointer or null handle is a no-op. The handle is set to null on return to prevent\n double-destruction. Destroying the handle after registration does not affect the registered function.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to destroy.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_function_destroy(function: *mut duckdb_v2_copy_function_handle) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets the optional statistics callback of the `COPY ... TO` side.\n\n The statistics callback reports statistics about a written file, such as the number of rows and bytes it holds, which\n `COPY ... TO` returns when the statement asks for them with `RETURN_STATS`. It is invoked once per output file, after\n the finalize callback of that file, and only when the statement asks for the statistics. Without a statistics\n callback, `RETURN_STATS` is rejected for the function.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_set_statistics_callback(
+        function: duckdb_v2_copy_function_handle,
+        callback: duckdb_v2_copy_to_statistics_callback_fn,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the user data set on the copy function via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The statistics info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_statistics_get_user_data(
+        info: duckdb_v2_copy_to_statistics_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The statistics info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_statistics_get_bind_data(
+        info: duckdb_v2_copy_to_statistics_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the init data set by the function's `COPY ... TO` init callback for the file being reported.\n\n history:\n - unstable: v2.0.0\n\n @param info The statistics info handle.\n @param data Receives the init data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_statistics_get_init_data(
+        info: duckdb_v2_copy_to_statistics_info_handle,
+        data: *mut *mut ::std::os::raw::c_void,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Reports how many rows were written to the file. Reported as 0 when the callback does not set it.\n\n history:\n - unstable: v2.0.0\n\n @param info The statistics info handle.\n @param row_count The number of rows written to the file.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_statistics_set_row_count(
+        info: duckdb_v2_copy_to_statistics_info_handle,
+        row_count: idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Reports the size of the written file in bytes. Reported as 0 when the callback does not set it.\n\n history:\n - unstable: v2.0.0\n\n @param info The statistics info handle.\n @param file_size_bytes The size of the file in bytes.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_statistics_set_file_size(
+        info: duckdb_v2_copy_to_statistics_info_handle,
+        file_size_bytes: idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Sets the optional file size callback of the `COPY ... TO` side.\n\n The callback reports the current size of the file being written, in bytes, through\n `duckdb_v2_copy_to_statistics_set_file_size()` on the (otherwise write-only) info handle. The engine invokes it while\n writing to decide when to rotate to a new file for the `FILE_SIZE_BYTES` option. Without it, `FILE_SIZE_BYTES` is\n rejected for the function.\n\n history:\n - unstable: v2.1.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_set_file_size_callback(
+        function: duckdb_v2_copy_function_handle,
+        callback: duckdb_v2_copy_to_file_size_callback_fn,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Reports the size of the footer of the written file in bytes. Reported as NULL when the callback does not set it.\n\n history:\n - unstable: v2.1.0\n\n @param info The statistics info handle.\n @param footer_size_bytes The size of the footer in bytes.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_statistics_set_footer_size(
+        info: duckdb_v2_copy_to_statistics_info_handle,
+        footer_size_bytes: idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Reports a named, unsigned integer entry in the extra information of the written file. The entries are returned in the\n `extra_info` map of `RETURN_STATS`. Setting a name again replaces its value.\n\n history:\n - unstable: v2.1.0\n\n @param info The statistics info handle.\n @param name The name of the entry.\n @param name_length The length of the name in bytes.\n @param value The value of the entry.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_copy_to_statistics_set_extra_info(
+        info: duckdb_v2_copy_to_statistics_info_handle,
+        name: *const ::std::os::raw::c_char,
+        name_length: idx_t,
+        value: idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
 #[doc = " An owned opaque handle to a custom option being built. Created with `duckdb_v2_custom_option_create()`, configured\n with the setter functions (e.g. `duckdb_v2_custom_option_set_name()`, `duckdb_v2_custom_option_set_type()`, etc.),\n made available with `duckdb_v2_connection_register_custom_option()` or\n `duckdb_v2_extension_register_custom_option()`, and destroyed with `duckdb_v2_custom_option_destroy()`."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -8275,6 +8808,33 @@ unsafe extern "C" {
     ) -> DUCKDB_V2_ERROR;
 }
 unsafe extern "C" {
+    #[doc = " Returns the number of columns of the schema the caller expects this call to produce, or 0 when it expects none.\n\n A `COPY ... FROM` that reads through the function (see `duckdb_v2_copy_from_set_table_function()`) expects the\n columns of the target table. A multi-file function registered with\n `duckdb_v2_connection_register_multi_file_function()` or `duckdb_v2_extension_register_multi_file_function()` expects\n the columns of its scan from the single-file function it wraps for every file it binds. A call that is neither has no\n expected schema. Valid indices for `duckdb_v2_table_function_bind_get_expected_column_type()` and\n `duckdb_v2_table_function_bind_get_expected_column_name()` are \\[0, count).\n\n history:\n - unstable: v2.1.0\n\n @param info The bind info handle.\n @param count Receives the number of expected columns, 0 when there is no expected schema.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_table_function_bind_get_expected_column_count(
+        info: duckdb_v2_table_function_bind_info_handle,
+        count: *mut idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the type of the expected column at the given index (see\n `duckdb_v2_table_function_bind_get_expected_column_count()`).\n\n Fails if the index is out of bounds. The returned type is owned by the caller and must be destroyed via\n `duckdb_v2_logical_type_destroy()`.\n\n history:\n - unstable: v2.1.0\n\n @param info The bind info handle.\n @param index The index of the expected column to get the type of.\n @param type Receives the column type. Owned by the caller; destroy via `duckdb_v2_logical_type_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_table_function_bind_get_expected_column_type(
+        info: duckdb_v2_table_function_bind_info_handle,
+        index: idx_t,
+        type_: *mut duckdb_v2_logical_type_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
+    #[doc = " Retrieves the name of the expected column at the given index (see\n `duckdb_v2_table_function_bind_get_expected_column_count()`).\n\n Fails if the index is out of bounds. The name is borrowed and valid only for the duration of the callback.\n\n history:\n - unstable: v2.1.0\n\n @param info The bind info handle.\n @param index The index of the expected column to get the name of.\n @param name Receives a borrowed pointer to the column name. Valid only for the duration of the callback.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
+    pub fn duckdb_v2_table_function_bind_get_expected_column_name(
+        info: duckdb_v2_table_function_bind_info_handle,
+        index: idx_t,
+        name: *mut *const ::std::os::raw::c_char,
+        name_length: *mut idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR;
+}
+unsafe extern "C" {
     #[doc = " Retrieves the user data set via `duckdb_v2_table_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The stats info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
     pub fn duckdb_v2_table_function_stats_get_user_data(
         info: duckdb_v2_table_function_stats_info_handle,
@@ -8699,13 +9259,13 @@ pub enum DUCKDB_V2_DATA_SOURCE_RESULT {
     #[doc = " The scan cannot go on until the tasks added with `duckdb_v2_data_source_exec_add_task()` have run, after which\n the callback is invoked again. The batch must be empty, and at least one task must have been added."]
     DUCKDB_V2_DATA_SOURCE_RESULT_MAX_ENUM = 2147483647,
 }
-#[doc = " An owned opaque handle to a data source being built. A data source is what scans a source of rows: like a physical\n operator source it sets up the state of the scan, hands out the work to the scanning threads, and produces the\n batches of rows, without knowing how the call that scans it was bound. It is configured with the setter functions\n (e.g. `duckdb_v2_data_source_set_exec_callback()`), and made the scan of a table function with\n `duckdb_v2_table_function_set_data_source()`, which any number of table functions can do. The COPY FROM side of a\n copy function scans with a data source in the same way (`copy_from_set_data_source`).\n\n The callbacks of a data source run when a scan executes, and receive the handles of the scan (e.g.\n `duckdb_v2_data_source_exec_info_handle`). The \"bind data\" they can read is the bind data of the call or statement\n that scans the data source (the table function call, or the `COPY ... FROM` statement), and the user data they can\n read is the one set with `duckdb_v2_data_source_set_user_data()`. Created with `duckdb_v2_data_source_create()`,\n destroyed with `duckdb_v2_data_source_destroy()`."]
+#[doc = " An owned opaque handle to a data source being built. A data source is what scans a source of rows: like a physical\n operator source it sets up the state of the scan, hands out the work to the scanning threads, and produces the\n batches of rows, without knowing how the call that scans it was bound. It is configured with the setter functions\n (e.g. `duckdb_v2_data_source_set_exec_callback()`), and made the scan of a table function with\n `duckdb_v2_table_function_set_data_source()`, which any number of table functions can do.\n\n The callbacks of a data source run when a scan executes, and receive the handles of the scan (e.g.\n `duckdb_v2_data_source_exec_info_handle`). The \"bind data\" they can read is the bind data of the call or statement\n that scans the data source (the table function call, or the `COPY ... FROM` statement), and the user data they can\n read is the one set with `duckdb_v2_data_source_set_user_data()`. Created with `duckdb_v2_data_source_create()`,\n destroyed with `duckdb_v2_data_source_destroy()`."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_data_source {
     pub internal_ptr: *mut ::std::os::raw::c_void,
 }
-#[doc = " An owned opaque handle to a data source being built. A data source is what scans a source of rows: like a physical\n operator source it sets up the state of the scan, hands out the work to the scanning threads, and produces the\n batches of rows, without knowing how the call that scans it was bound. It is configured with the setter functions\n (e.g. `duckdb_v2_data_source_set_exec_callback()`), and made the scan of a table function with\n `duckdb_v2_table_function_set_data_source()`, which any number of table functions can do. The COPY FROM side of a\n copy function scans with a data source in the same way (`copy_from_set_data_source`).\n\n The callbacks of a data source run when a scan executes, and receive the handles of the scan (e.g.\n `duckdb_v2_data_source_exec_info_handle`). The \"bind data\" they can read is the bind data of the call or statement\n that scans the data source (the table function call, or the `COPY ... FROM` statement), and the user data they can\n read is the one set with `duckdb_v2_data_source_set_user_data()`. Created with `duckdb_v2_data_source_create()`,\n destroyed with `duckdb_v2_data_source_destroy()`."]
+#[doc = " An owned opaque handle to a data source being built. A data source is what scans a source of rows: like a physical\n operator source it sets up the state of the scan, hands out the work to the scanning threads, and produces the\n batches of rows, without knowing how the call that scans it was bound. It is configured with the setter functions\n (e.g. `duckdb_v2_data_source_set_exec_callback()`), and made the scan of a table function with\n `duckdb_v2_table_function_set_data_source()`, which any number of table functions can do.\n\n The callbacks of a data source run when a scan executes, and receive the handles of the scan (e.g.\n `duckdb_v2_data_source_exec_info_handle`). The \"bind data\" they can read is the bind data of the call or statement\n that scans the data source (the table function call, or the `COPY ... FROM` statement), and the user data they can\n read is the one set with `duckdb_v2_data_source_set_user_data()`. Created with `duckdb_v2_data_source_create()`,\n destroyed with `duckdb_v2_data_source_destroy()`."]
 pub type duckdb_v2_data_source_handle = *mut _duckdb_v2_data_source;
 #[doc = " A borrowed opaque handle to the arguments supplied to a data source during the global state initialization \"init\n global\" phase. The \"init global\" callback receives this handle and can use it to e.g. set up the state shared by\n every thread scanning the data source, and to declare how many threads may scan it."]
 #[repr(C)]
@@ -10370,649 +10930,6 @@ unsafe extern "C" {
     pub fn duckdb_v2_extension_register_vcatalog(
         extension: duckdb_v2_extension_handle,
         vcatalog: duckdb_v2_vcatalog_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-#[doc = " An owned opaque handle to a custom copy function being built: an output format for `COPY ... TO`, an input format for\n `COPY ... FROM`, or both. Created with `duckdb_v2_copy_function_create()`, configured with the setter functions (e.g.\n `duckdb_v2_copy_function_set_name()`, `duckdb_v2_copy_to_set_batch_callback()`,\n `duckdb_v2_copy_from_set_data_source()`, etc.), made available with `duckdb_v2_connection_register_copy_function()`\n or `duckdb_v2_extension_register_copy_function()`, and destroyed with `duckdb_v2_copy_function_destroy()`."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " An owned opaque handle to a custom copy function being built: an output format for `COPY ... TO`, an input format for\n `COPY ... FROM`, or both. Created with `duckdb_v2_copy_function_create()`, configured with the setter functions (e.g.\n `duckdb_v2_copy_function_set_name()`, `duckdb_v2_copy_to_set_batch_callback()`,\n `duckdb_v2_copy_from_set_data_source()`, etc.), made available with `duckdb_v2_connection_register_copy_function()`\n or `duckdb_v2_extension_register_copy_function()`, and destroyed with `duckdb_v2_copy_function_destroy()`."]
-pub type duckdb_v2_copy_function_handle = *mut _duckdb_v2_copy_function;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the query preparation \"bind\" phase of a\n `COPY ... TO` statement. The \"bind\" callback receives this handle and can use it to e.g. inspect the names and types\n of the columns being written, read the statement's options and initialize some constant state."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_to_bind_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the query preparation \"bind\" phase of a\n `COPY ... TO` statement. The \"bind\" callback receives this handle and can use it to e.g. inspect the names and types\n of the columns being written, read the statement's options and initialize some constant state."]
-pub type duckdb_v2_copy_to_bind_info_handle = *mut _duckdb_v2_copy_to_bind_info;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch size\" phase of a `COPY ...\n TO` statement. The \"batch size\" callback receives this handle and must use it to report how many rows a batch should\n carry."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_to_batch_size_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch size\" phase of a `COPY ...\n TO` statement. The \"batch size\" callback receives this handle and must use it to report how many rows a batch should\n carry."]
-pub type duckdb_v2_copy_to_batch_size_info_handle = *mut _duckdb_v2_copy_to_batch_size_info;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"init\" phase of a `COPY ...\n TO` statement. The \"init\" callback receives this handle and can use it to e.g. read the path of the file being\n written and set up the state shared by every batch written to that file."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_to_init_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"init\" phase of a `COPY ...\n TO` statement. The \"init\" callback receives this handle and can use it to e.g. read the path of the file being\n written and set up the state shared by every batch written to that file."]
-pub type duckdb_v2_copy_to_init_info_handle = *mut _duckdb_v2_copy_to_init_info;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch\" phase of a `COPY ... TO`\n statement. The \"batch\" callback receives this handle and can use it to take ownership of the rows of the batch and to\n set the prepared form of the batch handed to the \"flush\" callback."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_to_batch_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch\" phase of a `COPY ... TO`\n statement. The \"batch\" callback receives this handle and can use it to take ownership of the rows of the batch and to\n set the prepared form of the batch handed to the \"flush\" callback."]
-pub type duckdb_v2_copy_to_batch_info_handle = *mut _duckdb_v2_copy_to_batch_info;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"flush\" phase of a `COPY ... TO`\n statement. The \"flush\" callback receives this handle and can use it to access the prepared batch and write it to the\n output."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_to_flush_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"flush\" phase of a `COPY ... TO`\n statement. The \"flush\" callback receives this handle and can use it to access the prepared batch and write it to the\n output."]
-pub type duckdb_v2_copy_to_flush_info_handle = *mut _duckdb_v2_copy_to_flush_info;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"finalize\" phase of a `COPY\n ... TO` statement. The \"finalize\" callback receives this handle and can use it to e.g. close the file after every\n batch has been flushed to it."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_to_finalize_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"finalize\" phase of a `COPY\n ... TO` statement. The \"finalize\" callback receives this handle and can use it to e.g. close the file after every\n batch has been flushed to it."]
-pub type duckdb_v2_copy_to_finalize_info_handle = *mut _duckdb_v2_copy_to_finalize_info;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function when a `COPY ... TO` statement reports\n statistics about the files it wrote (e.g. with `RETURN_STATS`). The \"statistics\" callback receives this handle and\n uses it to report the statistics of one written file."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_to_statistics_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function when a `COPY ... TO` statement reports\n statistics about the files it wrote (e.g. with `RETURN_STATS`). The \"statistics\" callback receives this handle and\n uses it to report the statistics of one written file."]
-pub type duckdb_v2_copy_to_statistics_info_handle = *mut _duckdb_v2_copy_to_statistics_info;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the query preparation \"bind\" phase of a\n `COPY ... FROM` statement. The \"bind\" callback receives this handle and can use it to e.g. read the path of the file\n to read, inspect the names and types of the columns the target table expects, read the statement's options, hint at\n the number of rows the read will produce and initialize some constant state."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_from_bind_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the query preparation \"bind\" phase of a\n `COPY ... FROM` statement. The \"bind\" callback receives this handle and can use it to e.g. read the path of the file\n to read, inspect the names and types of the columns the target table expects, read the statement's options, hint at\n the number of rows the read will produce and initialize some constant state."]
-pub type duckdb_v2_copy_from_bind_info_handle = *mut _duckdb_v2_copy_from_bind_info;
-pub type duckdb_v2_copy_to_bind_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_to_bind_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-pub type duckdb_v2_copy_to_batch_size_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_to_batch_size_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-pub type duckdb_v2_copy_to_init_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_to_init_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-pub type duckdb_v2_copy_to_batch_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_to_batch_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-pub type duckdb_v2_copy_to_flush_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_to_flush_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-pub type duckdb_v2_copy_to_finalize_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_to_finalize_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-pub type duckdb_v2_copy_to_statistics_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_to_statistics_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-pub type duckdb_v2_copy_to_file_size_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(info: duckdb_v2_copy_to_statistics_info_handle, err: *mut duckdb_v2_error_info_handle),
->;
-pub type duckdb_v2_copy_from_bind_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-unsafe extern "C" {
-    #[doc = " Creates a new copy function through a factory.\n\n A copy function implements a file format for `COPY`: once registered, SQL reaches it with `COPY ... TO 'path' (FORMAT\n name)` and `COPY table FROM 'path' (FORMAT name)`. The function starts out empty: configure it with the setter\n functions (e.g. `duckdb_v2_copy_function_set_name()`, the `copy_to_set_*` callbacks for writing, the\n `copy_from_set_*` callbacks for reading, or both), then make it available with\n `duckdb_v2_connection_register_copy_function()` or `duckdb_v2_extension_register_copy_function()`. The caller owns\n the returned handle and must destroy it with `duckdb_v2_copy_function_destroy()`, also after registration.\n\n The copy function can only be registered on the database the factory belongs to.\n\n history:\n - unstable: v2.0.0\n\n @param factory The factory to create the copy function through.\n @param function On success, receives the newly created copy function. Owned by the caller.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_function_create(
-        factory: duckdb_v2_factory_handle,
-        function: *mut duckdb_v2_copy_function_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the name of the copy function.\n\n The name is the format SQL selects the function with: `COPY ... TO 'path' (FORMAT name)` or `COPY table FROM 'path'\n (FORMAT name)`. It is borrowed and copied. Calling this again replaces the previous name. A name must be set before\n registration.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the name of.\n @param name The name to set. Borrowed and copied.\n @param name_length The length of `name` in bytes. `name` must be valid UTF-8, need not be null-terminated, and may be\n NULL only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_function_set_name(
-        function: duckdb_v2_copy_function_handle,
-        name: *const ::std::os::raw::c_char,
-        name_length: idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the file extension of the files the copy function writes, without the leading dot, e.g. `parquet`.\n\n DuckDB uses it when it names files itself, e.g. the files of `COPY ... TO 'dir' (PARTITION_BY ...)` or\n `(PER_THREAD_OUTPUT)`. A statement can override it with the `FILE_EXTENSION` option. An extension starting with a dot\n is rejected. The extension is borrowed and copied. Calling this again replaces the previous extension. Optional, but\n without it the names DuckDB gives files end in a bare dot, e.g. `data_0.`.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the file extension of.\n @param extension The extension to set, without the leading dot. Borrowed and copied.\n @param extension_length The length of `extension` in bytes. `extension` need not be null-terminated and may be NULL\n only when this is 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_function_set_file_extension(
-        function: duckdb_v2_copy_function_handle,
-        extension: *const ::std::os::raw::c_char,
-        extension_length: idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets arbitrary user data on the copy function.\n\n Associates an opaque pointer with the function, retrievable from each callback of either side via its user data\n accessor (e.g. `duckdb_v2_copy_to_bind_get_user_data()`, `duckdb_v2_data_source_exec_get_user_data()`, etc.). The\n opaque handle bundles the pointer with an optional destructor, invoked when the data is no longer needed.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the user data of.\n @param data Opaque handle bundling the user data pointer plus an optional destructor.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_function_set_user_data(
-        function: duckdb_v2_copy_function_handle,
-        data: *mut duckdb_v2_opaque,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the optional bind callback of the `COPY ... TO` side.\n\n The bind callback is invoked during query planning for each `COPY ... TO` statement that uses the function. It can\n inspect the names and types of the columns being written, read the statement's options and set \"bind data\" that is\n shared with the other `COPY ... TO` callbacks.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_set_bind_callback(
-        function: duckdb_v2_copy_function_handle,
-        callback: duckdb_v2_copy_to_bind_callback_fn,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the optional batch size callback of the `COPY ... TO` side.\n\n The batch size callback is invoked during query planning, after the bind callback, for each `COPY ... TO` statement\n that does not set `BATCH_SIZE` itself. It should report how many rows a batch should carry via\n `duckdb_v2_copy_to_batch_size_set_target()`; the engine then cuts the rows being written into batches of that size\n and hands each to the batch callback. Without a batch size from either the statement or the callback, a batch is cut\n for every chunk of rows sunk, i.e. a vector at a time. A batch may still be smaller than the reported size (the last\n one of a file, or when `BATCH_SIZE_BYTES` cuts it first).\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_set_batch_size_callback(
-        function: duckdb_v2_copy_function_handle,
-        callback: duckdb_v2_copy_to_batch_size_callback_fn,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the optional init callback of the `COPY ... TO` side.\n\n The init callback is invoked once per output file, before any batch destined for that file is prepared. It can read\n the path of the file via `duckdb_v2_copy_to_init_get_file_path()` and set \"init data\" that is shared with the batch,\n flush and finalize callbacks of that file. A statement may write several files, e.g. when its output is partitioned;\n each gets its own init data.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_set_init_callback(
-        function: duckdb_v2_copy_function_handle,
-        callback: duckdb_v2_copy_to_init_callback_fn,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the batch callback of the `COPY ... TO` side.\n\n The batch callback is invoked during query execution with a batch of the rows being written, taken via\n `duckdb_v2_copy_to_batch_take_input()`. It prepares the batch for writing, e.g. by encoding it into the output\n format, and sets \"batch data\" via `duckdb_v2_copy_to_batch_set_batch_data()` that is handed to the flush callback.\n Batches may be prepared by several threads at once, so the callback must synchronize its own access to the init data.\n A batch callback must be set for the `COPY ... TO` side to be registered.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_set_batch_callback(
-        function: duckdb_v2_copy_function_handle,
-        callback: duckdb_v2_copy_to_batch_callback_fn,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the flush callback of the `COPY ... TO` side.\n\n The flush callback is invoked once per prepared batch to write its batch data, available via\n `duckdb_v2_copy_to_flush_get_batch_data()`, to the output. Flushes of the same file never run concurrently. A flush\n callback must be set for the `COPY ... TO` side to be registered.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_set_flush_callback(
-        function: duckdb_v2_copy_function_handle,
-        callback: duckdb_v2_copy_to_flush_callback_fn,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the optional finalize callback of the `COPY ... TO` side.\n\n The finalize callback is invoked once per output file after the last batch destined for that file has been flushed.\n It can e.g. write a footer and close the file.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_set_finalize_callback(
-        function: duckdb_v2_copy_function_handle,
-        callback: duckdb_v2_copy_to_finalize_callback_fn,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_bind_get_user_data(
-        info: duckdb_v2_copy_to_bind_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the function's \"bind data\" from the bind callback.\n\n The bind data is stored with the bound statement and retrievable from the other callbacks of the same side. The\n opaque handle bundles the pointer with an optional destructor, invoked when the bind data is no longer needed, and an\n optional equality callback used when comparing two bound statements; without one, pointer equality is used.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param data Opaque handle bundling the bind data pointer plus optional destructor and equality callbacks.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_bind_set_bind_data(
-        info: duckdb_v2_copy_to_bind_info_handle,
-        data: *mut duckdb_v2_opaque,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the path the `COPY ... TO` statement writes to, as written in the statement.\n\n This is the target before the engine's own rewrites: the path of each file actually being written, e.g. a temporary\n name or a per-partition path, is only known to the init callback via `duckdb_v2_copy_to_init_get_file_path()`. The\n path is borrowed and valid only for the duration of the callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param path Receives a borrowed pointer to the file path. Valid only for the duration of the callback.\n @param path_length Receives the length of `*path` in bytes. `*path` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_bind_get_file_path(
-        info: duckdb_v2_copy_to_bind_info_handle,
-        path: *mut *const ::std::os::raw::c_char,
-        path_length: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Returns the number of columns being written, i.e. the columns of the rows every batch carries.\n\n Valid indices for `duckdb_v2_copy_to_bind_get_column_type()` and `duckdb_v2_copy_to_bind_get_column_name()` are `[0,\n count)`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param count Receives the number of columns.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_bind_get_column_count(
-        info: duckdb_v2_copy_to_bind_info_handle,
-        count: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the type of the column at the given index.\n\n Fails if the index is out of bounds. The returned type is owned by the caller and must be destroyed via\n `duckdb_v2_logical_type_destroy()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param index The index of the column to get the type of.\n @param type Receives the column type. Owned by the caller; destroy via `duckdb_v2_logical_type_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_bind_get_column_type(
-        info: duckdb_v2_copy_to_bind_info_handle,
-        index: idx_t,
-        type_: *mut duckdb_v2_logical_type_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the name of the column at the given index.\n\n Fails if the index is out of bounds. The name is borrowed and valid only for the duration of the callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param index The index of the column to get the name of.\n @param name Receives a borrowed pointer to the column name. Valid only for the duration of the callback.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_bind_get_column_name(
-        info: duckdb_v2_copy_to_bind_info_handle,
-        index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
-        name_length: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Returns the number of options the `COPY` statement passed to the function.\n\n The engine's own options (e.g. `USE_TMP_FILE` or `BATCH_SIZE`) are handled before the function sees the statement and\n are not included. Valid indices for `duckdb_v2_copy_to_bind_get_option_name()` and\n `duckdb_v2_copy_to_bind_get_option_value()` are `[0, count)`. The options are ordered by name.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param count Receives the number of options.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_bind_get_option_count(
-        info: duckdb_v2_copy_to_bind_info_handle,
-        count: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the name of the option at the given index.\n\n Option names are SQL identifiers, matched case-insensitively. Fails if the index is out of bounds. The name is\n borrowed and valid only for the duration of the callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param index The index of the option to get the name of.\n @param name Receives a borrowed pointer to the option name. Valid only for the duration of the callback.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_bind_get_option_name(
-        info: duckdb_v2_copy_to_bind_info_handle,
-        index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
-        name_length: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the value of the option at the given index.\n\n - An option written with a single value (e.g. `DELIM ','`) yields that value.\n - An option written as a bare name (e.g. `HEADER`) yields the BOOLEAN `true`.\n - An option written with a parenthesized list (e.g. `KEYS (a, b)`) yields a tuple: an unnamed STRUCT with one field\n per element, in order.\n\n Fails if the index is out of bounds. The returned value is owned by the caller and must be destroyed via\n `duckdb_v2_value_destroy()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param index The index of the option.\n @param value Receives the option's value. Owned by the caller; destroy via `duckdb_v2_value_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_bind_get_option_value(
-        info: duckdb_v2_copy_to_bind_info_handle,
-        index: idx_t,
-        value: *mut duckdb_v2_value_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch size info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_batch_size_get_user_data(
-        info: duckdb_v2_copy_to_batch_size_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch size info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_batch_size_get_bind_data(
-        info: duckdb_v2_copy_to_batch_size_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the number of rows a batch should carry, as the target the engine cuts batches at. The batch size callback must\n set this to a value greater than 0; the statement fails otherwise. DuckDB defines the `BATCH_SIZE` on omission of\n calling the function.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch size info handle.\n @param rows The number of rows a batch should carry. Must be greater than 0.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_batch_size_set_target(
-        info: duckdb_v2_copy_to_batch_size_info_handle,
-        rows: idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_init_get_user_data(
-        info: duckdb_v2_copy_to_init_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_init_get_bind_data(
-        info: duckdb_v2_copy_to_init_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the path of the file the init callback is preparing.\n\n This is the path the batches of this file are to be written to, after the engine has applied its own rewrites (e.g. a\n temporary name while the file is being written, or a per-partition path). The path is borrowed and valid only for the\n duration of the callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param path Receives a borrowed pointer to the file path. Valid only for the duration of the callback.\n @param path_length Receives the length of `*path` in bytes. `*path` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_init_get_file_path(
-        info: duckdb_v2_copy_to_init_info_handle,
-        path: *mut *const ::std::os::raw::c_char,
-        path_length: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the function's \"init data\" from the init callback.\n\n The init data lives for the duration of the file being written and is retrievable from the batch, flush and finalize\n callbacks of that file. Batches may be prepared by several threads at once, so the function must synchronize its own\n access to it from the batch callback. The opaque handle bundles the pointer with an optional destructor, invoked when\n the file is done with the data.\n\n history:\n - unstable: v2.0.0\n\n @param info The init info handle.\n @param data Opaque handle bundling the init data pointer plus an optional destructor.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_init_set_init_data(
-        info: duckdb_v2_copy_to_init_info_handle,
-        data: *mut duckdb_v2_opaque,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_batch_get_user_data(
-        info: duckdb_v2_copy_to_batch_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_batch_get_bind_data(
-        info: duckdb_v2_copy_to_batch_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the init data set by the function's `COPY ... TO` init callback for the file this batch belongs to.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch info handle.\n @param data Receives the init data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_batch_get_init_data(
-        info: duckdb_v2_copy_to_batch_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Takes ownership of the rows of the batch to prepare.\n\n The collection holds one column per column reported by `duckdb_v2_copy_to_bind_get_column_count()`, in the same\n order, and can be scanned with `duckdb_v2_column_data_collection_scan()`. The batch can only be taken once: a second\n call fails. Once taken, the caller owns the collection and must destroy it via\n `duckdb_v2_column_data_collection_destroy()`, e.g. by keeping it as the batch data with that destructor. A batch that\n is never taken is destroyed when the callback returns.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch info handle.\n @param collection Receives the collection holding the rows of the batch. Owned by the caller; destroy via\n `duckdb_v2_column_data_collection_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_batch_take_input(
-        info: duckdb_v2_copy_to_batch_info_handle,
-        collection: *mut duckdb_v2_column_data_collection_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the prepared \"batch data\" from the batch callback.\n\n The batch data is the prepared form of the batch and is handed to the flush callback via\n `duckdb_v2_copy_to_flush_get_batch_data()`. The opaque handle bundles the pointer with an optional destructor,\n invoked once the batch has been flushed.\n\n history:\n - unstable: v2.0.0\n\n @param info The batch info handle.\n @param data Opaque handle bundling the batch data pointer plus an optional destructor.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_batch_set_batch_data(
-        info: duckdb_v2_copy_to_batch_info_handle,
-        data: *mut duckdb_v2_opaque,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The flush info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_flush_get_user_data(
-        info: duckdb_v2_copy_to_flush_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The flush info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_flush_get_bind_data(
-        info: duckdb_v2_copy_to_flush_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the init data set by the function's `COPY ... TO` init callback for the file this batch belongs to.\n\n history:\n - unstable: v2.0.0\n\n @param info The flush info handle.\n @param data Receives the init data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_flush_get_init_data(
-        info: duckdb_v2_copy_to_flush_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the batch data set by the function's batch callback for the batch being flushed.\n\n history:\n - unstable: v2.0.0\n\n @param info The flush info handle.\n @param data Receives the batch data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_flush_get_batch_data(
-        info: duckdb_v2_copy_to_flush_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The finalize info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_finalize_get_user_data(
-        info: duckdb_v2_copy_to_finalize_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The finalize info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_finalize_get_bind_data(
-        info: duckdb_v2_copy_to_finalize_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the init data set by the function's `COPY ... TO` init callback for the file being finalized.\n\n history:\n - unstable: v2.0.0\n\n @param info The finalize info handle.\n @param data Receives the init data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_finalize_get_init_data(
-        info: duckdb_v2_copy_to_finalize_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Makes the scan of the COPY FROM side of the copy function the given data source.\n\n A copy function takes care of everything that is decided when a `COPY ... FROM` statement is bound - the bind\n callback receives the file path, the options and the columns to copy into - and scans with a data source: the\n callbacks that set up the scan at execution time and produce its rows. The data source produces the columns the bind\n callback receives: those of the statement's column list, so `COPY target(b) FROM ...` produces one column, or every\n column of the target table when the statement has none. The callbacks of the data source read the bind data the bind\n callback sets, and the user data of the data source or, if it has none or its pointer is null, the user data of the\n copy function. A data source with an exec callback must be set before the function is registered. The function keeps\n a copy of the data source as it is when this is called, so the same data source can be given to any number of\n functions, and changing it afterwards does not change them.\n\n history:\n - unstable: v2.1.0\n\n @param function The copy function to set the data source of.\n @param data_source The data source to scan with. Borrowed; it can be destroyed after this call.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_from_set_data_source(
-        function: duckdb_v2_copy_function_handle,
-        data_source: duckdb_v2_data_source_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the bind callback of the `COPY ... FROM` side.\n\n The bind callback is invoked during query planning for each `COPY ... FROM` statement that uses the function. It can\n read the path of the file to read and the statement's options, inspect the names and types of the columns the target\n table expects, hint at the number of rows the read will produce, and set \"bind data\" that is shared with the other\n `COPY ... FROM` callbacks. The columns are fixed by the target table: the function must produce them as they are. A\n bind callback must be set for the `COPY ... FROM` side to be registered.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_from_set_bind_callback(
-        function: duckdb_v2_copy_function_handle,
-        callback: duckdb_v2_copy_from_bind_callback_fn,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the user data set via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_from_bind_get_user_data(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the function's \"bind data\" from the bind callback.\n\n The bind data is stored with the bound statement and retrievable from the other callbacks of the same side. The\n opaque handle bundles the pointer with an optional destructor, invoked when the bind data is no longer needed, and an\n optional equality callback used when comparing two bound statements; without one, pointer equality is used.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param data Opaque handle bundling the bind data pointer plus optional destructor and equality callbacks.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_from_bind_set_bind_data(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        data: *mut duckdb_v2_opaque,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the path the `COPY ... FROM` statement reads from, as written in the statement.\n\n The engine does not expand globs or check that the file exists; both are left to the function. The path is borrowed\n and valid only for the duration of the callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param path Receives a borrowed pointer to the file path. Valid only for the duration of the callback.\n @param path_length Receives the length of `*path` in bytes. `*path` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_from_bind_get_file_path(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        path: *mut *const ::std::os::raw::c_char,
-        path_length: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Returns the number of columns the target table expects, i.e. the columns every batch the exec callback produces must\n carry, in this order.\n\n Valid indices for `duckdb_v2_copy_from_bind_get_column_type()` and `duckdb_v2_copy_from_bind_get_column_name()` are\n `[0, count)`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param count Receives the number of columns.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_from_bind_get_column_count(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        count: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the type of the column at the given index.\n\n Fails if the index is out of bounds. The returned type is owned by the caller and must be destroyed via\n `duckdb_v2_logical_type_destroy()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param index The index of the column to get the type of.\n @param type Receives the column type. Owned by the caller; destroy via `duckdb_v2_logical_type_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_from_bind_get_column_type(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        index: idx_t,
-        type_: *mut duckdb_v2_logical_type_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the name of the column at the given index.\n\n Fails if the index is out of bounds. The name is borrowed and valid only for the duration of the callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param index The index of the column to get the name of.\n @param name Receives a borrowed pointer to the column name. Valid only for the duration of the callback.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_from_bind_get_column_name(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
-        name_length: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Returns the number of options the `COPY` statement passed to the function.\n\n Every option other than `FORMAT` is included. Valid indices for `duckdb_v2_copy_from_bind_get_option_name()` and\n `duckdb_v2_copy_from_bind_get_option_value()` are `[0, count)`. The options are ordered by name.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param count Receives the number of options.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_from_bind_get_option_count(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        count: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the name of the option at the given index.\n\n Option names are SQL identifiers, matched case-insensitively. Fails if the index is out of bounds. The name is\n borrowed and valid only for the duration of the callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param index The index of the option to get the name of.\n @param name Receives a borrowed pointer to the option name. Valid only for the duration of the callback.\n @param name_length Receives the length of `*name` in bytes. `*name` is not guaranteed to be null-terminated.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_from_bind_get_option_name(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
-        name_length: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the value of the option at the given index.\n\n - An option written with a single value (e.g. `DELIM ','`) yields that value.\n - An option written as a bare name (e.g. `HEADER`) yields the BOOLEAN `true`.\n - An option written with a parenthesized list (e.g. `KEYS (a, b)`) yields a tuple: an unnamed STRUCT with one field\n per element, in order.\n\n Fails if the index is out of bounds. The returned value is owned by the caller and must be destroyed via\n `duckdb_v2_value_destroy()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param index The index of the option.\n @param value Receives the option's value. Owned by the caller; destroy via `duckdb_v2_value_destroy()`.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_from_bind_get_option_value(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        index: idx_t,
-        value: *mut duckdb_v2_value_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Reports the estimated number of rows the read will produce.\n\n The estimate is a hint for the optimizer, not a limit: producing a different number of rows is not an error. Without\n it, the optimizer falls back on its own defaults.\n\n history:\n - unstable: v2.0.0\n\n @param info The bind info handle.\n @param cardinality The estimated number of rows.\n @param is_exact Whether the estimate is exact, which also makes it an upper bound on the row count.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_from_bind_set_cardinality(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        cardinality: idx_t,
-        is_exact: bool,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Registers the copy function, making it available as a `COPY` format.\n\n The function is registered on the connection's database, visible to every connection, in the connection's\n transaction: inside an explicit transaction, it is invisible to other connections until the transaction commits, and\n a rollback undoes it. Registration requires a name and at least one configured side: a `COPY ... TO` side needs its\n batch and flush callbacks, a `COPY ... FROM` side needs its bind callback and a data source with an exec callback,\n set via `duckdb_v2_copy_from_set_data_source()`. A statement in a direction the function does not implement fails\n with an error. The copy function must have been created through a factory of the same database. The caller still owns\n the handle after registration and must destroy it with `duckdb_v2_copy_function_destroy()`, which does not affect the\n registered function.\n\n history:\n - unstable: v2.0.0\n\n @param conn The connection to register on.\n @param function The copy function to register.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_connection_register_copy_function(
-        conn: duckdb_v2_connection_handle,
-        function: duckdb_v2_copy_function_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Registers the copy function, making it available as a `COPY` format.\n\n The function is registered on the loading extension's database and attributed to the extension. Use this from the\n extension's load callback. Registration requires a name and at least one configured side: a `COPY ... TO` side needs\n its batch and flush callbacks, a `COPY ... FROM` side needs its bind callback and a data source with an exec\n callback, set via `duckdb_v2_copy_from_set_data_source()`. A statement in a direction the function does not implement\n fails with an error. The copy function must have been created through a factory of the same database. The caller\n still owns the handle after registration and must destroy it with `duckdb_v2_copy_function_destroy()`, which does not\n affect the registered function.\n\n history:\n - unstable: v2.0.0\n\n @param extension The loading extension.\n @param function The copy function to register.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_extension_register_copy_function(
-        extension: duckdb_v2_extension_handle,
-        function: duckdb_v2_copy_function_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Destroys the copy function, releasing its resources.\n\n Null-safe: passing a null pointer or null handle is a no-op. The handle is set to null on return to prevent\n double-destruction. Destroying the handle after registration does not affect the registered function.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to destroy.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_function_destroy(function: *mut duckdb_v2_copy_function_handle) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the optional statistics callback of the `COPY ... TO` side.\n\n The statistics callback reports statistics about a written file, such as the number of rows and bytes it holds, which\n `COPY ... TO` returns when the statement asks for them with `RETURN_STATS`. It is invoked once per output file, after\n the finalize callback of that file, and only when the statement asks for the statistics. Without a statistics\n callback, `RETURN_STATS` is rejected for the function.\n\n history:\n - unstable: v2.0.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_set_statistics_callback(
-        function: duckdb_v2_copy_function_handle,
-        callback: duckdb_v2_copy_to_statistics_callback_fn,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the user data set on the copy function via `duckdb_v2_copy_function_set_user_data()`.\n\n history:\n - unstable: v2.0.0\n\n @param info The statistics info handle.\n @param data Receives the user data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_statistics_get_user_data(
-        info: duckdb_v2_copy_to_statistics_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the bind data set by the function's `COPY ... TO` bind callback.\n\n history:\n - unstable: v2.0.0\n\n @param info The statistics info handle.\n @param data Receives the bind data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_statistics_get_bind_data(
-        info: duckdb_v2_copy_to_statistics_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Retrieves the init data set by the function's `COPY ... TO` init callback for the file being reported.\n\n history:\n - unstable: v2.0.0\n\n @param info The statistics info handle.\n @param data Receives the init data pointer, or null if none was set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_statistics_get_init_data(
-        info: duckdb_v2_copy_to_statistics_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Reports how many rows were written to the file. Reported as 0 when the callback does not set it.\n\n history:\n - unstable: v2.0.0\n\n @param info The statistics info handle.\n @param row_count The number of rows written to the file.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_statistics_set_row_count(
-        info: duckdb_v2_copy_to_statistics_info_handle,
-        row_count: idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Reports the size of the written file in bytes. Reported as 0 when the callback does not set it.\n\n history:\n - unstable: v2.0.0\n\n @param info The statistics info handle.\n @param file_size_bytes The size of the file in bytes.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_statistics_set_file_size(
-        info: duckdb_v2_copy_to_statistics_info_handle,
-        file_size_bytes: idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Sets the optional file size callback of the `COPY ... TO` side.\n\n The callback reports the current size of the file being written, in bytes, through\n `duckdb_v2_copy_to_statistics_set_file_size()` on the (otherwise write-only) info handle. The engine invokes it while\n writing to decide when to rotate to a new file for the `FILE_SIZE_BYTES` option. Without it, `FILE_SIZE_BYTES` is\n rejected for the function.\n\n history:\n - unstable: v2.1.0\n\n @param function The function to set the callback of.\n @param callback The callback to set.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_set_file_size_callback(
-        function: duckdb_v2_copy_function_handle,
-        callback: duckdb_v2_copy_to_file_size_callback_fn,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Reports the size of the footer of the written file in bytes. Reported as NULL when the callback does not set it.\n\n history:\n - unstable: v2.1.0\n\n @param info The statistics info handle.\n @param footer_size_bytes The size of the footer in bytes.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_statistics_set_footer_size(
-        info: duckdb_v2_copy_to_statistics_info_handle,
-        footer_size_bytes: idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR;
-}
-unsafe extern "C" {
-    #[doc = " Reports a named, unsigned integer entry in the extra information of the written file. The entries are returned in the\n `extra_info` map of `RETURN_STATS`. Setting a name again replaces its value.\n\n history:\n - unstable: v2.1.0\n\n @param info The statistics info handle.\n @param name The name of the entry.\n @param name_length The length of the name in bytes.\n @param value The value of the entry.\n @param err Optional. On failure, receives an opaque info handle the caller must destroy via\n `duckdb_v2_error_info_destroy()`.\n @return DUCKDB_V2_ERROR"]
-    pub fn duckdb_v2_copy_to_statistics_set_extra_info(
-        info: duckdb_v2_copy_to_statistics_info_handle,
-        name: *const ::std::os::raw::c_char,
-        name_length: idx_t,
-        value: idx_t,
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR;
 }
