@@ -128,6 +128,21 @@ unsafe extern "C" fn equals_opaque<T: PartialEq>(a: *mut c_void, b: *mut c_void)
     unsafe { *(a as *const T) == *(b as *const T) }
 }
 
+unsafe extern "C" fn drop_shared<T>(ptr: *mut c_void) {
+    if !ptr.is_null() {
+        drop(unsafe { Arc::from_raw(ptr as *const T) });
+    }
+}
+
+/// Hands DuckDB one reference to `value`; callbacks read it as `&T`, like [`into_opaque`] data.
+pub(crate) fn share_opaque<T>(value: &Arc<T>) -> ffi::duckdb_v2_opaque {
+    ffi::duckdb_v2_opaque {
+        ptr: Arc::into_raw(Arc::clone(value)) as *mut c_void,
+        equals: None,
+        destroy: Some(drop_shared::<T>),
+    }
+}
+
 pub(crate) fn into_opaque<T>(value: T) -> ffi::duckdb_v2_opaque {
     let raw = Box::into_raw(Box::new(value));
 
@@ -490,7 +505,7 @@ macro_rules! ffi_enum_redeclaration {
     };
 }
 
-use std::{any::Any, cell::RefCell, ffi::c_void, panic::AssertUnwindSafe};
+use std::{any::Any, cell::RefCell, ffi::c_void, panic::AssertUnwindSafe, sync::Arc};
 
 pub(crate) use callback_trampoline;
 pub(crate) use ffi_enum_redeclaration;

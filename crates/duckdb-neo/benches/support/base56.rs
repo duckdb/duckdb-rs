@@ -20,13 +20,16 @@ use duckdb_neo::{
     column_data_collection::ColumnDataCollection,
     connection::{Connection, Context},
     copy_function::{
-        CopyFromBindInput, CopyFromExecInput, CopyFromFunctionCallbacks, CopyFromInitGlobalInput,
-        CopyFromInitLocalInput, CopyFunctionBuilder, CopyToBatchInput, CopyToBindInput, CopyToFinalizeInput,
+        CopyFromBuilder, CopyFunctionBuilder, CopyToBatchInput, CopyToBindInput, CopyToBuilder, CopyToFinalizeInput,
         CopyToFlushInput, CopyToFunctionCallbacks, CopyToInitInput,
     },
     data_chunk::DataChunk,
     file::{File, FileBuilder, FileSystem},
     logical_type::{LogicalType, LogicalTypeID},
+    signature::{FunctionParameter, SignatureBuilder},
+    table_function::{
+        TableBindInput, TableExecInput, TableFunctionCallbacks, TableInitGlobalInput, TableInitLocalInput,
+    },
     types::UncheckedString,
     vector::{NativeElement, VectorReader, WritableNativeElement},
 };
@@ -121,9 +124,16 @@ fn read_digits(digits: &[u8], bytes: usize) -> Result<u32> {
 
 /// Register `base56` for both `COPY ... TO` and `COPY ... FROM`.
 pub fn register(conn: &Connection) -> Result<()> {
-    CopyFunctionBuilder::new("base56", Base56)
-        .with_fallback_extension("b56")
-        .register_to_and_from(conn)
+    CopyFunctionBuilder::with_to_and_from(
+        "base56",
+        CopyToBuilder::new().with_fallback_extension("b56"),
+        CopyFromBuilder::for_copy(
+            "read_base56",
+            SignatureBuilder::new().param(FunctionParameter::new::<String>("path")),
+        ),
+        Base56,
+    )
+    .register(conn)
 }
 
 /// Column types the format stores.
@@ -304,23 +314,31 @@ pub struct Base56Batch {
     bytes: Vec<u8>,
 }
 
-impl CopyFromFunctionCallbacks for Base56 {
+impl TableFunctionCallbacks for Base56 {
     type BindData = (String, Vec<Column>);
     type LocalState = Base56Batch;
     type GlobalState = Base56Reader;
 
-    fn bind(&self, _context: &Context, input: CopyFromBindInput<'_>) -> Result<Self::BindData> {
-        let file_path = input.file_path()?;
-        let columns = (0..input.column_count()?)
-            .map(|index| Column::from_logical_type(&input.get_column(index)?.1))
-            .collect::<Result<_>>()?;
-        Ok((file_path.to_owned(), columns))
+    fn bind(&self, _context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
+        let file_path = input.arguments().arg(0)?.resolved_value::<String>()?.flatten();
+        let file_path = file_path.ok_or_else(|| Error::invalid_input("base56 needs a file path"))?;
+        let expected = input.expected_columns()?;
+        if expected.is_empty() {
+            return Err(Error::invalid_input("base56 files can only be read with COPY ... FROM"));
+        }
+
+        let mut columns = Vec::with_capacity(expected.len());
+        for (name, logical_type) in &expected {
+            columns.push(Column::from_logical_type(logical_type)?);
+            input.add_result_column(name, logical_type)?;
+        }
+        Ok((file_path, columns))
     }
 
     fn init_global_state(
         &self,
         context: &Context,
-        input: CopyFromInitGlobalInput<'_, Self>,
+        input: TableInitGlobalInput<'_, Self>,
     ) -> Result<Option<Self::GlobalState>> {
         let (file_path, columns) = input.bind_data()?;
         let fs = FileSystem::new(context)?;
@@ -347,7 +365,7 @@ impl CopyFromFunctionCallbacks for Base56 {
     fn init_local_state(
         &self,
         _context: &Context,
-        _input: CopyFromInitLocalInput<'_, Self>,
+        _input: TableInitLocalInput<'_, Self>,
     ) -> Result<Option<Self::LocalState>> {
         Ok(Some(Base56Batch::default()))
     }
@@ -355,7 +373,7 @@ impl CopyFromFunctionCallbacks for Base56 {
     fn exec(
         &self,
         _context: &Context,
-        input: CopyFromExecInput<'_, Self>,
+        input: TableExecInput<'_, Self>,
         batch: Option<&mut Self::LocalState>,
         output: &mut DataChunk<'_>,
     ) -> Result<()> {

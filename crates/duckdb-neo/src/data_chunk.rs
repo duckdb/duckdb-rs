@@ -16,7 +16,7 @@ use crate::vector::{Access, ChildVector, NativeElement};
 use crate::{
     Result, check_api_call,
     raw::RawExt,
-    vector::{Unknown, Vector},
+    vector::{Unknown, Vector, vector_type_id},
 };
 
 fn check_distinct(indices: &[usize]) -> Result<()> {
@@ -96,7 +96,7 @@ impl Handles {
 
     fn type_id(&self, index: usize) -> Option<LogicalTypeID> {
         let (Self::Fetched { type_ids, .. } | Self::Arguments { type_ids, .. }) = self;
-        // SAFETY: `VectorCollection::arguments` and `DataChunk::borrowed_with_type_ids` require the ids to
+        // SAFETY: `VectorCollection::arguments` and `DataChunk::set_type_ids` require the ids to
         // outlive the collection.
         type_ids.and_then(|type_ids| unsafe { type_ids.as_ref() }.get(index).copied())
     }
@@ -507,27 +507,23 @@ impl<'a> DataChunk<'a> {
         Self::wrap(handle, is_writable, None)
     }
 
-    /// As [`Self::borrowed`], trusting the logical type ids of the chunk's vectors unless their count differs.
+    /// Ask DuckDB for the logical type id of every vector.
+    pub(crate) fn fetch_type_ids(&self) -> Result<Box<[LogicalTypeID]>> {
+        (0..self.col_count())
+            .map(|index| vector_type_id(self.vectors.handles.get(index)?))
+            .collect()
+    }
+
+    /// Trust `type_ids` instead of asking DuckDB for the type of a vector on each access.
+    /// Improves performance for small chunks mainly.
     ///
     /// # Safety
-    /// The chunk's vectors must have the logical type ids `type_ids` if it has `type_ids.len()` of them.
-    pub(crate) unsafe fn borrowed_with_type_ids(
-        handle: ffi::duckdb_v2_data_chunk_handle,
-        is_writable: bool,
-        type_ids: &'a [LogicalTypeID],
-    ) -> Result<Self> {
-        let mut chunk = Self::wrap(handle, is_writable, None)?;
-        debug_assert_eq!(type_ids.len(), chunk.col_count());
-        if let Handles::Fetched {
-            handles,
-            type_ids: slot,
-        } = &mut chunk.vectors.handles
-            && handles.len() == type_ids.len()
-        {
-            // The chunk's lifetime keeps the ids borrowed.
+    /// The chunk's vectors must have the logical type ids `type_ids`.
+    pub(crate) unsafe fn set_type_ids(&mut self, type_ids: &'a [LogicalTypeID]) {
+        debug_assert_eq!(self.fetch_type_ids().ok().as_deref(), Some(type_ids));
+        if let Handles::Fetched { type_ids: slot, .. } = &mut self.vectors.handles {
             *slot = Some(NonNull::from(type_ids));
         }
-        Ok(chunk)
     }
 
     fn wrap(handle: ffi::duckdb_v2_data_chunk_handle, is_writable: bool, owner: Option<ChunkOwner>) -> Result<Self> {

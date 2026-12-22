@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use super::{CopyFunctionBuilder, CopyToFunctionCallbacks, to::CopyFunctionBindData};
+use super::{CopyToBuilder, CopyToFunctionCallbacks, to::CopyFunctionBindData};
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
@@ -13,7 +13,7 @@ use crate::{
 ///
 /// Implement this for formats that can describe the files they write, which
 /// `COPY ... TO` returns when the statement asks for them with `RETURN_STATS`.
-/// Enable the callback with [`CopyFunctionBuilder::with_statistics`]; it is
+/// Enable the callback with [`CopyToBuilder::with_statistics`]; it is
 /// ignored, and never registered, without it.
 pub trait CopyToStatisticsCallbacks: CopyToFunctionCallbacks {
     /// **Statistics:** describe one written file.
@@ -47,7 +47,7 @@ fn statistics_callback<T: CopyToStatisticsCallbacks>(
     Ok(())
 }
 
-impl<T: CopyToStatisticsCallbacks> CopyFunctionBuilder<T> {
+impl<T: CopyToStatisticsCallbacks> CopyToBuilder<T> {
     /// Report the statistics of each written file through [`CopyToStatisticsCallbacks`].
     ///
     /// Without this DuckDB rejects `COPY ... TO` statements that ask for `RETURN_STATS`.
@@ -76,7 +76,7 @@ pub struct CopyToStatistics {
 ///
 /// DuckDB asks for it while writing when the statement sets `FILE_SIZE_BYTES`,
 /// and rotates to a new file once the size reaches that limit.
-/// Enable the callback with [`CopyFunctionBuilder::with_file_size`]; without
+/// Enable the callback with [`CopyToBuilder::with_file_size`]; without
 /// it DuckDB rejects `FILE_SIZE_BYTES`.
 pub trait CopyToFileSizeCallbacks: CopyToFunctionCallbacks {
     /// **File size:** return the current size in bytes of the file being written.
@@ -98,7 +98,7 @@ fn file_size_callback<T: CopyToFileSizeCallbacks>(info: ffi::duckdb_v2_copy_to_s
     check_api_call!(ffi::duckdb_v2_copy_to_statistics_set_file_size, info, file_size as u64)
 }
 
-impl<T: CopyToFileSizeCallbacks> CopyFunctionBuilder<T> {
+impl<T: CopyToFileSizeCallbacks> CopyToBuilder<T> {
     /// Report the size of the file being written through [`CopyToFileSizeCallbacks`].
     ///
     /// Without this DuckDB rejects `COPY ... TO` statements that set `FILE_SIZE_BYTES`.
