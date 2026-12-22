@@ -54,6 +54,7 @@ pub mod cast;
 pub mod column_data_collection;
 pub mod connection;
 pub mod copy_function;
+pub mod crypto;
 pub mod custom_option;
 pub mod custom_type;
 pub mod data_chunk;

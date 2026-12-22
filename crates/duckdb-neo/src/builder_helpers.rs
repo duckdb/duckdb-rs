@@ -168,10 +168,12 @@ pub(crate) fn into_opaque_eq<T: PartialEq>(value: T) -> ffi::duckdb_v2_opaque {
     }
 }
 
-/// Typed view of an opaque pointer read from a callback info handle; see [`get_callback_data!`].
+/// Typed view of a pointer a callback received or read from its info handle; see [`get_callback_data!`]
+/// and [`from_raw_parts`].
 ///
-/// Implemented for `&T`, `&mut T`, `Option<&T>` and `Option<&mut T>`. The `Option` forms accept NULL;
-/// the bare references treat NULL as an INTERNAL error naming `getter`.
+/// Implemented for `&T`, `&mut T`, `Option<&T>` and `Option<&mut T>`, which view one value, and for
+/// `&[T]` and `&mut [T]`, which view `len` values. The `Option` forms accept NULL, the slices only when
+/// empty; the other forms treat NULL as an INTERNAL error naming `source`.
 ///
 /// Bare references to a zero-sized `T` skip the getter, as there is nothing to read.
 pub(crate) trait CallbackData: Sized {
@@ -182,19 +184,27 @@ pub(crate) trait CallbackData: Sized {
     }
 
     /// # Safety
-    /// `ptr` must be NULL or point to a live `T` that outlives the returned reference, and a
-    /// `&mut T` must not alias any other live reference to it.
-    unsafe fn from_ptr(ptr: *mut c_void, getter: &'static str) -> Result<Self>;
+    /// `ptr` must be NULL or point to `len` live values (one for the references) that outlive the
+    /// returned view, and a mutable view must not alias any other live reference to them.
+    unsafe fn from_raw_parts(ptr: *mut c_void, len: usize, source: &'static str) -> Result<Self>;
+
+    /// # Safety
+    /// As for [`from_raw_parts`](Self::from_raw_parts) with a `len` of one.
+    unsafe fn from_ptr(ptr: *mut c_void, source: &'static str) -> Result<Self> {
+        unsafe { Self::from_raw_parts(ptr, 1, source) }
+    }
 }
 
 impl<T> CallbackData for Option<&T> {
-    unsafe fn from_ptr(ptr: *mut c_void, _: &'static str) -> Result<Self> {
+    unsafe fn from_raw_parts(ptr: *mut c_void, len: usize, _: &'static str) -> Result<Self> {
+        debug_assert_eq!(len, 1, "a reference views one value");
         Ok(unsafe { (ptr as *const T).as_ref() })
     }
 }
 
 impl<T> CallbackData for Option<&mut T> {
-    unsafe fn from_ptr(ptr: *mut c_void, _: &'static str) -> Result<Self> {
+    unsafe fn from_raw_parts(ptr: *mut c_void, len: usize, _: &'static str) -> Result<Self> {
+        debug_assert_eq!(len, 1, "a reference views one value");
         Ok(unsafe { (ptr as *mut T).as_mut() })
     }
 }
@@ -206,8 +216,8 @@ impl<T> CallbackData for &T {
         (size_of::<T>() == 0).then(|| unsafe { std::ptr::NonNull::<T>::dangling().as_ref() })
     }
 
-    unsafe fn from_ptr(ptr: *mut c_void, getter: &'static str) -> Result<Self> {
-        unsafe { Option::<&T>::from_ptr(ptr, getter) }?.ok_or_else(|| null_callback_data(getter))
+    unsafe fn from_raw_parts(ptr: *mut c_void, len: usize, source: &'static str) -> Result<Self> {
+        unsafe { Option::<&T>::from_raw_parts(ptr, len, source) }?.ok_or_else(|| null_callback_data(source))
     }
 }
 
@@ -219,13 +229,45 @@ impl<T> CallbackData for &mut T {
         (size_of::<T>() == 0).then(|| unsafe { std::ptr::NonNull::<T>::dangling().as_mut() })
     }
 
-    unsafe fn from_ptr(ptr: *mut c_void, getter: &'static str) -> Result<Self> {
-        unsafe { Option::<&mut T>::from_ptr(ptr, getter) }?.ok_or_else(|| null_callback_data(getter))
+    unsafe fn from_raw_parts(ptr: *mut c_void, len: usize, source: &'static str) -> Result<Self> {
+        unsafe { Option::<&mut T>::from_raw_parts(ptr, len, source) }?.ok_or_else(|| null_callback_data(source))
     }
 }
 
-fn null_callback_data(getter: &str) -> Error {
-    Error::internal(format!("{getter} returned NULL"))
+impl<T> CallbackData for &[T] {
+    unsafe fn from_raw_parts(ptr: *mut c_void, len: usize, source: &'static str) -> Result<Self> {
+        match len {
+            0 => Ok(&[]),
+            _ if ptr.is_null() => Err(null_callback_data(source)),
+            _ => Ok(unsafe { std::slice::from_raw_parts(ptr as *const T, len) }),
+        }
+    }
+}
+
+impl<T> CallbackData for &mut [T] {
+    unsafe fn from_raw_parts(ptr: *mut c_void, len: usize, source: &'static str) -> Result<Self> {
+        match len {
+            0 => Ok(&mut []),
+            _ if ptr.is_null() => Err(null_callback_data(source)),
+            _ => Ok(unsafe { std::slice::from_raw_parts_mut(ptr as *mut T, len) }),
+        }
+    }
+}
+
+/// Views the `len` values at `ptr` that a callback received as `D`, e.g. a buffer as `&[u8]`.
+///
+/// # Safety
+/// As for [`CallbackData::from_raw_parts`].
+pub(crate) unsafe fn from_raw_parts<D: CallbackData, P>(
+    ptr: *const P,
+    len: ffi::idx_t,
+    source: &'static str,
+) -> Result<D> {
+    unsafe { D::from_raw_parts(ptr.cast_mut().cast(), len as usize, source) }
+}
+
+fn null_callback_data(source: &str) -> Error {
+    Error::internal(format!("{source} is NULL"))
 }
 
 fn panic_message(panic: &(dyn Any + Send)) -> &str {
@@ -546,6 +588,26 @@ mod tests {
         assert_eq!(get_callback_data!(&mut (), failing_getter, null)?, &mut ());
         assert!(get_callback_data!(Option<&()>, failing_getter, null).is_err());
         assert!(get_callback_data!(&i32, failing_getter, null).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn from_raw_parts_views_slices() -> crate::Result<()> {
+        let mut values = [1_u8, 2, 3];
+        // SAFETY: the pointers cover `len` live bytes, or `len` is zero.
+        unsafe {
+            let view: &[u8] = super::from_raw_parts(values.as_ptr(), 3, "values")?;
+            assert_eq!(view, [1, 2, 3]);
+            let view: &mut [u8] = super::from_raw_parts(values.as_mut_ptr(), 2, "values")?;
+            view[1] = 9;
+
+            let empty: &[u8] = super::from_raw_parts(std::ptr::null::<u8>(), 0, "empty")?;
+            assert!(empty.is_empty());
+            let error = super::from_raw_parts::<&mut [u8], u8>(std::ptr::null(), 1, "missing buffer").unwrap_err();
+            assert_eq!(error.code, crate::error::DuckDBError::RuntimeInternal);
+            assert!(error.message.contains("missing buffer"), "{}", error.message);
+        }
+        assert_eq!(values, [1, 9, 3]);
         Ok(())
     }
 
