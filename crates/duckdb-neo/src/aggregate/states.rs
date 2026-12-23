@@ -91,3 +91,13 @@ impl<'s, T> IntoIterator for &'s States<'_, T> {
         self.iter()
     }
 }
+
+#[inline]
+pub(super) unsafe fn state_slice<'a, T>(ptr: *const T, count: usize) -> &'a [T] {
+    if count == 0 || ptr.is_null() {
+        &[]
+    } else {
+        // SAFETY: callers provide a valid state array for the callback's duration.
+        unsafe { std::slice::from_raw_parts(ptr, count) }
+    }
+}

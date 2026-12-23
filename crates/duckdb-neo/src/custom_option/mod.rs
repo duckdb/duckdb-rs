@@ -45,20 +45,6 @@ impl CustomOptionUpdateInput<'_> {
     }
 }
 
-fn update_callback<T: CustomOptionCallbacks>(
-    context: &Context,
-    info: ffi::duckdb_v2_custom_option_update_info_handle,
-) -> Result<()> {
-    let user_data = get_callback_data!(&T, ffi::duckdb_v2_custom_option_update_get_user_data, info)?;
-
-    let input = CustomOptionUpdateInput {
-        info,
-        lifetime: PhantomData,
-    };
-    let result = T::update(user_data, context, input)?;
-    check_api_call!(ffi::duckdb_v2_custom_option_update_set_value, info, result.raw())
-}
-
 /// Builds a typed custom setting with GLOBAL and SESSION writes enabled by default.
 #[derive(Debug)]
 pub struct CustomOptionBuilder<T: CustomOptionCallbacks> {
@@ -189,6 +175,20 @@ impl<T: CustomOptionCallbacks> CustomOptionBuilder<T> {
         self.build(&handle)?;
         link.register_custom_option_handle(handle)
     }
+}
+
+fn update_callback<T: CustomOptionCallbacks>(
+    context: &Context,
+    info: ffi::duckdb_v2_custom_option_update_info_handle,
+) -> Result<()> {
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_custom_option_update_get_user_data, info)?;
+
+    let input = CustomOptionUpdateInput {
+        info,
+        lifetime: PhantomData,
+    };
+    let result = T::update(user_data, context, input)?;
+    check_api_call!(ffi::duckdb_v2_custom_option_update_set_value, info, result.raw())
 }
 
 #[cfg(test)]

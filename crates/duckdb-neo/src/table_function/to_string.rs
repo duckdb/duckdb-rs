@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use super::{TableFunctionBuilder, TableFunctionCallbacks};
+use super::{TableFunctionBuilder, TableFunctionCallbacks, info::table_input_accessors};
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
@@ -46,6 +46,19 @@ impl<T: ?Sized> TableToStringInput<'_, T> {
     }
 }
 
+impl<T: TableToStringCallbacks> TableFunctionBuilder<T> {
+    /// Describe the scan in query plans through [`TableToStringCallbacks`].
+    pub fn with_to_string(mut self) -> Self {
+        self.callbacks.to_string = callback_trampoline! {
+            T = TableToStringCallbacks,
+            context = none,
+            args = (info: ffi::duckdb_v2_table_function_to_string_info_handle),
+            exec = to_string_callback,
+        };
+        self
+    }
+}
+
 fn to_string_callback<T: TableToStringCallbacks>(
     info: ffi::duckdb_v2_table_function_to_string_info_handle,
 ) -> Result<()> {
@@ -57,17 +70,4 @@ fn to_string_callback<T: TableToStringCallbacks>(
     };
 
     T::table_to_string(user_data, input)
-}
-
-impl<T: TableToStringCallbacks> TableFunctionBuilder<T> {
-    /// Describe the scan in query plans through [`TableToStringCallbacks`].
-    pub fn with_to_string(mut self) -> Self {
-        self.to_string_callback = callback_trampoline! {
-            T = TableToStringCallbacks,
-            context = none,
-            args = (info: ffi::duckdb_v2_table_function_to_string_info_handle),
-            exec = to_string_callback,
-        };
-        self
-    }
 }

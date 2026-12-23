@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use super::{TableFunctionBuilder, TableFunctionCallbacks};
+use super::{TableFunctionBuilder, TableFunctionCallbacks, info::table_input_accessors};
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
@@ -85,6 +85,18 @@ impl<T: ?Sized> TableMetricsInput<'_, T> {
     }
 }
 
+impl<T: TableMetricsCallbacks> TableFunctionBuilder<T> {
+    /// Report scan metrics to the profiler through [`TableMetricsCallbacks::metrics`].
+    pub fn with_metrics(mut self) -> Self {
+        self.callbacks.metrics = callback_trampoline! {
+            T = TableMetricsCallbacks,
+            args = (info: ffi::duckdb_v2_data_source_metrics_info_handle),
+            exec = metrics_callback,
+        };
+        self
+    }
+}
+
 fn metrics_callback<T: TableMetricsCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_data_source_metrics_info_handle,
@@ -97,16 +109,4 @@ fn metrics_callback<T: TableMetricsCallbacks>(
     };
 
     T::metrics(user_data, context, input)
-}
-
-impl<T: TableMetricsCallbacks> TableFunctionBuilder<T> {
-    /// Report scan metrics to the profiler through [`TableMetricsCallbacks::metrics`].
-    pub fn with_metrics(mut self) -> Self {
-        self.metrics_callback = callback_trampoline! {
-            T = TableMetricsCallbacks,
-            args = (info: ffi::duckdb_v2_data_source_metrics_info_handle),
-            exec = metrics_callback,
-        };
-        self
-    }
 }

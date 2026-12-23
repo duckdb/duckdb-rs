@@ -27,18 +27,6 @@ impl<'a> PragmaExecInput<'a> {
     }
 }
 
-fn exec_callback<T: PragmaExecCallbacks>(
-    context: &Context,
-    info: ffi::duckdb_v2_function_bind_info_handle,
-) -> Result<()> {
-    let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
-
-    let input = PragmaExecInput {
-        arguments: BindArguments::new(&info),
-    };
-    T::exec(user_data, context, input)
-}
-
 impl<T: PragmaExecCallbacks> PragmaFunctionBuilder<T> {
     /// Create an exec pragma from a name, signature, and callback implementation.
     pub fn exec(name: impl Into<String>, signature: SignatureBuilder, implementation: T) -> Self {
@@ -53,4 +41,16 @@ impl<T: PragmaExecCallbacks> PragmaFunctionBuilder<T> {
             implementation,
         )
     }
+}
+
+fn exec_callback<T: PragmaExecCallbacks>(
+    context: &Context,
+    info: ffi::duckdb_v2_function_bind_info_handle,
+) -> Result<()> {
+    let user_data = get_callback_data!(&T, ffi::duckdb_v2_function_bind_get_user_data, info)?;
+
+    let input = PragmaExecInput {
+        arguments: BindArguments::new(&info),
+    };
+    T::exec(user_data, context, input)
 }
