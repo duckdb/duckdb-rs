@@ -28,7 +28,7 @@ impl<'a> DuckDBStr<'a> {
 
     /// Return the string, or `None` for a null pointer with nonzero length.
     ///
-    /// Only for text DuckDB produces; use [`Self::to_string_lossy`] for paths from the OS.
+    /// Only for text DuckDB produces; use [`Self::as_bytes`] for paths from the OS.
     pub(crate) fn as_str(&self) -> Option<&'a str> {
         let bytes = self.as_bytes()?;
         // SAFETY: the C API returns UTF-8 text.

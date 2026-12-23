@@ -1,6 +1,9 @@
 //! File access through DuckDB's file system.
 
-use std::marker::PhantomData;
+use std::{
+    marker::PhantomData,
+    path::{Path, PathBuf},
+};
 
 use duckdb_loadable_macros::{AsRaw, DropHandle, FromRaw};
 
@@ -16,6 +19,119 @@ use crate::{
     value::Value,
 };
 
+mod sealed {
+    use crate::Result;
+
+    pub trait PathBytes {
+        fn path_bytes(&self) -> Result<&[u8]>;
+    }
+
+    pub trait FromPathBytes: Sized {
+        fn from_path_bytes(bytes: Vec<u8>) -> Result<Self>;
+    }
+}
+
+use sealed::{FromPathBytes, PathBytes};
+
+/// A path accepted by [`FileSystem`]: a string or a [`Path`].
+///
+/// Methods that return paths return the kind they were given. Use strings for URLs such as `s3://bucket/data.csv`,
+/// which [`Path`] operations can mangle. Use [`Path`] for local files, whose names need not be valid UTF-8.
+pub trait FilePath: PathBytes {
+    /// The path type returned for this input: [`String`] for strings, [`PathBuf`] for paths.
+    type Owned: FromPathBytes;
+}
+
+impl FilePath for str {
+    type Owned = String;
+}
+
+impl FilePath for String {
+    type Owned = String;
+}
+
+impl FilePath for Path {
+    type Owned = PathBuf;
+}
+
+impl FilePath for PathBuf {
+    type Owned = PathBuf;
+}
+
+impl<P: FilePath + ?Sized> FilePath for &P {
+    type Owned = P::Owned;
+}
+
+impl PathBytes for str {
+    fn path_bytes(&self) -> Result<&[u8]> {
+        Ok(self.as_bytes())
+    }
+}
+
+impl PathBytes for String {
+    fn path_bytes(&self) -> Result<&[u8]> {
+        Ok(self.as_bytes())
+    }
+}
+
+impl PathBytes for Path {
+    #[cfg(unix)]
+    fn path_bytes(&self) -> Result<&[u8]> {
+        use std::os::unix::ffi::OsStrExt;
+
+        Ok(self.as_os_str().as_bytes())
+    }
+
+    #[cfg(not(unix))]
+    fn path_bytes(&self) -> Result<&[u8]> {
+        self.to_str()
+            .map(str::as_bytes)
+            .ok_or_else(|| Error::invalid_input(format!("path is not valid Unicode: {}", self.display())))
+    }
+}
+
+impl PathBytes for PathBuf {
+    fn path_bytes(&self) -> Result<&[u8]> {
+        self.as_path().path_bytes()
+    }
+}
+
+impl<P: PathBytes + ?Sized> PathBytes for &P {
+    fn path_bytes(&self) -> Result<&[u8]> {
+        (**self).path_bytes()
+    }
+}
+
+impl FromPathBytes for String {
+    fn from_path_bytes(bytes: Vec<u8>) -> Result<Self> {
+        String::from_utf8(bytes).map_err(|error| {
+            Error::invalid_input(format!(
+                "path is not valid UTF-8: {}; pass a `Path` instead of a string to get its exact name",
+                String::from_utf8_lossy(error.as_bytes())
+            ))
+        })
+    }
+}
+
+impl FromPathBytes for PathBuf {
+    #[cfg(unix)]
+    fn from_path_bytes(bytes: Vec<u8>) -> Result<Self> {
+        use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+
+        Ok(OsString::from_vec(bytes).into())
+    }
+
+    #[cfg(not(unix))]
+    fn from_path_bytes(bytes: Vec<u8>) -> Result<Self> {
+        String::from_utf8(bytes).map(PathBuf::from).map_err(|error| {
+            Error::invalid_input(format!(
+                "path is not valid UTF-8: {}",
+                String::from_utf8_lossy(error.as_bytes())
+            ))
+        })
+    }
+}
+
 unsafe extern "C" fn copy_glob_callback(
     text: *const std::os::raw::c_char,
     text_length: ffi::idx_t,
@@ -29,13 +145,13 @@ unsafe extern "C" fn copy_glob_callback(
             }
 
             // SAFETY: glob passes its live, exclusively borrowed output Vec as user_data.
-            let items = unsafe { &mut *(user_data as *mut Vec<String>) };
+            let items = unsafe { &mut *(user_data as *mut Vec<Vec<u8>>) };
 
             items.push(
                 DuckDBStr::from_raw((text, text_length))
-                    .to_string_lossy()
+                    .as_bytes()
                     .unwrap_or_default()
-                    .into_owned(),
+                    .to_vec(),
             );
 
             Ok(())
@@ -56,12 +172,8 @@ unsafe extern "C" fn copy_path_callback(
                 return Err(Error::api_error("NULL value in copy_path_callback"));
             }
 
-            let string = unsafe { &mut *(user_data as *mut String) };
-            string.push_str(
-                &DuckDBStr::from_raw((text, text_length))
-                    .to_string_lossy()
-                    .unwrap_or_default(),
-            );
+            let path = unsafe { &mut *(user_data as *mut Vec<u8>) };
+            path.extend_from_slice(DuckDBStr::from_raw((text, text_length)).as_bytes().unwrap_or_default());
 
             Ok(())
         },
@@ -92,7 +204,9 @@ impl<'link> FileSystem<'link> {
     }
 
     /// Whether a file exists at `path`; directories return false.
-    pub fn exists(&self, path: &str) -> Result<bool> {
+    pub fn exists<P: FilePath + ?Sized>(&self, path: &P) -> Result<bool> {
+        let path = path.path_bytes()?;
+
         check_api_call!(
             ffi::duckdb_v2_file_system_path_exists,
             self.raw(),
@@ -103,7 +217,9 @@ impl<'link> FileSystem<'link> {
     }
 
     /// Whether `path` names a remote file, determined without opening it or loading extensions.
-    pub fn is_remote(&self, path: &str) -> Result<bool> {
+    pub fn is_remote<P: FilePath + ?Sized>(&self, path: &P) -> Result<bool> {
+        let path = path.path_bytes()?;
+
         check_api_call!(
             ffi::duckdb_v2_file_system_path_is_remote,
             self.raw(),
@@ -114,7 +230,9 @@ impl<'link> FileSystem<'link> {
     }
 
     /// Move a file within one file system; replacement and atomicity depend on that file system.
-    pub fn move_item(&self, from: &str, to: &str) -> Result<()> {
+    pub fn move_item<F: FilePath + ?Sized, T: FilePath + ?Sized>(&self, from: &F, to: &T) -> Result<()> {
+        let (from, to) = (from.path_bytes()?, to.path_bytes()?);
+
         check_api_call!(
             ffi::duckdb_v2_file_system_path_move,
             self.raw(),
@@ -126,7 +244,9 @@ impl<'link> FileSystem<'link> {
     }
 
     /// Remove a file, returning false if it does not exist.
-    pub fn remove(&self, path: &str) -> Result<bool> {
+    pub fn remove<P: FilePath + ?Sized>(&self, path: &P) -> Result<bool> {
+        let path = path.path_bytes()?;
+
         check_api_call!(
             ffi::duckdb_v2_file_system_path_remove,
             self.raw(),
@@ -137,8 +257,9 @@ impl<'link> FileSystem<'link> {
     }
 
     /// Expand a path, replacing a leading `~` with the configured home directory.
-    pub fn expand(&self, path: &str) -> Result<String> {
-        let mut string = String::new();
+    pub fn expand<P: FilePath + ?Sized>(&self, path: &P) -> Result<P::Owned> {
+        let path = path.path_bytes()?;
+        let mut expanded = Vec::<u8>::new();
 
         check_api_call!(
             ffi::duckdb_v2_file_system_path_expand,
@@ -146,26 +267,28 @@ impl<'link> FileSystem<'link> {
             path.as_ptr().cast(),
             path.len() as u64,
             Some(copy_path_callback),
-            (&raw mut string).cast::<std::os::raw::c_void>()
+            (&raw mut expanded).cast::<std::os::raw::c_void>()
         )?;
 
-        Ok(string)
+        P::Owned::from_path_bytes(expanded)
     }
 
     /// List matching file paths in unspecified order; a literal path matches only if it exists.
-    pub fn glob(&self, path: &str) -> Result<Vec<String>> {
-        let mut items = Vec::new();
+    /// A string pattern fails if any match is not valid UTF-8; pass a [`Path`] to accept every name.
+    pub fn glob<P: FilePath + ?Sized>(&self, pattern: &P) -> Result<Vec<P::Owned>> {
+        let pattern = pattern.path_bytes()?;
+        let mut items = Vec::<Vec<u8>>::new();
 
         check_api_call!(
             ffi::duckdb_v2_file_system_path_glob,
             self.raw(),
-            path.as_ptr().cast(),
-            path.len() as u64,
+            pattern.as_ptr().cast(),
+            pattern.len() as u64,
             Some(copy_glob_callback),
             (&raw mut items).cast::<std::os::raw::c_void>()
         )?;
 
-        Ok(items)
+        items.into_iter().map(P::Owned::from_path_bytes).collect()
     }
 }
 
@@ -178,17 +301,19 @@ impl<'link> FileSystem<'link> {
 pub struct FileBuilder<'link> {
     fs: &'link FileSystem<'link>,
     handle: ffi::duckdb_v2_file_metadata_handle,
-    path: String,
+    path: Vec<u8>,
     flags: Vec<ffi::DUCKDB_V2_FILE_FLAG>,
 }
 
 impl<'link> FileBuilder<'link> {
     /// Create a builder for `path` with no flags enabled.
-    pub fn new(fs: &'link FileSystem<'link>, path: &str) -> Result<FileBuilder<'link>> {
+    pub fn new<P: FilePath + ?Sized>(fs: &'link FileSystem<'link>, path: &P) -> Result<FileBuilder<'link>> {
+        let path = path.path_bytes()?.to_vec();
+
         check_api_call!(ffi::duckdb_v2_file_metadata_create, RET).map(|handle| FileBuilder {
             fs,
             handle,
-            path: path.to_string(),
+            path,
             flags: Vec::new(),
         })
     }
@@ -286,7 +411,7 @@ impl<'link> FileBuilder<'link> {
 /// let fs = FileSystem::new(&conn)?;
 /// let dir = tempfile::tempdir().expect("failed to create example directory");
 /// let path = dir.path().join("example.txt");
-/// let file = FileBuilder::new(&fs, path.to_str().unwrap())?
+/// let file = FileBuilder::new(&fs, &path)?
 ///         .write()
 ///         .read()
 ///         .create()
@@ -321,7 +446,7 @@ impl File {
 
     pub(crate) fn open(
         fs: &FileSystem<'_>,
-        path: &str,
+        path: &[u8],
         flags: &[ffi::DUCKDB_V2_FILE_FLAG],
         metadata: ffi::duckdb_v2_file_metadata_view_handle,
     ) -> crate::Result<Self> {
@@ -446,6 +571,8 @@ impl File {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
+    use std::path::{Path, PathBuf};
+
     use crate::{
         Parameters,
         environment::{Environment, StorageLocation},
@@ -767,7 +894,37 @@ mod tests {
         Ok(())
     }
 
-    // macOS file systems reject names that are not valid UTF-8. DuckDB's glob matcher rejects them too.
+    #[test]
+    fn test_file_system_path_types() -> crate::Result<()> {
+        let env = Environment::new()?;
+        let instance = env.open(StorageLocation::InMemory)?;
+        let conn = instance.connect()?;
+        conn.execute("SET home_directory = '/duck/home'", Parameters::None)?;
+        let fs = FileSystem::new(&conn)?;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (first, second) = (dir.path().join("first.txt"), dir.path().join("second.txt"));
+        FileBuilder::new(&fs, &first)?.write().create().open()?;
+        assert!(fs.exists(first.as_path())?);
+
+        // Each path picks its own type.
+        fs.move_item(&first, second.to_str().unwrap())?;
+        let matched: Vec<PathBuf> = fs.glob(&dir.path().join("*.txt"))?;
+        assert_eq!(matched, [second]);
+        assert!(fs.remove(&matched[0])?);
+
+        let expanded: PathBuf = fs.expand(Path::new("~/data.csv"))?;
+        assert_eq!(expanded, Path::new("/duck/home/data.csv"));
+
+        // A reference to a reference works too.
+        let url = "s3://bucket/data.parquet";
+        assert!(fs.is_remote(&url)?);
+        let expanded: String = fs.expand(url)?;
+        assert_eq!(expanded, url);
+        Ok(())
+    }
+
+    // macOS file systems reject names that are not valid UTF-8.
     #[cfg(target_os = "linux")]
     #[test]
     fn test_glob_non_utf8_name() -> crate::Result<()> {
@@ -778,12 +935,18 @@ mod tests {
         let fs = FileSystem::new(&instance)?;
 
         let dir = tempfile::tempdir().expect("failed to create test dir");
-        std::fs::write(dir.path().join(std::ffi::OsStr::from_bytes(b"\xff.txt")), b"").expect("failed to write file");
-        let dir = dir.path().to_str().unwrap();
+        let path = dir.path().join(std::ffi::OsStr::from_bytes(b"\xff.txt"));
+        std::fs::write(&path, b"duck").expect("failed to write file");
+        let pattern = dir.path().join("*.txt");
 
-        let error = fs.glob(&format!("{dir}/*.txt")).unwrap_err();
+        let matched = fs.glob(&pattern)?;
+        assert_eq!(matched, [path]);
+        assert!(fs.exists(&matched[0])?);
+        assert_eq!(FileBuilder::new(&fs, &matched[0])?.read().open()?.read(4)?, b"duck");
+
+        let error = fs.glob(pattern.to_str().unwrap()).unwrap_err();
         assert_eq!(error.code, crate::error::DuckDBError::InputInvalid);
-        assert!(error.message.contains("invalid UTF-8"), "{}", error.message);
+        assert!(error.message.contains("not valid UTF-8"), "{}", error.message);
         Ok(())
     }
 }

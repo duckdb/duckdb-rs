@@ -1369,6 +1369,122 @@ pub struct _duckdb_v2_column_description {
 }
 #[doc = " An owned snapshot of one column of a described table: its name, type, and catalog facts. Obtain with\n `duckdb_v2_table_description_get_column()`, read with `duckdb_v2_column_description_get_name()`,\n `duckdb_v2_column_description_get_type()`, `duckdb_v2_column_description_has_default()` and\n `duckdb_v2_column_description_has_generated()`, and destroy with `duckdb_v2_column_description_destroy()`."]
 pub type duckdb_v2_column_description_handle = *mut _duckdb_v2_column_description;
+#[doc = " An owned opaque handle to a custom copy function being built: an output format for `COPY ... TO`, an input format for\n `COPY ... FROM`, or both. Created with `duckdb_v2_copy_function_create()`, configured with the setter functions (e.g.\n `duckdb_v2_copy_function_set_name()`, `duckdb_v2_copy_to_set_batch_callback()`,\n `duckdb_v2_copy_from_set_table_function()`, etc.), made available with\n `duckdb_v2_connection_register_copy_function()` or `duckdb_v2_extension_register_copy_function()`, and destroyed with\n `duckdb_v2_copy_function_destroy()`."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_function {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " An owned opaque handle to a custom copy function being built: an output format for `COPY ... TO`, an input format for\n `COPY ... FROM`, or both. Created with `duckdb_v2_copy_function_create()`, configured with the setter functions (e.g.\n `duckdb_v2_copy_function_set_name()`, `duckdb_v2_copy_to_set_batch_callback()`,\n `duckdb_v2_copy_from_set_table_function()`, etc.), made available with\n `duckdb_v2_connection_register_copy_function()` or `duckdb_v2_extension_register_copy_function()`, and destroyed with\n `duckdb_v2_copy_function_destroy()`."]
+pub type duckdb_v2_copy_function_handle = *mut _duckdb_v2_copy_function;
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the query preparation \"bind\" phase of a\n `COPY ... TO` statement. The \"bind\" callback receives this handle and can use it to e.g. inspect the names and types\n of the columns being written, read the statement's options and initialize some constant state."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_to_bind_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the query preparation \"bind\" phase of a\n `COPY ... TO` statement. The \"bind\" callback receives this handle and can use it to e.g. inspect the names and types\n of the columns being written, read the statement's options and initialize some constant state."]
+pub type duckdb_v2_copy_to_bind_info_handle = *mut _duckdb_v2_copy_to_bind_info;
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch size\" phase of a `COPY ...\n TO` statement. The \"batch size\" callback receives this handle and must use it to report how many rows a batch should\n carry."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_to_batch_size_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch size\" phase of a `COPY ...\n TO` statement. The \"batch size\" callback receives this handle and must use it to report how many rows a batch should\n carry."]
+pub type duckdb_v2_copy_to_batch_size_info_handle = *mut _duckdb_v2_copy_to_batch_size_info;
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"init\" phase of a `COPY ...\n TO` statement. The \"init\" callback receives this handle and can use it to e.g. read the path of the file being\n written and set up the state shared by every batch written to that file."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_to_init_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"init\" phase of a `COPY ...\n TO` statement. The \"init\" callback receives this handle and can use it to e.g. read the path of the file being\n written and set up the state shared by every batch written to that file."]
+pub type duckdb_v2_copy_to_init_info_handle = *mut _duckdb_v2_copy_to_init_info;
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch\" phase of a `COPY ... TO`\n statement. The \"batch\" callback receives this handle and can use it to take ownership of the rows of the batch and to\n set the prepared form of the batch handed to the \"flush\" callback."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_to_batch_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch\" phase of a `COPY ... TO`\n statement. The \"batch\" callback receives this handle and can use it to take ownership of the rows of the batch and to\n set the prepared form of the batch handed to the \"flush\" callback."]
+pub type duckdb_v2_copy_to_batch_info_handle = *mut _duckdb_v2_copy_to_batch_info;
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"flush\" phase of a `COPY ... TO`\n statement. The \"flush\" callback receives this handle and can use it to access the prepared batch and write it to the\n output."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_to_flush_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"flush\" phase of a `COPY ... TO`\n statement. The \"flush\" callback receives this handle and can use it to access the prepared batch and write it to the\n output."]
+pub type duckdb_v2_copy_to_flush_info_handle = *mut _duckdb_v2_copy_to_flush_info;
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"finalize\" phase of a `COPY\n ... TO` statement. The \"finalize\" callback receives this handle and can use it to e.g. close the file after every\n batch has been flushed to it."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_to_finalize_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"finalize\" phase of a `COPY\n ... TO` statement. The \"finalize\" callback receives this handle and can use it to e.g. close the file after every\n batch has been flushed to it."]
+pub type duckdb_v2_copy_to_finalize_info_handle = *mut _duckdb_v2_copy_to_finalize_info;
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function when a `COPY ... TO` statement reports\n statistics about the files it wrote (e.g. with `RETURN_STATS`). The \"statistics\" callback receives this handle and\n uses it to report the statistics of one written file."]
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct _duckdb_v2_copy_to_statistics_info {
+    pub internal_ptr: *mut ::std::os::raw::c_void,
+}
+#[doc = " A borrowed opaque handle to the arguments supplied to a copy function when a `COPY ... TO` statement reports\n statistics about the files it wrote (e.g. with `RETURN_STATS`). The \"statistics\" callback receives this handle and\n uses it to report the statistics of one written file."]
+pub type duckdb_v2_copy_to_statistics_info_handle = *mut _duckdb_v2_copy_to_statistics_info;
+pub type duckdb_v2_copy_to_bind_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_v2_copy_to_bind_info_handle,
+        context: duckdb_v2_context_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ),
+>;
+pub type duckdb_v2_copy_to_batch_size_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_v2_copy_to_batch_size_info_handle,
+        context: duckdb_v2_context_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ),
+>;
+pub type duckdb_v2_copy_to_init_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_v2_copy_to_init_info_handle,
+        context: duckdb_v2_context_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ),
+>;
+pub type duckdb_v2_copy_to_batch_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_v2_copy_to_batch_info_handle,
+        context: duckdb_v2_context_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ),
+>;
+pub type duckdb_v2_copy_to_flush_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_v2_copy_to_flush_info_handle,
+        context: duckdb_v2_context_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ),
+>;
+pub type duckdb_v2_copy_to_finalize_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_v2_copy_to_finalize_info_handle,
+        context: duckdb_v2_context_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ),
+>;
+pub type duckdb_v2_copy_to_statistics_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(
+        info: duckdb_v2_copy_to_statistics_info_handle,
+        context: duckdb_v2_context_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ),
+>;
+pub type duckdb_v2_copy_to_file_size_callback_fn = ::std::option::Option<
+    unsafe extern "C" fn(info: duckdb_v2_copy_to_statistics_info_handle, err: *mut duckdb_v2_error_info_handle),
+>;
 #[doc = " An owned opaque handle to a custom option being built. Created with `duckdb_v2_custom_option_create()`, configured\n with the setter functions (e.g. `duckdb_v2_custom_option_set_name()`, `duckdb_v2_custom_option_set_type()`, etc.),\n made available with `duckdb_v2_connection_register_custom_option()` or\n `duckdb_v2_extension_register_custom_option()`, and destroyed with `duckdb_v2_custom_option_destroy()`."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -2405,13 +2521,13 @@ pub enum DUCKDB_V2_DATA_SOURCE_RESULT {
     #[doc = " The scan cannot go on until the tasks added with `duckdb_v2_data_source_exec_add_task()` have run, after which\n the callback is invoked again. The batch must be empty, and at least one task must have been added."]
     DUCKDB_V2_DATA_SOURCE_RESULT_MAX_ENUM = 2147483647,
 }
-#[doc = " An owned opaque handle to a data source being built. A data source is what scans a source of rows: like a physical\n operator source it sets up the state of the scan, hands out the work to the scanning threads, and produces the\n batches of rows, without knowing how the call that scans it was bound. It is configured with the setter functions\n (e.g. `duckdb_v2_data_source_set_exec_callback()`), and made the scan of a table function with\n `duckdb_v2_table_function_set_data_source()`, which any number of table functions can do. The COPY FROM side of a\n copy function scans with a data source in the same way (`copy_from_set_data_source`).\n\n The callbacks of a data source run when a scan executes, and receive the handles of the scan (e.g.\n `duckdb_v2_data_source_exec_info_handle`). The \"bind data\" they can read is the bind data of the call or statement\n that scans the data source (the table function call, or the `COPY ... FROM` statement), and the user data they can\n read is the one set with `duckdb_v2_data_source_set_user_data()`. Created with `duckdb_v2_data_source_create()`,\n destroyed with `duckdb_v2_data_source_destroy()`."]
+#[doc = " An owned opaque handle to a data source being built. A data source is what scans a source of rows: like a physical\n operator source it sets up the state of the scan, hands out the work to the scanning threads, and produces the\n batches of rows, without knowing how the call that scans it was bound. It is configured with the setter functions\n (e.g. `duckdb_v2_data_source_set_exec_callback()`), and made the scan of a table function with\n `duckdb_v2_table_function_set_data_source()`, which any number of table functions can do.\n\n The callbacks of a data source run when a scan executes, and receive the handles of the scan (e.g.\n `duckdb_v2_data_source_exec_info_handle`). The \"bind data\" they can read is the bind data of the call or statement\n that scans the data source (the table function call, or the `COPY ... FROM` statement), and the user data they can\n read is the one set with `duckdb_v2_data_source_set_user_data()`. Created with `duckdb_v2_data_source_create()`,\n destroyed with `duckdb_v2_data_source_destroy()`."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct _duckdb_v2_data_source {
     pub internal_ptr: *mut ::std::os::raw::c_void,
 }
-#[doc = " An owned opaque handle to a data source being built. A data source is what scans a source of rows: like a physical\n operator source it sets up the state of the scan, hands out the work to the scanning threads, and produces the\n batches of rows, without knowing how the call that scans it was bound. It is configured with the setter functions\n (e.g. `duckdb_v2_data_source_set_exec_callback()`), and made the scan of a table function with\n `duckdb_v2_table_function_set_data_source()`, which any number of table functions can do. The COPY FROM side of a\n copy function scans with a data source in the same way (`copy_from_set_data_source`).\n\n The callbacks of a data source run when a scan executes, and receive the handles of the scan (e.g.\n `duckdb_v2_data_source_exec_info_handle`). The \"bind data\" they can read is the bind data of the call or statement\n that scans the data source (the table function call, or the `COPY ... FROM` statement), and the user data they can\n read is the one set with `duckdb_v2_data_source_set_user_data()`. Created with `duckdb_v2_data_source_create()`,\n destroyed with `duckdb_v2_data_source_destroy()`."]
+#[doc = " An owned opaque handle to a data source being built. A data source is what scans a source of rows: like a physical\n operator source it sets up the state of the scan, hands out the work to the scanning threads, and produces the\n batches of rows, without knowing how the call that scans it was bound. It is configured with the setter functions\n (e.g. `duckdb_v2_data_source_set_exec_callback()`), and made the scan of a table function with\n `duckdb_v2_table_function_set_data_source()`, which any number of table functions can do.\n\n The callbacks of a data source run when a scan executes, and receive the handles of the scan (e.g.\n `duckdb_v2_data_source_exec_info_handle`). The \"bind data\" they can read is the bind data of the call or statement\n that scans the data source (the table function call, or the `COPY ... FROM` statement), and the user data they can\n read is the one set with `duckdb_v2_data_source_set_user_data()`. Created with `duckdb_v2_data_source_create()`,\n destroyed with `duckdb_v2_data_source_destroy()`."]
 pub type duckdb_v2_data_source_handle = *mut _duckdb_v2_data_source;
 #[doc = " A borrowed opaque handle to the arguments supplied to a data source during the global state initialization \"init\n global\" phase. The \"init global\" callback receives this handle and can use it to e.g. set up the state shared by\n every thread scanning the data source, and to declare how many threads may scan it."]
 #[repr(C)]
@@ -2836,137 +2952,6 @@ pub type duckdb_v2_vcatalog_table_scan_bind_callback_fn = ::std::option::Option<
         database: duckdb_v2_vcatalog_database_handle,
         transaction: duckdb_v2_vcatalog_transaction_handle,
         table: duckdb_v2_vcatalog_entry_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-#[doc = " An owned opaque handle to a custom copy function being built: an output format for `COPY ... TO`, an input format for\n `COPY ... FROM`, or both. Created with `duckdb_v2_copy_function_create()`, configured with the setter functions (e.g.\n `duckdb_v2_copy_function_set_name()`, `duckdb_v2_copy_to_set_batch_callback()`,\n `duckdb_v2_copy_from_set_data_source()`, etc.), made available with `duckdb_v2_connection_register_copy_function()`\n or `duckdb_v2_extension_register_copy_function()`, and destroyed with `duckdb_v2_copy_function_destroy()`."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_function {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " An owned opaque handle to a custom copy function being built: an output format for `COPY ... TO`, an input format for\n `COPY ... FROM`, or both. Created with `duckdb_v2_copy_function_create()`, configured with the setter functions (e.g.\n `duckdb_v2_copy_function_set_name()`, `duckdb_v2_copy_to_set_batch_callback()`,\n `duckdb_v2_copy_from_set_data_source()`, etc.), made available with `duckdb_v2_connection_register_copy_function()`\n or `duckdb_v2_extension_register_copy_function()`, and destroyed with `duckdb_v2_copy_function_destroy()`."]
-pub type duckdb_v2_copy_function_handle = *mut _duckdb_v2_copy_function;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the query preparation \"bind\" phase of a\n `COPY ... TO` statement. The \"bind\" callback receives this handle and can use it to e.g. inspect the names and types\n of the columns being written, read the statement's options and initialize some constant state."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_to_bind_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the query preparation \"bind\" phase of a\n `COPY ... TO` statement. The \"bind\" callback receives this handle and can use it to e.g. inspect the names and types\n of the columns being written, read the statement's options and initialize some constant state."]
-pub type duckdb_v2_copy_to_bind_info_handle = *mut _duckdb_v2_copy_to_bind_info;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch size\" phase of a `COPY ...\n TO` statement. The \"batch size\" callback receives this handle and must use it to report how many rows a batch should\n carry."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_to_batch_size_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch size\" phase of a `COPY ...\n TO` statement. The \"batch size\" callback receives this handle and must use it to report how many rows a batch should\n carry."]
-pub type duckdb_v2_copy_to_batch_size_info_handle = *mut _duckdb_v2_copy_to_batch_size_info;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"init\" phase of a `COPY ...\n TO` statement. The \"init\" callback receives this handle and can use it to e.g. read the path of the file being\n written and set up the state shared by every batch written to that file."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_to_init_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"init\" phase of a `COPY ...\n TO` statement. The \"init\" callback receives this handle and can use it to e.g. read the path of the file being\n written and set up the state shared by every batch written to that file."]
-pub type duckdb_v2_copy_to_init_info_handle = *mut _duckdb_v2_copy_to_init_info;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch\" phase of a `COPY ... TO`\n statement. The \"batch\" callback receives this handle and can use it to take ownership of the rows of the batch and to\n set the prepared form of the batch handed to the \"flush\" callback."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_to_batch_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"batch\" phase of a `COPY ... TO`\n statement. The \"batch\" callback receives this handle and can use it to take ownership of the rows of the batch and to\n set the prepared form of the batch handed to the \"flush\" callback."]
-pub type duckdb_v2_copy_to_batch_info_handle = *mut _duckdb_v2_copy_to_batch_info;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"flush\" phase of a `COPY ... TO`\n statement. The \"flush\" callback receives this handle and can use it to access the prepared batch and write it to the\n output."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_to_flush_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the \"flush\" phase of a `COPY ... TO`\n statement. The \"flush\" callback receives this handle and can use it to access the prepared batch and write it to the\n output."]
-pub type duckdb_v2_copy_to_flush_info_handle = *mut _duckdb_v2_copy_to_flush_info;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"finalize\" phase of a `COPY\n ... TO` statement. The \"finalize\" callback receives this handle and can use it to e.g. close the file after every\n batch has been flushed to it."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_to_finalize_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the per-file \"finalize\" phase of a `COPY\n ... TO` statement. The \"finalize\" callback receives this handle and can use it to e.g. close the file after every\n batch has been flushed to it."]
-pub type duckdb_v2_copy_to_finalize_info_handle = *mut _duckdb_v2_copy_to_finalize_info;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function when a `COPY ... TO` statement reports\n statistics about the files it wrote (e.g. with `RETURN_STATS`). The \"statistics\" callback receives this handle and\n uses it to report the statistics of one written file."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_to_statistics_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function when a `COPY ... TO` statement reports\n statistics about the files it wrote (e.g. with `RETURN_STATS`). The \"statistics\" callback receives this handle and\n uses it to report the statistics of one written file."]
-pub type duckdb_v2_copy_to_statistics_info_handle = *mut _duckdb_v2_copy_to_statistics_info;
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the query preparation \"bind\" phase of a\n `COPY ... FROM` statement. The \"bind\" callback receives this handle and can use it to e.g. read the path of the file\n to read, inspect the names and types of the columns the target table expects, read the statement's options, hint at\n the number of rows the read will produce and initialize some constant state."]
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct _duckdb_v2_copy_from_bind_info {
-    pub internal_ptr: *mut ::std::os::raw::c_void,
-}
-#[doc = " A borrowed opaque handle to the arguments supplied to a copy function during the query preparation \"bind\" phase of a\n `COPY ... FROM` statement. The \"bind\" callback receives this handle and can use it to e.g. read the path of the file\n to read, inspect the names and types of the columns the target table expects, read the statement's options, hint at\n the number of rows the read will produce and initialize some constant state."]
-pub type duckdb_v2_copy_from_bind_info_handle = *mut _duckdb_v2_copy_from_bind_info;
-pub type duckdb_v2_copy_to_bind_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_to_bind_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-pub type duckdb_v2_copy_to_batch_size_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_to_batch_size_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-pub type duckdb_v2_copy_to_init_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_to_init_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-pub type duckdb_v2_copy_to_batch_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_to_batch_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-pub type duckdb_v2_copy_to_flush_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_to_flush_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-pub type duckdb_v2_copy_to_finalize_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_to_finalize_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-pub type duckdb_v2_copy_to_statistics_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_to_statistics_info_handle,
-        context: duckdb_v2_context_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ),
->;
-pub type duckdb_v2_copy_to_file_size_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(info: duckdb_v2_copy_to_statistics_info_handle, err: *mut duckdb_v2_error_info_handle),
->;
-pub type duckdb_v2_copy_from_bind_callback_fn = ::std::option::Option<
-    unsafe extern "C" fn(
-        info: duckdb_v2_copy_from_bind_info_handle,
         context: duckdb_v2_context_handle,
         err: *mut duckdb_v2_error_info_handle,
     ),
@@ -5360,91 +5345,6 @@ pub struct duckdb_ext_api_v2 {
         unsafe extern "C" fn(
             conn: duckdb_v2_connection_handle,
             function: duckdb_v2_copy_function_handle,
-            err: *mut duckdb_v2_error_info_handle,
-        ) -> DUCKDB_V2_ERROR,
-    >,
-    pub duckdb_v2_copy_from_bind_get_column_count: ::std::option::Option<
-        unsafe extern "C" fn(
-            info: duckdb_v2_copy_from_bind_info_handle,
-            count: *mut idx_t,
-            err: *mut duckdb_v2_error_info_handle,
-        ) -> DUCKDB_V2_ERROR,
-    >,
-    pub duckdb_v2_copy_from_bind_get_column_name: ::std::option::Option<
-        unsafe extern "C" fn(
-            info: duckdb_v2_copy_from_bind_info_handle,
-            index: idx_t,
-            name: *mut *const ::std::os::raw::c_char,
-            name_length: *mut idx_t,
-            err: *mut duckdb_v2_error_info_handle,
-        ) -> DUCKDB_V2_ERROR,
-    >,
-    pub duckdb_v2_copy_from_bind_get_column_type: ::std::option::Option<
-        unsafe extern "C" fn(
-            info: duckdb_v2_copy_from_bind_info_handle,
-            index: idx_t,
-            type_: *mut duckdb_v2_logical_type_handle,
-            err: *mut duckdb_v2_error_info_handle,
-        ) -> DUCKDB_V2_ERROR,
-    >,
-    pub duckdb_v2_copy_from_bind_get_file_path: ::std::option::Option<
-        unsafe extern "C" fn(
-            info: duckdb_v2_copy_from_bind_info_handle,
-            path: *mut *const ::std::os::raw::c_char,
-            path_length: *mut idx_t,
-            err: *mut duckdb_v2_error_info_handle,
-        ) -> DUCKDB_V2_ERROR,
-    >,
-    pub duckdb_v2_copy_from_bind_get_option_count: ::std::option::Option<
-        unsafe extern "C" fn(
-            info: duckdb_v2_copy_from_bind_info_handle,
-            count: *mut idx_t,
-            err: *mut duckdb_v2_error_info_handle,
-        ) -> DUCKDB_V2_ERROR,
-    >,
-    pub duckdb_v2_copy_from_bind_get_option_name: ::std::option::Option<
-        unsafe extern "C" fn(
-            info: duckdb_v2_copy_from_bind_info_handle,
-            index: idx_t,
-            name: *mut *const ::std::os::raw::c_char,
-            name_length: *mut idx_t,
-            err: *mut duckdb_v2_error_info_handle,
-        ) -> DUCKDB_V2_ERROR,
-    >,
-    pub duckdb_v2_copy_from_bind_get_option_value: ::std::option::Option<
-        unsafe extern "C" fn(
-            info: duckdb_v2_copy_from_bind_info_handle,
-            index: idx_t,
-            value: *mut duckdb_v2_value_handle,
-            err: *mut duckdb_v2_error_info_handle,
-        ) -> DUCKDB_V2_ERROR,
-    >,
-    pub duckdb_v2_copy_from_bind_get_user_data: ::std::option::Option<
-        unsafe extern "C" fn(
-            info: duckdb_v2_copy_from_bind_info_handle,
-            data: *mut *mut ::std::os::raw::c_void,
-            err: *mut duckdb_v2_error_info_handle,
-        ) -> DUCKDB_V2_ERROR,
-    >,
-    pub duckdb_v2_copy_from_bind_set_bind_data: ::std::option::Option<
-        unsafe extern "C" fn(
-            info: duckdb_v2_copy_from_bind_info_handle,
-            data: *mut duckdb_v2_opaque,
-            err: *mut duckdb_v2_error_info_handle,
-        ) -> DUCKDB_V2_ERROR,
-    >,
-    pub duckdb_v2_copy_from_bind_set_cardinality: ::std::option::Option<
-        unsafe extern "C" fn(
-            info: duckdb_v2_copy_from_bind_info_handle,
-            cardinality: idx_t,
-            is_exact: bool,
-            err: *mut duckdb_v2_error_info_handle,
-        ) -> DUCKDB_V2_ERROR,
-    >,
-    pub duckdb_v2_copy_from_set_bind_callback: ::std::option::Option<
-        unsafe extern "C" fn(
-            function: duckdb_v2_copy_function_handle,
-            callback: duckdb_v2_copy_from_bind_callback_fn,
             err: *mut duckdb_v2_error_info_handle,
         ) -> DUCKDB_V2_ERROR,
     >,
@@ -9391,13 +9291,6 @@ pub struct duckdb_ext_api_v2 {
             err: *mut duckdb_v2_error_info_handle,
         ) -> DUCKDB_V2_ERROR,
     >,
-    pub duckdb_v2_copy_from_set_data_source: ::std::option::Option<
-        unsafe extern "C" fn(
-            function: duckdb_v2_copy_function_handle,
-            data_source: duckdb_v2_data_source_handle,
-            err: *mut duckdb_v2_error_info_handle,
-        ) -> DUCKDB_V2_ERROR,
-    >,
     pub duckdb_v2_vcatalog_attach_set_default_schema: ::std::option::Option<
         unsafe extern "C" fn(
             info: duckdb_v2_vcatalog_attach_info_handle,
@@ -9983,6 +9876,38 @@ pub struct duckdb_ext_api_v2 {
             kind: DUCKDB_V2_INDEX_STRATEGY_KIND,
             strategy_id: idx_t,
             out_strategy: *mut duckdb_v2_index_strategy_handle,
+            err: *mut duckdb_v2_error_info_handle,
+        ) -> DUCKDB_V2_ERROR,
+    >,
+    pub duckdb_v2_copy_from_set_table_function: ::std::option::Option<
+        unsafe extern "C" fn(
+            function: duckdb_v2_copy_function_handle,
+            name: *const ::std::os::raw::c_char,
+            name_length: idx_t,
+            err: *mut duckdb_v2_error_info_handle,
+        ) -> DUCKDB_V2_ERROR,
+    >,
+    pub duckdb_v2_table_function_bind_get_expected_column_count: ::std::option::Option<
+        unsafe extern "C" fn(
+            info: duckdb_v2_table_function_bind_info_handle,
+            count: *mut idx_t,
+            err: *mut duckdb_v2_error_info_handle,
+        ) -> DUCKDB_V2_ERROR,
+    >,
+    pub duckdb_v2_table_function_bind_get_expected_column_name: ::std::option::Option<
+        unsafe extern "C" fn(
+            info: duckdb_v2_table_function_bind_info_handle,
+            index: idx_t,
+            name: *mut *const ::std::os::raw::c_char,
+            name_length: *mut idx_t,
+            err: *mut duckdb_v2_error_info_handle,
+        ) -> DUCKDB_V2_ERROR,
+    >,
+    pub duckdb_v2_table_function_bind_get_expected_column_type: ::std::option::Option<
+        unsafe extern "C" fn(
+            info: duckdb_v2_table_function_bind_info_handle,
+            index: idx_t,
+            type_: *mut duckdb_v2_logical_type_handle,
             err: *mut duckdb_v2_error_info_handle,
         ) -> DUCKDB_V2_ERROR,
     >,
@@ -17328,253 +17253,6 @@ pub unsafe extern "C" fn duckdb_v2_connection_register_copy_function(
         err: *mut duckdb_v2_error_info_handle,
     ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
     (fun)(conn, function, err)
-}
-
-static __DUCKDB_V2_COPY_FROM_BIND_GET_COLUMN_COUNT: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
-    ::std::ptr::null_mut(),
-);
-pub unsafe extern "C" fn duckdb_v2_copy_from_bind_get_column_count(
-    info: duckdb_v2_copy_from_bind_info_handle,
-    count: *mut idx_t,
-    err: *mut duckdb_v2_error_info_handle,
-) -> DUCKDB_V2_ERROR {
-    let function_ptr = __DUCKDB_V2_COPY_FROM_BIND_GET_COLUMN_COUNT
-        .load(::std::sync::atomic::Ordering::Acquire);
-    assert!(
-        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
-    );
-    let fun: unsafe extern "C" fn(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        count: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
-    (fun)(info, count, err)
-}
-
-static __DUCKDB_V2_COPY_FROM_BIND_GET_COLUMN_NAME: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
-    ::std::ptr::null_mut(),
-);
-pub unsafe extern "C" fn duckdb_v2_copy_from_bind_get_column_name(
-    info: duckdb_v2_copy_from_bind_info_handle,
-    index: idx_t,
-    name: *mut *const ::std::os::raw::c_char,
-    name_length: *mut idx_t,
-    err: *mut duckdb_v2_error_info_handle,
-) -> DUCKDB_V2_ERROR {
-    let function_ptr = __DUCKDB_V2_COPY_FROM_BIND_GET_COLUMN_NAME
-        .load(::std::sync::atomic::Ordering::Acquire);
-    assert!(
-        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
-    );
-    let fun: unsafe extern "C" fn(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
-        name_length: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
-    (fun)(info, index, name, name_length, err)
-}
-
-static __DUCKDB_V2_COPY_FROM_BIND_GET_COLUMN_TYPE: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
-    ::std::ptr::null_mut(),
-);
-pub unsafe extern "C" fn duckdb_v2_copy_from_bind_get_column_type(
-    info: duckdb_v2_copy_from_bind_info_handle,
-    index: idx_t,
-    type_: *mut duckdb_v2_logical_type_handle,
-    err: *mut duckdb_v2_error_info_handle,
-) -> DUCKDB_V2_ERROR {
-    let function_ptr = __DUCKDB_V2_COPY_FROM_BIND_GET_COLUMN_TYPE
-        .load(::std::sync::atomic::Ordering::Acquire);
-    assert!(
-        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
-    );
-    let fun: unsafe extern "C" fn(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        index: idx_t,
-        type_: *mut duckdb_v2_logical_type_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
-    (fun)(info, index, type_, err)
-}
-
-static __DUCKDB_V2_COPY_FROM_BIND_GET_FILE_PATH: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
-    ::std::ptr::null_mut(),
-);
-pub unsafe extern "C" fn duckdb_v2_copy_from_bind_get_file_path(
-    info: duckdb_v2_copy_from_bind_info_handle,
-    path: *mut *const ::std::os::raw::c_char,
-    path_length: *mut idx_t,
-    err: *mut duckdb_v2_error_info_handle,
-) -> DUCKDB_V2_ERROR {
-    let function_ptr = __DUCKDB_V2_COPY_FROM_BIND_GET_FILE_PATH
-        .load(::std::sync::atomic::Ordering::Acquire);
-    assert!(
-        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
-    );
-    let fun: unsafe extern "C" fn(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        path: *mut *const ::std::os::raw::c_char,
-        path_length: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
-    (fun)(info, path, path_length, err)
-}
-
-static __DUCKDB_V2_COPY_FROM_BIND_GET_OPTION_COUNT: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
-    ::std::ptr::null_mut(),
-);
-pub unsafe extern "C" fn duckdb_v2_copy_from_bind_get_option_count(
-    info: duckdb_v2_copy_from_bind_info_handle,
-    count: *mut idx_t,
-    err: *mut duckdb_v2_error_info_handle,
-) -> DUCKDB_V2_ERROR {
-    let function_ptr = __DUCKDB_V2_COPY_FROM_BIND_GET_OPTION_COUNT
-        .load(::std::sync::atomic::Ordering::Acquire);
-    assert!(
-        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
-    );
-    let fun: unsafe extern "C" fn(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        count: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
-    (fun)(info, count, err)
-}
-
-static __DUCKDB_V2_COPY_FROM_BIND_GET_OPTION_NAME: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
-    ::std::ptr::null_mut(),
-);
-pub unsafe extern "C" fn duckdb_v2_copy_from_bind_get_option_name(
-    info: duckdb_v2_copy_from_bind_info_handle,
-    index: idx_t,
-    name: *mut *const ::std::os::raw::c_char,
-    name_length: *mut idx_t,
-    err: *mut duckdb_v2_error_info_handle,
-) -> DUCKDB_V2_ERROR {
-    let function_ptr = __DUCKDB_V2_COPY_FROM_BIND_GET_OPTION_NAME
-        .load(::std::sync::atomic::Ordering::Acquire);
-    assert!(
-        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
-    );
-    let fun: unsafe extern "C" fn(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        index: idx_t,
-        name: *mut *const ::std::os::raw::c_char,
-        name_length: *mut idx_t,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
-    (fun)(info, index, name, name_length, err)
-}
-
-static __DUCKDB_V2_COPY_FROM_BIND_GET_OPTION_VALUE: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
-    ::std::ptr::null_mut(),
-);
-pub unsafe extern "C" fn duckdb_v2_copy_from_bind_get_option_value(
-    info: duckdb_v2_copy_from_bind_info_handle,
-    index: idx_t,
-    value: *mut duckdb_v2_value_handle,
-    err: *mut duckdb_v2_error_info_handle,
-) -> DUCKDB_V2_ERROR {
-    let function_ptr = __DUCKDB_V2_COPY_FROM_BIND_GET_OPTION_VALUE
-        .load(::std::sync::atomic::Ordering::Acquire);
-    assert!(
-        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
-    );
-    let fun: unsafe extern "C" fn(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        index: idx_t,
-        value: *mut duckdb_v2_value_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
-    (fun)(info, index, value, err)
-}
-
-static __DUCKDB_V2_COPY_FROM_BIND_GET_USER_DATA: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
-    ::std::ptr::null_mut(),
-);
-pub unsafe extern "C" fn duckdb_v2_copy_from_bind_get_user_data(
-    info: duckdb_v2_copy_from_bind_info_handle,
-    data: *mut *mut ::std::os::raw::c_void,
-    err: *mut duckdb_v2_error_info_handle,
-) -> DUCKDB_V2_ERROR {
-    let function_ptr = __DUCKDB_V2_COPY_FROM_BIND_GET_USER_DATA
-        .load(::std::sync::atomic::Ordering::Acquire);
-    assert!(
-        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
-    );
-    let fun: unsafe extern "C" fn(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        data: *mut *mut ::std::os::raw::c_void,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
-    (fun)(info, data, err)
-}
-
-static __DUCKDB_V2_COPY_FROM_BIND_SET_BIND_DATA: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
-    ::std::ptr::null_mut(),
-);
-pub unsafe extern "C" fn duckdb_v2_copy_from_bind_set_bind_data(
-    info: duckdb_v2_copy_from_bind_info_handle,
-    data: *mut duckdb_v2_opaque,
-    err: *mut duckdb_v2_error_info_handle,
-) -> DUCKDB_V2_ERROR {
-    let function_ptr = __DUCKDB_V2_COPY_FROM_BIND_SET_BIND_DATA
-        .load(::std::sync::atomic::Ordering::Acquire);
-    assert!(
-        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
-    );
-    let fun: unsafe extern "C" fn(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        data: *mut duckdb_v2_opaque,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
-    (fun)(info, data, err)
-}
-
-static __DUCKDB_V2_COPY_FROM_BIND_SET_CARDINALITY: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
-    ::std::ptr::null_mut(),
-);
-pub unsafe extern "C" fn duckdb_v2_copy_from_bind_set_cardinality(
-    info: duckdb_v2_copy_from_bind_info_handle,
-    cardinality: idx_t,
-    is_exact: bool,
-    err: *mut duckdb_v2_error_info_handle,
-) -> DUCKDB_V2_ERROR {
-    let function_ptr = __DUCKDB_V2_COPY_FROM_BIND_SET_CARDINALITY
-        .load(::std::sync::atomic::Ordering::Acquire);
-    assert!(
-        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
-    );
-    let fun: unsafe extern "C" fn(
-        info: duckdb_v2_copy_from_bind_info_handle,
-        cardinality: idx_t,
-        is_exact: bool,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
-    (fun)(info, cardinality, is_exact, err)
-}
-
-static __DUCKDB_V2_COPY_FROM_SET_BIND_CALLBACK: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
-    ::std::ptr::null_mut(),
-);
-pub unsafe extern "C" fn duckdb_v2_copy_from_set_bind_callback(
-    function: duckdb_v2_copy_function_handle,
-    callback: duckdb_v2_copy_from_bind_callback_fn,
-    err: *mut duckdb_v2_error_info_handle,
-) -> DUCKDB_V2_ERROR {
-    let function_ptr = __DUCKDB_V2_COPY_FROM_SET_BIND_CALLBACK
-        .load(::std::sync::atomic::Ordering::Acquire);
-    assert!(
-        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
-    );
-    let fun: unsafe extern "C" fn(
-        function: duckdb_v2_copy_function_handle,
-        callback: duckdb_v2_copy_from_bind_callback_fn,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
-    (fun)(function, callback, err)
 }
 
 static __DUCKDB_V2_COPY_FUNCTION_CREATE: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
@@ -29454,27 +29132,6 @@ pub unsafe extern "C" fn duckdb_v2_connection_create_in_transaction(
     (fun)(ctx, out_conn, err)
 }
 
-static __DUCKDB_V2_COPY_FROM_SET_DATA_SOURCE: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
-    ::std::ptr::null_mut(),
-);
-pub unsafe extern "C" fn duckdb_v2_copy_from_set_data_source(
-    function: duckdb_v2_copy_function_handle,
-    data_source: duckdb_v2_data_source_handle,
-    err: *mut duckdb_v2_error_info_handle,
-) -> DUCKDB_V2_ERROR {
-    let function_ptr = __DUCKDB_V2_COPY_FROM_SET_DATA_SOURCE
-        .load(::std::sync::atomic::Ordering::Acquire);
-    assert!(
-        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
-    );
-    let fun: unsafe extern "C" fn(
-        function: duckdb_v2_copy_function_handle,
-        data_source: duckdb_v2_data_source_handle,
-        err: *mut duckdb_v2_error_info_handle,
-    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
-    (fun)(function, data_source, err)
-}
-
 static __DUCKDB_V2_VCATALOG_ATTACH_SET_DEFAULT_SCHEMA: ::std::sync::atomic::AtomicPtr<
     (),
 > = ::std::sync::atomic::AtomicPtr::new(::std::ptr::null_mut());
@@ -31223,6 +30880,98 @@ pub unsafe extern "C" fn duckdb_v2_index_type_add_strategy(
     (fun)(type_, kind, strategy_id, out_strategy, err)
 }
 
+static __DUCKDB_V2_COPY_FROM_SET_TABLE_FUNCTION: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(
+    ::std::ptr::null_mut(),
+);
+pub unsafe extern "C" fn duckdb_v2_copy_from_set_table_function(
+    function: duckdb_v2_copy_function_handle,
+    name: *const ::std::os::raw::c_char,
+    name_length: idx_t,
+    err: *mut duckdb_v2_error_info_handle,
+) -> DUCKDB_V2_ERROR {
+    let function_ptr = __DUCKDB_V2_COPY_FROM_SET_TABLE_FUNCTION
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        function: duckdb_v2_copy_function_handle,
+        name: *const ::std::os::raw::c_char,
+        name_length: idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
+    (fun)(function, name, name_length, err)
+}
+
+static __DUCKDB_V2_TABLE_FUNCTION_BIND_GET_EXPECTED_COLUMN_COUNT: ::std::sync::atomic::AtomicPtr<
+    (),
+> = ::std::sync::atomic::AtomicPtr::new(::std::ptr::null_mut());
+pub unsafe extern "C" fn duckdb_v2_table_function_bind_get_expected_column_count(
+    info: duckdb_v2_table_function_bind_info_handle,
+    count: *mut idx_t,
+    err: *mut duckdb_v2_error_info_handle,
+) -> DUCKDB_V2_ERROR {
+    let function_ptr = __DUCKDB_V2_TABLE_FUNCTION_BIND_GET_EXPECTED_COLUMN_COUNT
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        info: duckdb_v2_table_function_bind_info_handle,
+        count: *mut idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
+    (fun)(info, count, err)
+}
+
+static __DUCKDB_V2_TABLE_FUNCTION_BIND_GET_EXPECTED_COLUMN_NAME: ::std::sync::atomic::AtomicPtr<
+    (),
+> = ::std::sync::atomic::AtomicPtr::new(::std::ptr::null_mut());
+pub unsafe extern "C" fn duckdb_v2_table_function_bind_get_expected_column_name(
+    info: duckdb_v2_table_function_bind_info_handle,
+    index: idx_t,
+    name: *mut *const ::std::os::raw::c_char,
+    name_length: *mut idx_t,
+    err: *mut duckdb_v2_error_info_handle,
+) -> DUCKDB_V2_ERROR {
+    let function_ptr = __DUCKDB_V2_TABLE_FUNCTION_BIND_GET_EXPECTED_COLUMN_NAME
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        info: duckdb_v2_table_function_bind_info_handle,
+        index: idx_t,
+        name: *mut *const ::std::os::raw::c_char,
+        name_length: *mut idx_t,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
+    (fun)(info, index, name, name_length, err)
+}
+
+static __DUCKDB_V2_TABLE_FUNCTION_BIND_GET_EXPECTED_COLUMN_TYPE: ::std::sync::atomic::AtomicPtr<
+    (),
+> = ::std::sync::atomic::AtomicPtr::new(::std::ptr::null_mut());
+pub unsafe extern "C" fn duckdb_v2_table_function_bind_get_expected_column_type(
+    info: duckdb_v2_table_function_bind_info_handle,
+    index: idx_t,
+    type_: *mut duckdb_v2_logical_type_handle,
+    err: *mut duckdb_v2_error_info_handle,
+) -> DUCKDB_V2_ERROR {
+    let function_ptr = __DUCKDB_V2_TABLE_FUNCTION_BIND_GET_EXPECTED_COLUMN_TYPE
+        .load(::std::sync::atomic::Ordering::Acquire);
+    assert!(
+        ! function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted"
+    );
+    let fun: unsafe extern "C" fn(
+        info: duckdb_v2_table_function_bind_info_handle,
+        index: idx_t,
+        type_: *mut duckdb_v2_logical_type_handle,
+        err: *mut duckdb_v2_error_info_handle,
+    ) -> DUCKDB_V2_ERROR = ::std::mem::transmute(function_ptr);
+    (fun)(info, index, type_, err)
+}
+
 /// Like DUCKDB_EXTENSION_API_INIT macro
 pub unsafe fn duckdb_rs_extension_api_v2_init(
     input: &duckdb_v2_extension_input,
@@ -32569,50 +32318,6 @@ pub unsafe fn duckdb_rs_extension_api_v2_init(
     }
     if let Some(fun) = (*p_api).duckdb_v2_connection_register_copy_function {
         __DUCKDB_V2_CONNECTION_REGISTER_COPY_FUNCTION
-            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
-    }
-    if let Some(fun) = (*p_api).duckdb_v2_copy_from_bind_get_column_count {
-        __DUCKDB_V2_COPY_FROM_BIND_GET_COLUMN_COUNT
-            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
-    }
-    if let Some(fun) = (*p_api).duckdb_v2_copy_from_bind_get_column_name {
-        __DUCKDB_V2_COPY_FROM_BIND_GET_COLUMN_NAME
-            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
-    }
-    if let Some(fun) = (*p_api).duckdb_v2_copy_from_bind_get_column_type {
-        __DUCKDB_V2_COPY_FROM_BIND_GET_COLUMN_TYPE
-            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
-    }
-    if let Some(fun) = (*p_api).duckdb_v2_copy_from_bind_get_file_path {
-        __DUCKDB_V2_COPY_FROM_BIND_GET_FILE_PATH
-            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
-    }
-    if let Some(fun) = (*p_api).duckdb_v2_copy_from_bind_get_option_count {
-        __DUCKDB_V2_COPY_FROM_BIND_GET_OPTION_COUNT
-            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
-    }
-    if let Some(fun) = (*p_api).duckdb_v2_copy_from_bind_get_option_name {
-        __DUCKDB_V2_COPY_FROM_BIND_GET_OPTION_NAME
-            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
-    }
-    if let Some(fun) = (*p_api).duckdb_v2_copy_from_bind_get_option_value {
-        __DUCKDB_V2_COPY_FROM_BIND_GET_OPTION_VALUE
-            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
-    }
-    if let Some(fun) = (*p_api).duckdb_v2_copy_from_bind_get_user_data {
-        __DUCKDB_V2_COPY_FROM_BIND_GET_USER_DATA
-            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
-    }
-    if let Some(fun) = (*p_api).duckdb_v2_copy_from_bind_set_bind_data {
-        __DUCKDB_V2_COPY_FROM_BIND_SET_BIND_DATA
-            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
-    }
-    if let Some(fun) = (*p_api).duckdb_v2_copy_from_bind_set_cardinality {
-        __DUCKDB_V2_COPY_FROM_BIND_SET_CARDINALITY
-            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
-    }
-    if let Some(fun) = (*p_api).duckdb_v2_copy_from_set_bind_callback {
-        __DUCKDB_V2_COPY_FROM_SET_BIND_CALLBACK
             .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
     }
     if let Some(fun) = (*p_api).duckdb_v2_copy_function_create {
@@ -34777,10 +34482,6 @@ pub unsafe fn duckdb_rs_extension_api_v2_init(
         __DUCKDB_V2_CONNECTION_CREATE_IN_TRANSACTION
             .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
     }
-    if let Some(fun) = (*p_api).duckdb_v2_copy_from_set_data_source {
-        __DUCKDB_V2_COPY_FROM_SET_DATA_SOURCE
-            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
-    }
     if let Some(fun) = (*p_api).duckdb_v2_vcatalog_attach_set_default_schema {
         __DUCKDB_V2_VCATALOG_ATTACH_SET_DEFAULT_SCHEMA
             .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
@@ -35101,6 +34802,22 @@ pub unsafe fn duckdb_rs_extension_api_v2_init(
     }
     if let Some(fun) = (*p_api).duckdb_v2_index_type_add_strategy {
         __DUCKDB_V2_INDEX_TYPE_ADD_STRATEGY
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_v2_copy_from_set_table_function {
+        __DUCKDB_V2_COPY_FROM_SET_TABLE_FUNCTION
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_v2_table_function_bind_get_expected_column_count {
+        __DUCKDB_V2_TABLE_FUNCTION_BIND_GET_EXPECTED_COLUMN_COUNT
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_v2_table_function_bind_get_expected_column_name {
+        __DUCKDB_V2_TABLE_FUNCTION_BIND_GET_EXPECTED_COLUMN_NAME
+            .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
+    }
+    if let Some(fun) = (*p_api).duckdb_v2_table_function_bind_get_expected_column_type {
+        __DUCKDB_V2_TABLE_FUNCTION_BIND_GET_EXPECTED_COLUMN_TYPE
             .store(fun as usize as *mut (), ::std::sync::atomic::Ordering::Release);
     }
     Ok(true)

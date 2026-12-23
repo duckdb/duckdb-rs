@@ -1645,3 +1645,76 @@ fn test_filter_checked_against_stats() -> Result<()> {
     );
     Ok(())
 }
+
+/// Produces 3000 rows of `(i INTEGER, s VARCHAR)`, writing only the columns a scan requests.
+struct ProjectedTypes;
+
+impl TableFunctionCallbacks for ProjectedTypes {
+    type BindData = ();
+    type LocalState = usize;
+    type GlobalState = ();
+
+    fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<()> {
+        input.add_result_column("i", &i32::logical_type(context)?)?;
+        input.add_result_column("s", &String::logical_type(context)?)
+    }
+
+    fn init_local_state(&self, _context: &Context, _input: TableInitLocalInput<'_, Self>) -> Result<Option<usize>> {
+        Ok(Some(0))
+    }
+
+    fn exec(
+        &self,
+        _context: &Context,
+        input: TableExecInput<'_, Self>,
+        batches: Option<&mut usize>,
+        output: &mut DataChunk<'_>,
+    ) -> Result<()> {
+        let batches = batches.expect("local state must be set");
+        let rows = if *batches < 3 { 1000 } else { 0 };
+        *batches += 1;
+        for index in 0..input.column_count()? {
+            if input.column_index(index)? == ColumnIndex::Declared(0) {
+                assert!(output.get_vector_at_mut::<String>(index).is_err());
+                let mut vector = output.get_vector_at_mut::<i32>(index)?;
+                vector.set_size(rows)?;
+                let mut writer = vector.writer()?;
+                for row in 0..rows {
+                    writer.set(row, &(row as i32))?;
+                }
+            } else {
+                assert!(output.get_vector_at_mut::<i32>(index).is_err());
+                let mut vector = output.get_vector_at_mut::<String>(index)?;
+                vector.set_size(rows)?;
+                let mut writer = vector.writer()?;
+                for row in 0..rows {
+                    writer.set(row, "x")?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn test_cached_column_types_follow_the_projection() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    TableFunctionBuilder::new("projected_types", SignatureBuilder::new(), ProjectedTypes)
+        .with_projection_pushdown(true)
+        .register(&conn)?;
+
+    // Four scans of one bound call, each requesting other columns.
+    let mut result = conn.query(
+        "WITH t AS NOT MATERIALIZED (SELECT * FROM projected_types()) \
+         SELECT (SELECT sum(i)::BIGINT FROM t), (SELECT sum(length(s))::BIGINT FROM t), \
+                (SELECT count(*)::BIGINT FROM t), (SELECT count(s || i)::BIGINT FROM t)",
+        Parameters::None,
+    )?;
+    let chunk = result.next_chunk()?.expect("one row");
+    let values = (0..4)
+        .map(|column| Ok(*chunk.get_vector_at::<i64>(column)?.reader()?.get(0)?.unwrap()))
+        .collect::<Result<Vec<_>>>()?;
+    assert_eq!(values, [3 * 999 * 1000 / 2, 3000, 3000, 3000]);
+    Ok(())
+}

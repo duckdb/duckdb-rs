@@ -3,14 +3,19 @@
 //! The registration is process-wide, so every instance opened by this binary loads the extension.
 #![cfg(feature = "build-extension-static")]
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use duckdb_loadable_macros::duckdb_entrypoint_c_api_v2;
 use duckdb_neo::{
     DuckDBType, Parameters,
-    connection::{Connection, FunctionRegistrar},
+    connection::{Connection, Context, FunctionRegistrar},
+    copy_function::{CopyFromBuilder, CopyFunctionBuilder},
     data_chunk::DataChunk,
     environment::{Environment, StorageLocation},
     extension::{Extension, register_static_extension},
     scalar::MicroScalar,
+    signature::{FunctionParameter, SignatureBuilder},
+    table_function::{TableBindInput, TableExecInput, TableFunctionCallbacks, TableInitGlobalInput},
     vector::Vector,
 };
 
@@ -38,7 +43,57 @@ fn entrypoint(extension: &Extension) -> duckdb_neo::Result<()> {
     )
     .register(extension)?;
 
+    CopyFunctionBuilder::with_from(
+        "neo_static_rows",
+        CopyFromBuilder::for_copy(
+            "read_neo_static_rows",
+            SignatureBuilder::new().param(FunctionParameter::new::<String>("path")),
+        ),
+        SingleRow(42),
+    )
+    .register(extension)?;
+
     register_negate(extension, "neo_static_negate_extension")
+}
+
+/// Reads one row holding its value, whatever the file.
+struct SingleRow(i32);
+
+impl TableFunctionCallbacks for SingleRow {
+    type BindData = ();
+    type LocalState = ();
+    type GlobalState = AtomicBool;
+
+    fn bind(&self, _context: &Context, input: TableBindInput<'_>) -> duckdb_neo::Result<()> {
+        for (name, logical_type) in input.expected_columns()? {
+            input.add_result_column(name, &logical_type)?;
+        }
+        Ok(())
+    }
+
+    fn init_global_state(
+        &self,
+        _context: &Context,
+        _input: TableInitGlobalInput<'_, Self>,
+    ) -> duckdb_neo::Result<Option<AtomicBool>> {
+        Ok(Some(AtomicBool::new(false)))
+    }
+
+    fn exec(
+        &self,
+        _context: &Context,
+        input: TableExecInput<'_, Self>,
+        _local_state: Option<&mut ()>,
+        output: &mut DataChunk<'_>,
+    ) -> duckdb_neo::Result<()> {
+        let done = input.global_state()?.expect("init_global_state sets it");
+        let mut vector = output.get_vector_at_mut::<i32>(0)?;
+        if done.swap(true, Ordering::Relaxed) {
+            return vector.set_size(0);
+        }
+        vector.set_size(1)?;
+        vector.writer()?.set(0, &self.0)
+    }
 }
 
 fn register_negate(link: &impl FunctionRegistrar, name: &str) -> duckdb_neo::Result<()> {
@@ -115,5 +170,17 @@ fn test_static_extension_registers_through_function_registrar() -> duckdb_neo::R
     )?;
     let chunk = result.next_chunk()?.expect("query should return a chunk");
     assert_eq!(chunk.get_vector_at::<i32>(0)?.reader()?.get(0)?, Some(&-7));
+    Ok(())
+}
+
+#[test]
+fn test_static_extension_registers_copy_from() -> duckdb_neo::Result<()> {
+    let connection = connect()?;
+    connection.execute("CREATE TABLE t(i INTEGER)", Parameters::None)?;
+    connection.execute("COPY t FROM 'unused' (FORMAT neo_static_rows)", Parameters::None)?;
+    assert_eq!(
+        query_string(&connection, "SELECT string_agg(i::VARCHAR, ',') FROM t")?.as_deref(),
+        Some("42")
+    );
     Ok(())
 }
