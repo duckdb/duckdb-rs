@@ -1,8 +1,7 @@
 //! Configuration options for instances, connections, and callback contexts.
 
-use std::ptr::NonNull;
-
 use std::marker::PhantomData;
+use std::ptr::NonNull;
 
 use crate::api;
 use crate::connection::SettingScope;

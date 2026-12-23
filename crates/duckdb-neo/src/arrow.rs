@@ -7,9 +7,8 @@
 //! The raw structs follow the C Data Interface layout, so they can be
 //! transmuted to the FFI types of an Arrow library such as arrow-rs.
 
-use std::ptr::NonNull;
-
 use std::mem::ManuallyDrop;
+use std::ptr::NonNull;
 
 use crate::api;
 use crate::{

@@ -147,13 +147,13 @@ define_handle! {
 
 define_handle! {
     name: DataSourceHandle,
-    handle: ffi::duckdb_v2_data_source_handle,
+    handle: NonNull<ffi::_duckdb_v2_data_source>,
     destroy: ffi::duckdb_v2_data_source_destroy,
 }
 
 impl DataSourceHandle {
     pub(crate) fn create<F: HasFactory + ?Sized>(link: &F) -> crate::Result<Self> {
-        api::call!(ffi::duckdb_v2_data_source_create, link.factory()?.raw(), RET).map(Self)
+        api::handle!(Self, ffi::duckdb_v2_data_source_create, link.factory()?.raw(), RET)
     }
 }
 
@@ -263,7 +263,7 @@ define_handle! {
     link: SecretFunctionBuilderLink,
     create: create_secret_function_handle,
     register: register_secret_function_handle,
-    handle: ffi::duckdb_v2_secret_function_handle,
+    handle: NonNull<ffi::_duckdb_v2_secret_function>,
     destroy: ffi::duckdb_v2_secret_function_destroy,
     factory: ffi::duckdb_v2_secret_function_create,
     registerers: {
@@ -306,7 +306,7 @@ define_handle! {
     link: CryptoProviderBuilderLink,
     create: create_crypto_provider_handle,
     register: register_crypto_provider_handle,
-    handle: ffi::duckdb_v2_crypto_provider_handle,
+    handle: NonNull<ffi::_duckdb_v2_crypto_provider>,
     destroy: ffi::duckdb_v2_crypto_provider_destroy,
     factory: ffi::duckdb_v2_crypto_provider_create,
     registerers: {

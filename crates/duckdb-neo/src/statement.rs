@@ -1,7 +1,6 @@
 //! Parsing, binding, and preparing SQL statements.
 
 use std::ptr::NonNull;
-
 use std::sync::Arc;
 
 use crate::api;

@@ -9,7 +9,6 @@
 //! persistent database file.
 
 use std::ptr::NonNull;
-
 use std::sync::Arc;
 
 use crate::api;

@@ -172,6 +172,7 @@ pub fn derive_as_raw(input: TokenStream) -> TokenStream {
 /// Derive `duckdb_neo::FromRaw`, wrapping a raw DuckDB handle.
 ///
 /// Requires `AsRaw`. Every field other than the handle is set to its `Default`.
+/// `from_raw` panics on a null handle if the field is a `NonNull<T>`.
 #[cfg(feature = "neo")]
 #[proc_macro_derive(FromRaw, attributes(raw))]
 pub fn derive_from_raw(input: TokenStream) -> TokenStream {

@@ -1,4 +1,4 @@
-use std::marker::PhantomData;
+use std::{marker::PhantomData, ptr::NonNull};
 
 use crate::api;
 use crate::raw::RawExt;
@@ -62,7 +62,7 @@ impl CipherDirection for Decrypt {
 #[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_crypto_cipher_destroy)]
 pub struct CryptoCipher {
-    pub(crate) handle: ffi::duckdb_v2_crypto_cipher_handle,
+    pub(crate) handle: NonNull<ffi::_duckdb_v2_crypto_cipher>,
 }
 
 // SAFETY: a cipher is not tied to the thread that created it, and `&mut self` rules out concurrent use.
@@ -77,7 +77,8 @@ impl CryptoCipher {
         key: impl AsRef<[u8]>,
     ) -> Result<Self> {
         let key = key.as_ref();
-        api::call!(
+        api::handle!(
+            CryptoCipher,
             ffi::duckdb_v2_crypto_cipher_create,
             instance.raw(),
             cipher.into(),
@@ -86,7 +87,6 @@ impl CryptoCipher {
             key.len() as ffi::idx_t,
             RET
         )
-        .map(|handle| CryptoCipher { handle })
     }
 
     /// Start the stream, once. AES-GCM takes a 12-byte IV and optional AAD, AES-CTR a 16-byte IV and no AAD.

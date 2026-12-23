@@ -117,8 +117,7 @@ pub(crate) fn derive_from_raw(input: syn::DeriveInput) -> TokenStream {
         Err(e) => return e.to_compile_error().into(),
     };
     let handle = match non_null_pointee(ty) {
-        // SAFETY: `from_raw`'s contract requires a valid, hence non-null, handle.
-        Some(_) => quote::quote!(unsafe { ::core::ptr::NonNull::new_unchecked(raw) }),
+        Some(_) => quote::quote!(::core::ptr::NonNull::new(raw).expect("raw handles are non-null")),
         None => quote::quote!(raw),
     };
     let others = fields

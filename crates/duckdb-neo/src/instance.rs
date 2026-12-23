@@ -1,10 +1,9 @@
 //! DuckDB instances and their global configuration.
 
-use std::ptr::NonNull;
-
 use std::{
     borrow::Borrow,
     ffi::c_void,
+    ptr::NonNull,
     sync::{Arc, Mutex, OnceLock},
 };
 

@@ -6,9 +6,10 @@ use std::ptr::NonNull;
 
 use crate::api;
 use crate::connection::HasFactory;
-use crate::ffi_api::non_null;
 use crate::ffi_str::DuckDBStr;
-use crate::{AsRaw, FromRaw, Parameters, Result, ffi, qualified_name::QualifiedName, raw::RawExt, value::Value};
+use crate::{
+    AsRaw, DropHandle, FromRaw, Parameters, Result, ffi, qualified_name::QualifiedName, raw::RawExt, value::Value,
+};
 
 /// An owned DuckDB logical type.
 ///
@@ -38,30 +39,10 @@ use crate::{AsRaw, FromRaw, Parameters, Result, ffi, qualified_name::QualifiedNa
 /// # Ok(())
 /// # }
 /// ```
+#[derive(AsRaw, FromRaw, DropHandle)]
+#[drop_handle(ffi::duckdb_v2_logical_type_destroy)]
 pub struct LogicalType {
     handle: NonNull<ffi::_duckdb_v2_logical_type>,
-}
-
-impl AsRaw for LogicalType {
-    type Raw = ffi::duckdb_v2_logical_type_handle;
-
-    unsafe fn get_raw(&self) -> Self::Raw {
-        self.handle.as_ptr()
-    }
-}
-
-impl FromRaw for LogicalType {
-    /// Panics if `raw` is null.
-    unsafe fn from_raw(raw: Self::Raw) -> Self {
-        Self::from_handle(raw)
-    }
-}
-
-impl Drop for LogicalType {
-    fn drop(&mut self) {
-        let mut handle = self.handle.as_ptr();
-        let _ = api::call_no_err!(ffi::duckdb_v2_logical_type_destroy, &mut handle);
-    }
 }
 
 // SAFETY: an owned C++ `LogicalType` that `&self` methods only read; shared parts are atomically
@@ -100,13 +81,6 @@ fn with_type_parameters<C: HasFactory + ?Sized, T>(
 }
 
 impl LogicalType {
-    /// Take ownership of a handle DuckDB returned; panics if it is null.
-    pub(crate) fn from_handle(handle: ffi::duckdb_v2_logical_type_handle) -> Self {
-        Self {
-            handle: NonNull::new(handle).expect("logical type handles are non-null"),
-        }
-    }
-
     /// Construct a primitive or parameterized type by ID; empty parameter names mean positional arguments.
     /// Child types must be TYPE values from [`Value::from_logical_type`]; catalog types borrow instance storage.
     pub fn create_from_id<C: HasFactory + ?Sized>(
@@ -225,7 +199,7 @@ impl LogicalType {
 
         let name = DuckDBStr::from_raw(name).as_str().unwrap_or_default();
 
-        let handle = non_null(value)?;
+        let handle = api::non_null(value)?;
         Ok((name, Value { handle }))
     }
 

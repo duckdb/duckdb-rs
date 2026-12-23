@@ -736,9 +736,7 @@ fn vector_len(handle: ffi::duckdb_v2_vector_handle) -> Result<usize> {
 }
 
 pub(crate) fn vector_type_id(handle: ffi::duckdb_v2_vector_handle) -> Result<LogicalTypeID> {
-    api::call!(ffi::duckdb_v2_vector_get_logical_type, handle, RET)
-        .map(LogicalType::from_handle)?
-        .id()
+    api::handle!(LogicalType, ffi::duckdb_v2_vector_get_logical_type, handle, RET)?.id()
 }
 
 fn child_collection(handle: ffi::duckdb_v2_vector_handle, access: Access) -> Result<VectorCollection> {

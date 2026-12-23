@@ -214,13 +214,13 @@ impl<'a> TableBindInput<'a> {
 
     /// Return the type of the input column at `index`.
     pub fn input_column_type(&self, index: usize) -> Result<LogicalType> {
-        api::call!(
+        api::handle!(
+            LogicalType,
             ffi::duckdb_v2_table_function_bind_get_input_column_type,
             self.result,
             index as u64,
             RET
         )
-        .map(LogicalType::from_handle)
     }
 
     /// Return the name of the input column at `index`; empty for positional arguments.
@@ -251,16 +251,14 @@ impl<'a> TableBindInput<'a> {
                     RET,
                     RET_2
                 )?;
-                let logical_type = api::call!(
+                let logical_type = api::handle!(
+                    LogicalType,
                     ffi::duckdb_v2_table_function_bind_get_expected_column_type,
                     self.result,
                     index,
                     RET
                 )?;
-                Ok((
-                    DuckDBStr::from_raw(name).as_str().unwrap_or_default(),
-                    LogicalType::from_handle(logical_type),
-                ))
+                Ok((DuckDBStr::from_raw(name).as_str().unwrap_or_default(), logical_type))
             })
             .collect()
     }

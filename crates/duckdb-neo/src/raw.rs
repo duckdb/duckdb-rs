@@ -117,6 +117,13 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "raw handles are non-null")]
+    fn test_from_raw_rejects_null() {
+        // SAFETY: the null handle is rejected before it is used.
+        let _ = unsafe { crate::value::Value::from_raw(std::ptr::null_mut()) };
+    }
+
+    #[test]
     fn test_raw_round_trip_descriptions_and_tokens() -> crate::Result<()> {
         let env = Environment::new()?;
         assert!(!unsafe { env.handle.get_raw() }.is_null());

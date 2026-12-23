@@ -246,6 +246,21 @@ impl<'conn> ColumnDataCollection<'conn> {
         Ok(self.len()? == 0)
     }
 
+    fn into_raw(self) -> ffi::duckdb_v2_column_data_collection_handle {
+        let mut this = ManuallyDrop::new(self);
+        // Exhaustive, so that a new field cannot be leaked unnoticed.
+        let Self {
+            handle,
+            logical_types,
+            column_names,
+            origin: _,
+            _marker,
+        } = &mut *this;
+        drop(std::mem::take(logical_types));
+        drop(column_names.take());
+        handle.as_ptr()
+    }
+
     /// Return the total number of rows across all stored chunks.
     pub fn len(&self) -> Result<usize> {
         api::call!(ffi::duckdb_v2_column_data_collection_row_count, self.raw(), RET).map(|count| count as usize)
@@ -441,20 +456,14 @@ impl<'conn> ColumnDataCollectionAppender<'conn> {
     /// that fails, the error is returned and the collection is dropped.
     pub fn combine(mut self, other: ColumnDataCollection<'conn>) -> Result<Self> {
         let origin = other.origin;
-        let mut other = ManuallyDrop::new(other);
-        let mut source = other.raw();
+        let mut source = other.into_raw();
         let result = api::call!(
             ffi::duckdb_v2_column_data_collection_combine,
             self.collection.raw(),
             &raw mut source
         );
-        if source.is_null() {
-            // DuckDB destroyed the source collection, so only its Rust-side fields are left to drop.
-            drop(std::mem::take(&mut other.logical_types));
-            drop(other.column_names.take());
-        } else {
-            drop(ManuallyDrop::into_inner(other));
-        }
+        // DuckDB nulls the handle once it has consumed the source; destroying null does nothing.
+        let _ = api::call_no_err!(ffi::duckdb_v2_column_data_collection_destroy, &mut source);
         result?;
 
         if self.collection.origin != origin {
