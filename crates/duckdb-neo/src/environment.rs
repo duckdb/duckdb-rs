@@ -8,22 +8,25 @@
 //! [`StorageLocation`] selects either a transient in-memory database or a
 //! persistent database file.
 
+use std::ptr::NonNull;
 use std::sync::Arc;
 
+use crate::api;
+use crate::raw::RawExt;
 use crate::{
-    DropHandle, Result, check_api_call, ffi,
+    AsRaw, DropHandle, FromRaw, Result, ffi,
     instance::{AttachBuilder, Instance},
 };
 
 /// A shared handle to a DuckDB environment.
-#[derive(Debug, DropHandle)]
+#[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_environment_destroy)]
 pub struct EnvironmentHandle {
-    pub(crate) handle: ffi::duckdb_v2_environment_handle,
+    pub(crate) handle: NonNull<ffi::_duckdb_v2_environment>,
 }
 impl EnvironmentHandle {
     fn new() -> Result<Self> {
-        check_api_call!(ffi::duckdb_v2_environment_create, RET).map(|handle| EnvironmentHandle { handle })
+        api::handle!(EnvironmentHandle, ffi::duckdb_v2_environment_create, RET)
     }
 }
 // SAFETY: the C API supports concurrent instance creation and uses an atomic instance count.
@@ -122,7 +125,7 @@ impl Environment {
 
     /// Return a diagnostic snapshot of the number of live instances, not attached databases.
     pub fn instance_count(&self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_environment_get_instance_count, self.handle.handle, RET).map(|x| x as usize)
+        api::call!(ffi::duckdb_v2_environment_get_instance_count, self.handle.raw(), RET).map(|x| x as usize)
     }
 
     /// Create an instance and attach `location` as its default database.

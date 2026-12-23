@@ -2,8 +2,9 @@
 
 use std::sync::{Arc, Weak};
 
+use crate::api;
 use crate::{
-    Result, check_api_call,
+    Result,
     connection::{Connection, InnerConnection, SettingScope},
     ffi,
 };
@@ -43,7 +44,7 @@ impl QueryProgressTracker {
     /// Progress requires tracking to be enabled and a query to be active.
     pub fn snapshot(&self) -> Result<Option<QueryProgress>> {
         match self.connection.upgrade() {
-            Some(connection) => QueryProgress::from_handle(connection.handle),
+            Some(connection) => QueryProgress::from_handle(connection.handle.as_ptr()),
             None => Ok(None),
         }
     }
@@ -64,14 +65,14 @@ impl QueryProgress {
     /// Capture published progress; requires `enable_progress_bar` to be enabled.
     /// Returns `None` if no query is active, progress is unpublished, or both row counts are zero.
     pub fn new(conn: &Connection) -> Result<Option<Self>> {
-        Self::from_handle(conn.inner.handle)
+        Self::from_handle(conn.inner.handle.as_ptr())
     }
 
     fn from_handle(handle: ffi::duckdb_v2_connection_handle) -> Result<Option<Self>> {
         let mut percentage = 0.0;
         let mut rows_processed = 0;
         let mut total_rows = 0;
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_connection_progress_get,
             handle,
             &raw mut percentage,

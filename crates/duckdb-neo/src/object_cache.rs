@@ -13,8 +13,8 @@ use std::marker::PhantomData;
 use std::ops::Deref;
 use std::ptr::NonNull;
 
+use crate::api;
 use crate::builder_helpers::{downcast_stored, handle_unwind, into_stored_opaque};
-use crate::error::check_api_call;
 use crate::ffi;
 use crate::raw::RawExt;
 use crate::{Error, Result};
@@ -61,7 +61,7 @@ impl<T: 'static> CacheEntry<T> {
             handle,
             data: NonNull::dangling(),
         };
-        let data = check_api_call!(ffi::duckdb_v2_object_cache_entry_get_data, handle, RET)?;
+        let data = api::call!(ffi::duckdb_v2_object_cache_entry_get_data, handle, RET)?;
         // SAFETY: entries of this API store a `Stored`, which lives as long as the handle does.
         let data = unsafe { downcast_stored::<T>(data, format_args!("object cache entry '{object_type}' '{key}'")) }?;
         entry.data = NonNull::from(data);
@@ -116,7 +116,7 @@ impl ObjectCache<'_> {
     /// Put `data` under the type and key, replacing any entry there.
     /// Accounted as `size_of::<T>()` bytes, which ignores heap data and pins zero-sized types.
     pub fn put<T: Send + Sync + 'static>(&self, object_type: &str, key: &str, data: T) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_object_cache_put,
             self.raw(),
             object_type.as_ptr().cast(),
@@ -130,7 +130,7 @@ impl ObjectCache<'_> {
 
     /// Delete the entry under the type and key; holders keep its data until they drop their handle.
     pub fn delete(&self, object_type: &str, key: &str) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_object_cache_delete,
             self.raw(),
             object_type.as_ptr().cast(),
@@ -143,7 +143,7 @@ impl ObjectCache<'_> {
     /// Look up the entry under the type and key; `None` if there is none or it was evicted.
     /// Fails if the entry holds data of another type than `T`.
     pub fn get<T: Send + Sync + 'static>(&self, object_type: &str, key: &str) -> Result<Option<CacheEntry<T>>> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_object_cache_get,
             self.raw(),
             object_type.as_ptr().cast(),
@@ -164,7 +164,7 @@ impl ObjectCache<'_> {
         create: F,
     ) -> Result<CacheEntry<T>> {
         let mut create = Some(create);
-        let handle = check_api_call!(
+        let handle = api::call!(
             ffi::duckdb_v2_object_cache_get_or_create,
             self.raw(),
             object_type.as_ptr().cast(),

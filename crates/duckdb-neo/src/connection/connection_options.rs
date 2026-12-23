@@ -1,14 +1,16 @@
 //! Configuration options for instances, connections, and callback contexts.
 
 use std::marker::PhantomData;
+use std::ptr::NonNull;
 
+use crate::api;
 use crate::connection::SettingScope;
 use crate::ffi;
 
 use crate::ffi_str::DuckDBStr;
 use crate::raw::RawExt;
 use crate::value::Value;
-use crate::{AsRaw, DropHandle, FromRaw, Result, error::check_api_call};
+use crate::{AsRaw, DropHandle, FromRaw, Result};
 
 /// Describes a registered option's name, aliases, description, default value, and supported/default scopes.
 /// Read its current value with [`Config::get_value`].
@@ -40,7 +42,7 @@ use crate::{AsRaw, DropHandle, FromRaw, Result, error::check_api_call};
 #[drop_handle(ffi::duckdb_v2_option_destroy)]
 pub struct ConfigOption {
     /// The owned DuckDB option handle.
-    pub(crate) handle: ffi::duckdb_v2_option_handle,
+    pub(crate) handle: NonNull<ffi::_duckdb_v2_option>,
 }
 
 // SAFETY: the descriptor owns self-contained metadata, read only through `&self`.
@@ -51,7 +53,7 @@ unsafe impl Sync for ConfigOption {}
 impl ConfigOption {
     /// Return the canonical option name.
     pub fn canonical_name(&self) -> Result<String> {
-        check_api_call!(ffi::duckdb_v2_option_get_name, self.raw(), RET, RET_2)
+        api::call!(ffi::duckdb_v2_option_get_name, self.raw(), RET, RET_2)
             .map(|name| DuckDBStr::from_raw(name).as_str().unwrap_or_default().to_owned())
     }
 
@@ -59,7 +61,7 @@ impl ConfigOption {
     ///
     /// An out-of-range index returns an error.
     pub fn alias(&self, index: usize) -> Result<String> {
-        check_api_call!(ffi::duckdb_v2_option_get_alias, self.raw(), index as u64, RET, RET_2)
+        api::call!(ffi::duckdb_v2_option_get_alias, self.raw(), index as u64, RET, RET_2)
             .map(|alias| DuckDBStr::from_raw(alias).as_str().unwrap_or_default().to_owned())
     }
 
@@ -78,28 +80,28 @@ impl ConfigOption {
 
     /// Return the number of aliases registered for this option.
     pub fn alias_count(&self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_option_get_alias_count, self.raw(), RET).map(|x| x as usize)
+        api::call!(ffi::duckdb_v2_option_get_alias_count, self.raw(), RET).map(|x| x as usize)
     }
 
     /// Return the option's human-readable description.
     pub fn description(&self) -> Result<String> {
-        check_api_call!(ffi::duckdb_v2_option_get_description, self.raw(), RET, RET_2)
+        api::call!(ffi::duckdb_v2_option_get_description, self.raw(), RET, RET_2)
             .map(|description| DuckDBStr::from_raw(description).as_str().unwrap_or_default().to_owned())
     }
 
     /// Return the GLOBAL or SESSION scope used for a DEFAULT write.
     pub fn default_scope(&self) -> Result<SettingScope> {
-        check_api_call!(ffi::duckdb_v2_option_get_default_scope, self.raw(), RET)?.try_into()
+        api::call!(ffi::duckdb_v2_option_get_default_scope, self.raw(), RET)?.try_into()
     }
 
     /// Return the declared default, or a SQL NULL value if none was declared.
     pub fn default_value(&self) -> Result<Value> {
-        check_api_call!(ffi::duckdb_v2_option_get_default_value, self.raw(), RET).map(|handle| Value { handle })
+        api::handle!(Value, ffi::duckdb_v2_option_get_default_value, self.raw(), RET)
     }
 
     /// Report whether the option is writable at `scope`; DEFAULT means either GLOBAL or SESSION.
     pub fn supports_scope(&self, scope: SettingScope) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_option_supports_scope, self.raw(), scope.into(), RET)
+        api::call!(ffi::duckdb_v2_option_supports_scope, self.raw(), scope.into(), RET)
     }
 }
 
@@ -124,23 +126,17 @@ pub struct Config<'a> {
 }
 
 impl Config<'_> {
-    pub(crate) fn new(handle: ffi::duckdb_v2_config_handle) -> Self {
-        Config {
-            handle,
-            _source: PhantomData,
-        }
-    }
-
     /// Count registered core and extension options, excluding aliases.
     pub fn count(&self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_config_get_option_count, self.raw(), RET).map(|x| x as usize)
+        api::call!(ffi::duckdb_v2_config_get_option_count, self.raw(), RET).map(|x| x as usize)
     }
 
     /// Read the effective value and its GLOBAL or SESSION scope; unknown names return INPUT_INVALID.
     pub fn get_value(&self, name: &str) -> Result<(Value, SettingScope)> {
         let mut scope = ffi::DUCKDB_V2_SETTING_SCOPE::DUCKDB_V2_SETTING_SCOPE_MAX_ENUM;
 
-        let handle = check_api_call!(
+        let value = api::handle!(
+            Value,
             ffi::duckdb_v2_config_get_option_value,
             self.raw(),
             name.as_ptr().cast(),
@@ -149,7 +145,7 @@ impl Config<'_> {
             &raw mut scope
         )?;
 
-        Ok((Value { handle }, scope.try_into()?))
+        Ok((value, scope.try_into()?))
     }
 
     /// Read the effective value and scope, returning `None` for an unknown option name.
@@ -176,7 +172,7 @@ impl Config<'_> {
     /// Write a cast value; DEFAULT uses the option's default scope for connections and contexts.
     /// Instance configs reject SESSION and write GLOBAL; unsupported scopes return INPUT_INVALID.
     pub fn set_value(&self, name: &str, value: &Value, scope: SettingScope) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_config_set_option_value,
             self.raw(),
             name.as_ptr().cast(),
@@ -188,7 +184,7 @@ impl Config<'_> {
 
     /// Write a text value with the same casts, scope rules, and errors as [`Self::set_value`].
     pub fn set_text(&self, name: &str, value: &str, scope: SettingScope) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_config_set_option_text,
             self.raw(),
             name.as_ptr().cast(),
@@ -201,21 +197,26 @@ impl Config<'_> {
 
     /// Describe an option by canonical name or alias; unknown names return INPUT_INVALID.
     pub fn get_by_name(&self, name: &str) -> Result<ConfigOption> {
-        check_api_call!(
+        api::handle!(
+            ConfigOption,
             ffi::duckdb_v2_config_get_option_by_name,
             self.raw(),
             name.as_ptr().cast(),
             name.len() as u64,
             RET
         )
-        .map(|handle| ConfigOption { handle })
     }
 
     /// Describe an option by index; out-of-range indices return INPUT_INVALID.
     /// Indices stay stable only while no extension registers new options.
     pub fn get_by_index(&self, index: usize) -> Result<ConfigOption> {
-        check_api_call!(ffi::duckdb_v2_config_get_option_by_index, self.raw(), index as u64, RET)
-            .map(|handle| ConfigOption { handle })
+        api::handle!(
+            ConfigOption,
+            ffi::duckdb_v2_config_get_option_by_index,
+            self.raw(),
+            index as u64,
+            RET
+        )
     }
 }
 

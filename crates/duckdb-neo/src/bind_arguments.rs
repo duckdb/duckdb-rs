@@ -7,9 +7,10 @@ use duckdb_loadable_macros::AsRaw;
 /// Counts of positional fixed, `*args`, named-only, and `**kwargs` arguments, in that order.
 pub use crate::builder_helpers::ArgCount as ArgumentCounts;
 
+use crate::api;
 use crate::ffi_str::DuckDBStr;
 use crate::{Error, FromValue, ffi};
-use crate::{Result, check_api_call, error::DuckDBError, logical_type::LogicalType, value::Value};
+use crate::{Result, error::DuckDBError, logical_type::LogicalType, value::Value};
 
 /// The arguments of one call site, as seen by a bind callback.
 ///
@@ -49,7 +50,7 @@ impl<'a> BindArguments<'a> {
     /// Return the sizes of the four consecutive argument-list parts.
     pub fn counts(&self) -> Result<ArgumentCounts> {
         ArgumentCounts::from_func(|pf, pv, nf, nv| {
-            check_api_call!(ffi::duckdb_v2_function_bind_get_arg_count, self.handle, pf, pv, nf, nv)
+            api::call!(ffi::duckdb_v2_function_bind_get_arg_count, self.handle, pf, pv, nf, nv)
         })
     }
 
@@ -79,7 +80,7 @@ impl<'a> BindArguments<'a> {
     pub fn find(&self, name: &str) -> Result<Option<usize>> {
         let mut index: ffi::idx_t = 0;
         let mut found = false;
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_function_bind_get_arg_index,
             self.handle,
             name.as_ptr().cast(),
@@ -117,7 +118,7 @@ impl BindArgument<'_> {
 
     /// Return the declared parameter name, the caller's name for `**kwargs`, or empty for `*args`.
     pub fn name(&self) -> Result<String> {
-        let str = check_api_call!(
+        let str = api::call!(
             ffi::duckdb_v2_function_bind_get_arg_name,
             self.handle,
             self.index as u64,
@@ -131,13 +132,13 @@ impl BindArgument<'_> {
 
     /// Return the argument's resolved logical type.
     pub fn logical_type(&self) -> Result<LogicalType> {
-        check_api_call!(
+        api::handle!(
+            LogicalType,
             ffi::duckdb_v2_function_bind_get_arg_type,
             self.handle,
             self.index as u64,
             RET
         )
-        .map(LogicalType::from_handle)
     }
 
     /// Fold the argument to a constant, or return `None` when it is not constant.
@@ -145,15 +146,16 @@ impl BindArgument<'_> {
     /// SQL NULL is represented by `Some` containing a null [`Value`]. Errors raised
     /// while evaluating a constant argument, such as a failing cast, are returned.
     pub fn value(&self) -> Result<Option<Value>> {
-        let handle = check_api_call!(
+        let value = api::handle!(
+            Value,
             ffi::duckdb_v2_function_bind_get_arg_value,
             self.handle,
             self.index as u64,
             RET
         );
 
-        match handle {
-            Ok(handle) => Ok(Some(Value { handle })),
+        match value {
+            Ok(value) => Ok(Some(value)),
             // Not foldable: a non-constant argument, or an unbound prepared parameter.
             Err(e)
                 if matches!(

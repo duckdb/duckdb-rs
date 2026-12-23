@@ -1,10 +1,10 @@
 use std::marker::PhantomData;
 
 use super::{TableFunctionBuilder, TableFunctionCallbacks};
+use crate::api;
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
-    check_api_call,
     connection::Context,
     ffi,
 };
@@ -62,7 +62,7 @@ fn claim_batch_callback<T: TableClaimBatchCallbacks>(
 
     let result = T::claim_batch(user_data, context, input, local_state)?;
 
-    check_api_call!(ffi::duckdb_v2_data_source_claim_batch_set_claimed, info, result)
+    api::call!(ffi::duckdb_v2_data_source_claim_batch_set_claimed, info, result)
 }
 
 impl<T: TableClaimBatchCallbacks> TableFunctionBuilder<T> {

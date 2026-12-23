@@ -1,10 +1,10 @@
 use std::marker::PhantomData;
 
 use super::{TableFunctionBuilder, TableFunctionCallbacks};
+use crate::api;
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
-    check_api_call,
     connection::Context,
     ffi,
     raw::FromRaw,
@@ -40,7 +40,7 @@ table_input_accessors!(
 impl<'a, T: ?Sized> TableStatsInput<'a, T> {
     /// The index of the column the statistics describe, in declaration order.
     pub fn column_index(&self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_table_function_stats_get_column_index, self.info, RET).map(|x| x as usize)
+        api::call!(ffi::duckdb_v2_table_function_stats_get_column_index, self.info, RET).map(|x| x as usize)
     }
 }
 
@@ -50,7 +50,7 @@ fn stats_callback<T: TableStatsCallbacks>(
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_stats_get_user_data, info)?;
 
-    let mut stats = check_api_call!(ffi::duckdb_v2_table_function_stats_get_result_stats, info, RET)
+    let mut stats = api::call!(ffi::duckdb_v2_table_function_stats_get_result_stats, info, RET)
         // SAFETY: DuckDB keeps the result statistics alive until this callback returns.
         .map(|handle| unsafe { Stats::from_raw(handle) })?;
 

@@ -92,8 +92,11 @@ mod tests {
     use crate::{
         DuckDBType,
         column_data_collection::ColumnDataCollection,
+        description::{ColumnDescription, TableDescription},
         environment::{Environment, StorageLocation},
         logical_type::{LogicalType, LogicalTypeID},
+        qualified_name::QualifiedName,
+        tokens::SqlTokenIterator,
     };
 
     #[test]
@@ -110,6 +113,40 @@ mod tests {
         let collection = ColumnDataCollection::new(&conn, [i64::logical_type(&conn)?])?;
         assert!(!unsafe { collection.get_raw() }.is_null());
         assert!(!unsafe { conn.get_raw() }.is_null());
+        Ok(())
+    }
+
+    #[test]
+    #[should_panic(expected = "raw handles are non-null")]
+    fn test_from_raw_rejects_null() {
+        // SAFETY: the null handle is rejected before it is used.
+        let _ = unsafe { crate::value::Value::from_raw(std::ptr::null_mut()) };
+    }
+
+    #[test]
+    fn test_raw_round_trip_descriptions_and_tokens() -> crate::Result<()> {
+        let env = Environment::new()?;
+        assert!(!unsafe { env.handle.get_raw() }.is_null());
+        let conn = env.open(StorageLocation::InMemory)?.connect()?;
+        conn.execute("CREATE TABLE items (id INTEGER, name VARCHAR)", crate::Parameters::None)?;
+
+        let table = TableDescription::new(&conn, &QualifiedName::from_sql("items")?)?;
+        let raw = unsafe { table.get_raw() };
+        std::mem::forget(table);
+        let table = unsafe { TableDescription::from_raw(raw) };
+        assert_eq!(table.column_count()?, 2);
+
+        let column = table.column(1)?;
+        let raw = unsafe { column.get_raw() };
+        std::mem::forget(column);
+        let column = unsafe { ColumnDescription::from_raw(raw) };
+        assert_eq!(column.name()?, "name");
+
+        let tokens = SqlTokenIterator::new(&conn, "SELECT 1")?;
+        let raw = unsafe { tokens.get_raw() };
+        std::mem::forget(tokens);
+        let tokens = unsafe { SqlTokenIterator::from_raw(raw) };
+        assert_eq!(tokens.count(), 2);
         Ok(())
     }
 }

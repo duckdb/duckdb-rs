@@ -1,6 +1,9 @@
 //! SQL tokenization into typed lexemes with source offsets.
 
-use crate::{DropHandle, Result, connection::Connection, enums::TokenType, error::check_api_call, ffi, raw::RawExt};
+use std::ptr::NonNull;
+
+use crate::api;
+use crate::{AsRaw, DropHandle, FromRaw, Result, connection::Connection, enums::TokenType, ffi, raw::RawExt};
 
 /// One lexical token from a tokenized SQL statement.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,10 +27,10 @@ impl TokenData {
 ///
 /// [`SqlTokenIterator::new`] tokenizes immediately; the iterator then yields stored
 /// tokens without borrowing the SQL text or connection.
-#[derive(Debug, DropHandle)]
+#[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_token_iterator_destroy)]
 pub struct SqlTokenIterator {
-    handle: ffi::duckdb_v2_token_iterator_handle,
+    handle: NonNull<ffi::_duckdb_v2_token_iterator>,
 }
 
 // SAFETY: the handle owns only token data and has no connection or thread affinity.
@@ -39,20 +42,20 @@ impl SqlTokenIterator {
     /// Tokenize `sql` immediately, returning an iterator over the stored tokens.
     pub fn new(conn: &Connection, sql: impl AsRef<str>) -> Result<SqlTokenIterator> {
         let sql = sql.as_ref();
-        check_api_call!(
+        api::handle!(
+            Self,
             ffi::duckdb_v2_tokenize_sql,
             conn.raw(),
             sql.as_ptr().cast(),
             sql.len() as ffi::idx_t,
             RET
         )
-        .map(|handle| Self { handle })
     }
 
     /// Whether the input ends inside an open string, quoted identifier, block comment or
     /// dollar-quoted string, or in a line comment with no trailing newline.
     pub fn ends_unterminated(&self) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_token_iterator_ends_unterminated, self.handle, RET)
+        api::call!(ffi::duckdb_v2_token_iterator_ends_unterminated, self.raw(), RET)
     }
 }
 
@@ -64,9 +67,9 @@ impl Iterator for SqlTokenIterator {
         let mut start: u64 = 0;
         let mut length: u64 = 0;
 
-        if let Err(e) = check_api_call!(
+        if let Err(e) = api::call!(
             ffi::duckdb_v2_token_iterator_next,
-            self.handle,
+            self.raw(),
             &raw mut token_type,
             &raw mut start,
             &raw mut length,

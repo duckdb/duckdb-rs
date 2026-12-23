@@ -1,6 +1,7 @@
 use duckdb_loadable_macros::AsDuckDB;
 
 use super::{ReaderStorage, VectorReader};
+use crate::api;
 use crate::{
     Parameters, Result, ToValue,
     data_chunk::DataChunk,
@@ -251,7 +252,7 @@ fn reader_values_borrow_the_vector_not_the_reader() -> Result<()> {
 
 fn same_view(reader: &VectorReader<'_, impl crate::vector::NativeElement>, vector: &Vector<'_, Unknown>) -> bool {
     let copied = reader.view();
-    let fresh = crate::check_api_call!(crate::ffi::duckdb_v2_vector_get_view, vector.handle, RET).unwrap();
+    let fresh = api::call!(crate::ffi::duckdb_v2_vector_get_view, vector.handle, RET).unwrap();
     (copied.data, copied.validity, copied.sel, copied.count) == (fresh.data, fresh.validity, fresh.sel, fresh.count)
 }
 
@@ -445,7 +446,7 @@ fn reader_handles_native_storage_layouts() -> Result<()> {
 
 fn assert_view_is_current<T: crate::vector::NativeElement>(vector: &crate::vector::Vector<'_, T>) -> Result<()> {
     let cached = vector.reader()?.view();
-    let fresh = crate::check_api_call!(crate::ffi::duckdb_v2_vector_get_view, vector.handle, RET)?;
+    let fresh = crate::api::call!(crate::ffi::duckdb_v2_vector_get_view, vector.handle, RET)?;
     assert_eq!(
         (cached.data, cached.validity, cached.count),
         (fresh.data, fresh.validity, fresh.count)

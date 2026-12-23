@@ -14,7 +14,8 @@
 
 use std::sync::Arc;
 
-use crate::{Result, builder_helpers::share_opaque, check_api_call, connection::FunctionRegistrar, ffi, raw::RawExt};
+use crate::api;
+use crate::{Result, builder_helpers::share_opaque, connection::FunctionRegistrar, ffi, raw::RawExt};
 
 /// Declares a copy callback input over `$info`, with the accessors its callback can use.
 macro_rules! copy_input {
@@ -130,7 +131,7 @@ impl<T> CopyFunctionBuilder<T> {
     /// Register through a connection or extension, consuming the builder.
     pub fn register<C: FunctionRegistrar>(self, link: &C) -> Result<()> {
         let handle = link.create_copy_function_handle()?;
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_copy_function_set_name,
             handle.raw(),
             self.name.as_ptr().cast(),
@@ -139,7 +140,7 @@ impl<T> CopyFunctionBuilder<T> {
 
         // The reader gets the implementation through its table function: DuckDB does not pass it on.
         if let Some(to) = &self.to {
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_copy_function_set_user_data,
                 handle.raw(),
                 &mut share_opaque(&self.user_data)
@@ -157,7 +158,7 @@ impl<T> CopyFunctionBuilder<T> {
                 }
             };
 
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_copy_from_set_table_function,
                 handle.raw(),
                 table_function.as_ptr().cast(),

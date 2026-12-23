@@ -1,9 +1,13 @@
 //! Ordered field schemas used across DuckDB APIs.
 
+use std::ptr::NonNull;
+
+use crate::api;
 use crate::ffi;
+use crate::raw::RawExt;
 
 use crate::ffi_str::DuckDBStr;
-use crate::{AsRaw, DropHandle, FromRaw, Result, check_api_call, logical_type::LogicalType};
+use crate::{AsRaw, DropHandle, FromRaw, Result, logical_type::LogicalType};
 
 /// An owned, ordered list of field names and logical types.
 ///
@@ -41,7 +45,7 @@ use crate::{AsRaw, DropHandle, FromRaw, Result, check_api_call, logical_type::Lo
 #[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_schema_destroy)]
 pub struct Schema {
-    pub(crate) handle: ffi::duckdb_v2_schema_handle,
+    pub(crate) handle: NonNull<ffi::_duckdb_v2_schema>,
 }
 
 // SAFETY: the field list is owned, self-contained, and never mutated after creation.
@@ -56,7 +60,7 @@ impl Schema {
 
     /// Return the number of fields.
     pub fn len(&self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_schema_get_count, self.handle, RET).map(|count| count as usize)
+        api::call!(ffi::duckdb_v2_schema_get_count, self.raw(), RET).map(|count| count as usize)
     }
 
     /// Return a field's borrowed name; an out-of-range index returns an error.
@@ -79,9 +83,9 @@ impl Schema {
 
     fn field(&self, index: usize) -> Result<(&str, ffi::duckdb_v2_logical_type_handle)> {
         let mut out_type = std::ptr::null_mut();
-        let out_name = check_api_call!(
+        let out_name = api::call!(
             ffi::duckdb_v2_schema_get_field,
-            self.handle,
+            self.raw(),
             index as u64,
             RET,
             RET_2,

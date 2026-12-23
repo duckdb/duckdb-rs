@@ -1,12 +1,12 @@
 use std::marker::PhantomData;
 
 use super::{ScalarCallbacks, ScalarFunctionBuilder};
+use crate::api;
 use crate::{
     Result,
     bind_arguments::ArgumentCounts,
     bound::Bound,
     builder_helpers::{callback_trampoline, get_callback_data},
-    check_api_call,
     connection::Context,
     ffi,
     raw::FromRaw,
@@ -49,7 +49,7 @@ impl<'a, T: ScalarCallbacks + ?Sized> ScalarStatsInput<'a, T> {
     /// The sizes of the four parts of the argument list.
     pub fn argument_counts(&self) -> Result<ArgumentCounts> {
         ArgumentCounts::from_func(|pf, pv, nf, nv| {
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_scalar_function_stats_get_arg_count,
                 self.info,
                 pf,
@@ -62,7 +62,7 @@ impl<'a, T: ScalarCallbacks + ?Sized> ScalarStatsInput<'a, T> {
 
     /// The read-only statistics of the argument at `index < argument_counts()?.total()`.
     pub fn argument_stats(&self, index: usize) -> Result<Stats<'a>> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_scalar_function_stats_get_arg_stats,
             self.info,
             index as u64,
@@ -75,7 +75,7 @@ impl<'a, T: ScalarCallbacks + ?Sized> ScalarStatsInput<'a, T> {
     /// Replace the result statistics with the bounds of the declared monotonicity, discarding earlier narrowing.
     /// Returns `false`, changing nothing, if an argument is unbounded, its monotonicity unknown, or a bound gives NULL.
     pub fn propagate_monotone_bounds(&self) -> Result<bool> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_scalar_function_stats_propagate_monotone_bounds,
             self.info,
             RET
@@ -89,7 +89,7 @@ fn stats_callback<T: ScalarStatsCallbacks>(
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_scalar_function_stats_get_user_data, info)?;
 
-    let mut stats = check_api_call!(ffi::duckdb_v2_scalar_function_stats_get_result_stats, info, RET)
+    let mut stats = api::call!(ffi::duckdb_v2_scalar_function_stats_get_result_stats, info, RET)
         // SAFETY: DuckDB keeps the result statistics alive until this callback returns.
         .map(|handle| unsafe { Stats::from_raw(handle) })?;
 

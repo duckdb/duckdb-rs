@@ -33,11 +33,12 @@
 
 use std::fmt;
 
+use crate::api;
 use crate::builder_helpers::ffi_enum_redeclaration;
 use crate::connection::HasFactory;
 use crate::{DuckDBType, ToValue, ffi};
 
-use crate::{Result, check_api_call, logical_type::LogicalType, raw::RawExt, value::Value};
+use crate::{Result, logical_type::LogicalType, raw::RawExt, value::Value};
 
 ffi_enum_redeclaration! {
     /// How callers may supply arguments for a parameter.
@@ -202,7 +203,7 @@ impl FunctionDocumentationBuilder {
 
     fn build(&self, handle: ffi::duckdb_v2_function_docs_handle) -> Result<()> {
         if let Some(description) = &self.description {
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_function_docs_set_description,
                 handle,
                 description.as_ptr().cast(),
@@ -211,7 +212,7 @@ impl FunctionDocumentationBuilder {
         }
 
         for (title, example) in &self.examples {
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_function_docs_add_example,
                 handle,
                 title.as_ptr().cast(),
@@ -222,7 +223,7 @@ impl FunctionDocumentationBuilder {
         }
 
         for category in &self.categories {
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_function_docs_add_category,
                 handle,
                 category.as_ptr().cast(),
@@ -281,7 +282,7 @@ impl SignatureBuilder {
     ) -> Result<()> {
         if let Some(return_type) = self.return_type {
             let return_type = return_type.resolve(link)?;
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_function_signature_set_return_type,
                 *handle,
                 return_type.raw()
@@ -291,13 +292,13 @@ impl SignatureBuilder {
         for param in self.parameters {
             let logical_type = param.logical_type.resolve(link)?;
             let default_value = param.default_value.map(|value| value.erased_value(link)).transpose()?;
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_function_signature_add_parameter,
                 *handle,
                 param.name.as_ptr().cast(),
                 param.name.len() as u64,
                 logical_type.raw(),
-                default_value.as_ref().map_or(std::ptr::null_mut(), |d| d.handle),
+                default_value.as_ref().map_or(std::ptr::null_mut(), |d| d.raw()),
                 param.kind.into(),
             )?;
         }

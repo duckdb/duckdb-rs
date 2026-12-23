@@ -2527,7 +2527,7 @@ fn has_children_matches_duckdb_child_counts() -> crate::Result<()> {
     let chunk = DataChunk::create(&conn, &types, false)?;
     for (index, (text, has_children)) in cases.into_iter().enumerate() {
         let handle = chunk.get_vector_handle_at(index);
-        let count = crate::check_api_call!(crate::ffi::duckdb_v2_vector_get_child_count, handle, RET)?;
+        let count = crate::api::call!(crate::ffi::duckdb_v2_vector_get_child_count, handle, RET)?;
         assert_eq!(has_children, count > 0, "{text}");
     }
     Ok(())

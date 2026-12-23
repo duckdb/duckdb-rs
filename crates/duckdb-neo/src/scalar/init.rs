@@ -1,11 +1,11 @@
 use std::marker::PhantomData;
 
 use super::{ScalarCallbacks, ScalarFunctionBuilder};
+use crate::api;
 use crate::{
     Result,
     bound::Bound,
     builder_helpers::{callback_trampoline, get_callback_data, into_opaque},
-    check_api_call,
     connection::Context,
     ffi,
 };
@@ -48,7 +48,7 @@ fn init_callback<T: ScalarInitCallbacks>(
     };
     let result = T::init(user_data, context, input)?;
 
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_scalar_function_init_set_init_data,
         info,
         &mut into_opaque(result)

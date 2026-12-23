@@ -60,7 +60,7 @@ pub(crate) trait ConnectionOrigin {
 
 impl ConnectionOrigin for Connection {
     fn connection_origin(&self) -> Option<ffi::duckdb_v2_connection_handle> {
-        Some(self.inner.handle)
+        Some(self.inner.handle.as_ptr())
     }
 }
 
@@ -111,7 +111,7 @@ macro_rules! define_link {
             fn $method(&self, $($arg: $arg_ty),*) -> $crate::Result<$ret> {
                 use crate::raw::RawExt;
 
-                $crate::check_api_call!($func, self.raw(), $($args)*)
+                $crate::api::call!($func, self.raw(), $($args)*)
             }
         }
     };

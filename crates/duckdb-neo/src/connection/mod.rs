@@ -11,12 +11,13 @@
 //! interruption, and [`Context`], the non-owning connection-like handle passed
 //! to extension callbacks, which can run SQL on a connection in its transaction.
 
-use std::{cell::Cell, marker::PhantomData, sync::Weak};
+use std::{cell::Cell, marker::PhantomData, ptr::NonNull, sync::Weak};
 
+use crate::api;
 use crate::{
     AsRaw, DropHandle, FromRaw, Result,
     builder_helpers::ffi_enum_redeclaration,
-    error::{Error, check_api_call},
+    error::Error,
     ffi,
     statement::{Statement, Statements},
 };
@@ -102,7 +103,7 @@ impl InterruptHandle {
     pub fn interrupt(&self) -> Result<()> {
         // Upgrade once: the connection may close between a liveness check and the call.
         match self.conn.upgrade() {
-            Some(conn) => check_api_call!(ffi::duckdb_v2_connection_interrupt, conn.handle),
+            Some(conn) => api::call!(ffi::duckdb_v2_connection_interrupt, conn.handle.as_ptr()),
             None => Ok(()),
         }
     }
@@ -120,7 +121,7 @@ impl InterruptHandle {
 #[derive(Debug, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_connection_destroy)]
 pub(crate) struct InnerConnection {
-    pub handle: ffi::duckdb_v2_connection_handle,
+    pub handle: NonNull<ffi::_duckdb_v2_connection>,
     pub in_callback_transaction: bool,
 }
 

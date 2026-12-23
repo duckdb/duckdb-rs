@@ -1,7 +1,8 @@
 use std::{marker::PhantomData, ptr::NonNull};
 
+use crate::api;
 use crate::raw::{FromRaw, RawExt};
-use crate::{Error, Result, check_api_call, ffi, logical_type::LogicalTypeID};
+use crate::{Error, Result, ffi, logical_type::LogicalTypeID};
 
 use super::{
     Arena, DuckDBBytes, HasDuckDBBytes, NativeElement, PlainNative, Selection, StorageKind, Vector, VectorReader,
@@ -659,7 +660,7 @@ impl<T: HasDuckDBBytes> VectorWriter<'_, T> {
     pub fn arena(&mut self) -> Result<&Arena> {
         let vector = self.vector_mut();
         if vector.heap.is_none() {
-            let handle = check_api_call!(ffi::duckdb_v2_vector_get_arena, vector.handle, RET)?;
+            let handle = api::call!(ffi::duckdb_v2_vector_get_arena, vector.handle, RET)?;
             // SAFETY: DuckDB returned the live arena of this vector.
             vector.heap = Some(unsafe { Arena::from_raw(handle) });
         }
@@ -689,17 +690,17 @@ impl<T: HasDuckDBBytes> VectorWriter<'_, T> {
 fn writable_buffers<T: NativeElement>(vector: &Vector<'_, T>) -> Result<(*mut std::ffi::c_void, *mut u64)> {
     // A flat view borrows the buffers `get_data_mutable` and `flat_get_validity_mutable` return once the
     // mask exists, so one call replaces both, and a missing mask stays unallocated.
-    let view = check_api_call!(ffi::duckdb_v2_vector_get_view, vector.raw(), RET)?;
+    let view = api::call!(ffi::duckdb_v2_vector_get_view, vector.raw(), RET)?;
     let data = match view.data.cast_mut() {
         // DuckDB allocates a vector's data lazily, on the first mutable access.
-        data if data.is_null() => check_api_call!(ffi::duckdb_v2_vector_get_data_mutable, vector.raw(), RET)?,
+        data if data.is_null() => api::call!(ffi::duckdb_v2_vector_get_data_mutable, vector.raw(), RET)?,
         data => data,
     };
     Ok((data, view.validity.cast_mut()))
 }
 
 fn writable_validity<T: NativeElement>(vector: &mut Vector<'_, T>) -> Result<*mut u64> {
-    check_api_call!(ffi::duckdb_v2_vector_flat_get_validity_mutable, vector.raw(), RET)
+    api::call!(ffi::duckdb_v2_vector_flat_get_validity_mutable, vector.raw(), RET)
 }
 
 #[cfg(test)]

@@ -1,10 +1,10 @@
 use std::marker::PhantomData;
 
 use super::{TableFunctionBuilder, TableFunctionCallbacks};
+use crate::api;
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
-    check_api_call,
     connection::Context,
     expression::Expression,
     ffi,
@@ -43,7 +43,7 @@ table_input_accessors!(
 impl<'a, T: ?Sized> TableFilterPushdownInput<'a, T> {
     /// Return the number of filter predicates offered for pushdown, combined with `AND`.
     pub fn filter_count(&self) -> Result<usize> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_table_function_filter_pushdown_get_filter_count,
             self.info,
             RET
@@ -53,7 +53,7 @@ impl<'a, T: ?Sized> TableFilterPushdownInput<'a, T> {
 
     /// Borrow the bound boolean filter expression at `index` for the duration of the callback.
     pub fn filter(&self, index: usize) -> Result<Expression<'a>> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_table_function_filter_pushdown_get_filter,
             self.info,
             index as u64,
@@ -70,7 +70,7 @@ impl<'a, T: ?Sized> TableFilterPushdownInput<'a, T> {
     /// DuckDB stops applying accepted filters, so every emitted row must satisfy
     /// them. Unaccepted filters remain enforced by DuckDB.
     pub fn accept_pushdown(&self, index: usize) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_table_function_filter_pushdown_accept,
             self.info,
             index as u64

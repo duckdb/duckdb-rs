@@ -3,6 +3,7 @@ use std::marker::PhantomData;
 use duckdb_loadable_macros::AsRaw;
 
 use crate::Error;
+use crate::api;
 
 use crate::builder_helpers::{OpaqueHandle, register_callback};
 
@@ -13,9 +14,7 @@ use crate::log::{LogLevel, LogScope};
 use crate::raw::RawExt;
 
 use crate::{
-    Result,
-    error::check_api_call,
-    ffi,
+    Result, ffi,
     handles::{LogSinkBuilderHandle, LogSinkBuilderLink},
 };
 
@@ -109,7 +108,7 @@ impl<'a> LogSinkWriteInput<'a> {
         // The getter leaves `id` unwritten when the record has none.
         let mut id: ffi::idx_t = 0;
         let mut is_present = false;
-        check_api_call!(getter, self.raw(), &raw mut id, &raw mut is_present)?;
+        api::call!(getter, self.raw(), &raw mut id, &raw mut is_present)?;
 
         Ok(is_present.then_some(id))
     }
@@ -181,14 +180,14 @@ impl<T: LogSinkCallbacks> LogSinkBuilder<T> {
     }
 
     fn build(&self, handle: &LogSinkBuilderHandle) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_log_sink_set_name,
             handle.raw(),
             self.name.as_ptr().cast(),
             self.name.len() as u64
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_log_sink_set_user_data,
             handle.raw(),
             &mut self.user_data.to_handle()

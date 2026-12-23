@@ -19,11 +19,11 @@ use std::{
 
 use duckdb_loadable_macros::AsRaw;
 
+use crate::api;
 use crate::{
     Error, Result,
     builder_helpers::{Stored, callback_trampoline, downcast_stored, into_stored_opaque},
     connection::{Connection, Context},
-    error::check_api_call,
     ffi,
     ffi_str::DuckDBStr,
     raw::RawExt,
@@ -84,7 +84,7 @@ macro_rules! impl_has_state {
             fn get_state_raw(&self, key: &str) -> Result<Option<*mut c_void>> {
                 // DuckDB leaves `data` untouched when there is no state.
                 let mut data = ptr::null_mut();
-                let found = check_api_call!(
+                let found = api::call!(
                     $get,
                     self.raw(),
                     key.as_ptr().cast(),
@@ -101,7 +101,7 @@ macro_rules! impl_has_state {
                 init: ffi::duckdb_v2_context_state_init_callback_fn,
                 init_user_data: *mut c_void,
             ) -> Result<*mut c_void> {
-                check_api_call!(
+                api::call!(
                     $get_or_create,
                     self.raw(),
                     key.as_ptr().cast(),
@@ -113,7 +113,7 @@ macro_rules! impl_has_state {
             }
 
             unsafe fn remove_state(&self, key: &str) -> Result<()> {
-                check_api_call!($remove, self.raw(), key.as_ptr().cast(), key.len() as ffi::idx_t)
+                api::call!($remove, self.raw(), key.as_ptr().cast(), key.len() as ffi::idx_t)
             }
         }
     };
@@ -386,7 +386,7 @@ pub struct StateProfile<'a> {
 impl StateProfile<'_> {
     /// Add `text` to the profile, next to what the other states of the connection write.
     pub fn write(&self, text: &str) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_context_state_profile_write,
             self.raw(),
             text.as_ptr().cast(),
@@ -417,37 +417,37 @@ fn register<F: StateInit>(
 ) -> Result<()> {
     let data = builder.init.init(context)?;
     let hooks = builder.hooks;
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_context_state_set_query_begin_callback,
         state,
         hooks.query_begin
     )?;
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_context_state_set_query_end_callback,
         state,
         hooks.query_end
     )?;
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_context_state_set_transaction_begin_callback,
         state,
         hooks.transaction_begin
     )?;
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_context_state_set_transaction_commit_callback,
         state,
         hooks.transaction_commit
     )?;
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_context_state_set_transaction_rollback_callback,
         state,
         hooks.transaction_rollback
     )?;
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_context_state_set_profiling_callback,
         state,
         hooks.profiling
     )?;
-    check_api_call!(
+    api::call!(
         ffi::duckdb_v2_context_state_set_user_data,
         state,
         &mut into_stored_opaque(data)

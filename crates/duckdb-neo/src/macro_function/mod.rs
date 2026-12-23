@@ -1,11 +1,12 @@
 //! SQL macros registered by extensions, with scalar-expression or table-query bodies.
 //! Outside an extension, define macros with SQL `CREATE MACRO` instead.
 
+use crate::api;
 use crate::builder_helpers::ffi_enum_redeclaration;
 use crate::ffi;
 
 use crate::{
-    Result, check_api_call,
+    Result,
     connection::HasFactory,
     handles::{MacroFunctionBuilderHandle, MacroFunctionBuilderLink},
     raw::RawExt,
@@ -67,20 +68,20 @@ impl MacroFunctionBuilder {
     }
 
     fn build(&mut self, handle: &MacroFunctionBuilderHandle, link: &dyn HasFactory) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_macro_function_set_name,
             handle.raw(),
             self.name.as_ptr().cast(),
             self.name.len() as u64
         )?;
 
-        let signature = check_api_call!(ffi::duckdb_v2_macro_function_get_signature, handle.raw(), RET)?;
+        let signature = api::call!(ffi::duckdb_v2_macro_function_get_signature, handle.raw(), RET)?;
 
-        let docs = check_api_call!(ffi::duckdb_v2_macro_function_get_docs, handle.raw(), RET)?;
+        let docs = api::call!(ffi::duckdb_v2_macro_function_get_docs, handle.raw(), RET)?;
 
         std::mem::take(&mut self.signature).build(link, &signature, &docs)?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_macro_function_set_body,
             handle.raw(),
             self.body.sql().as_ptr().cast(),

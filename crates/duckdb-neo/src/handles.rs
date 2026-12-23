@@ -4,7 +4,9 @@
 //! Callback-borrowed views and wrappers that retain parent objects stay in
 //! their respective modules.
 
-use crate::error::check_api_call;
+use std::ptr::NonNull;
+
+use crate::api;
 use crate::macro_function::MacroFunctionType;
 use crate::raw::RawExt;
 use crate::{column_data_collection::ColumnDataCollection, connection::Connection, ffi, instance::Instance};
@@ -38,11 +40,11 @@ macro_rules! define_handle {
         $(
             impl $link for $type {
                 fn $create(&self) -> $crate::Result<$name> {
-                    $crate::check_api_call!($factory, $crate::raw::RawExt::raw(self.factory()?), RET).map($name)
+                    $crate::api::handle!($name, $factory, $crate::raw::RawExt::raw(self.factory()?), RET)
                 }
 
                 fn $register(&self, handle: $name) -> $crate::Result<()> {
-                    $crate::check_api_call!($func, $crate::raw::RawExt::raw(self), $crate::raw::RawExt::raw(&handle))
+                    $crate::api::call!($func, $crate::raw::RawExt::raw(self), $crate::raw::RawExt::raw(&handle))
                 }
             }
         )*
@@ -52,7 +54,7 @@ macro_rules! define_handle {
         handle: $handle:ty,
         destroy: $destroy:expr $(,)?
     ) => {
-        #[derive(Debug, $crate::AsRaw, $crate::DropHandle)]
+        #[derive(Debug, $crate::AsRaw, $crate::FromRaw, $crate::DropHandle)]
         #[drop_handle($destroy)]
         pub(crate) struct $name($handle);
     };
@@ -81,7 +83,7 @@ macro_rules! define_handle_column_data_collection {
 
         impl $link for ColumnDataCollection<'_> {
             fn $create(&self) -> $crate::Result<$name> {
-                $crate::check_api_call!($factory, $crate::raw::RawExt::raw(self), RET).map($name)
+                $crate::api::handle!($name, $factory, $crate::raw::RawExt::raw(self), RET)
             }
         }
     };
@@ -92,7 +94,7 @@ define_handle! {
     link: LogSinkBuilderLink,
     create: create_log_sink_handle,
     register: register_log_sink,
-    handle: ffi::duckdb_v2_log_sink_handle,
+    handle: NonNull<ffi::_duckdb_v2_log_sink>,
     destroy: ffi::duckdb_v2_log_sink_destroy,
     factory: ffi::duckdb_v2_log_sink_create,
     registerers: {
@@ -106,7 +108,7 @@ define_handle! {
     link: ScalarFunctionBuilderLink,
     create: create_scalar_function_handle,
     register: register_scalar_function,
-    handle: ffi::duckdb_v2_scalar_function_handle,
+    handle: NonNull<ffi::_duckdb_v2_scalar_function>,
     destroy: ffi::duckdb_v2_scalar_function_destroy,
     factory: ffi::duckdb_v2_scalar_function_create,
     registerers: {
@@ -120,7 +122,7 @@ define_handle! {
     link: AggregateFunctionBuilderLink,
     create: create_aggregate_function_handle,
     register: register_aggregate_function,
-    handle: ffi::duckdb_v2_aggregate_function_handle,
+    handle: NonNull<ffi::_duckdb_v2_aggregate_function>,
     destroy: ffi::duckdb_v2_aggregate_function_destroy,
     factory: ffi::duckdb_v2_aggregate_function_create,
     registerers: {
@@ -134,7 +136,7 @@ define_handle! {
     link: TableFunctionBuilderLink,
     create: create_table_function_handle,
     register: register_table_function_handle,
-    handle: ffi::duckdb_v2_table_function_handle,
+    handle: NonNull<ffi::_duckdb_v2_table_function>,
     destroy: ffi::duckdb_v2_table_function_destroy,
     factory: ffi::duckdb_v2_table_function_create,
     registerers: {
@@ -145,13 +147,13 @@ define_handle! {
 
 define_handle! {
     name: DataSourceHandle,
-    handle: ffi::duckdb_v2_data_source_handle,
+    handle: NonNull<ffi::_duckdb_v2_data_source>,
     destroy: ffi::duckdb_v2_data_source_destroy,
 }
 
 impl DataSourceHandle {
     pub(crate) fn create<F: HasFactory + ?Sized>(link: &F) -> crate::Result<Self> {
-        check_api_call!(ffi::duckdb_v2_data_source_create, link.factory()?.raw(), RET).map(Self)
+        api::handle!(Self, ffi::duckdb_v2_data_source_create, link.factory()?.raw(), RET)
     }
 }
 
@@ -160,7 +162,7 @@ define_handle! {
     link: CustomOptionBuilderLink,
     create: create_custom_option_handle,
     register: register_custom_option_handle,
-    handle: ffi::duckdb_v2_custom_option_handle,
+    handle: NonNull<ffi::_duckdb_v2_custom_option>,
     destroy: ffi::duckdb_v2_custom_option_destroy,
     factory: ffi::duckdb_v2_custom_option_create,
     registerers: {
@@ -174,7 +176,7 @@ define_handle! {
     link: PragmaFunctionBuilderLink,
     create: create_pragma_function_handle,
     register: register_pragma_function_handle,
-    handle: ffi::duckdb_v2_pragma_function_handle,
+    handle: NonNull<ffi::_duckdb_v2_pragma_function>,
     destroy: ffi::duckdb_v2_pragma_function_destroy,
     factory: ffi::duckdb_v2_pragma_function_create,
     registerers: {
@@ -185,7 +187,7 @@ define_handle! {
 
 define_handle! {
     name: MacroFunctionBuilderHandle,
-    handle: ffi::duckdb_v2_macro_function_handle,
+    handle: NonNull<ffi::_duckdb_v2_macro_function>,
     destroy: ffi::duckdb_v2_macro_function_destroy,
 }
 
@@ -196,17 +198,17 @@ pub(crate) trait MacroFunctionBuilderLink {
 
 impl MacroFunctionBuilderLink for Extension {
     fn create_macro_function_handle(&self, macro_type: MacroFunctionType) -> crate::Result<MacroFunctionBuilderHandle> {
-        check_api_call!(
+        api::handle!(
+            MacroFunctionBuilderHandle,
             ffi::duckdb_v2_macro_function_create,
             self.factory()?.raw(),
             macro_type.into(),
             RET
         )
-        .map(MacroFunctionBuilderHandle)
     }
 
     fn register_macro_function_handle(&self, handle: MacroFunctionBuilderHandle) -> crate::Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_extension_register_macro_function,
             self.handle,
             handle.raw()
@@ -219,7 +221,7 @@ define_handle! {
     link: CastFunctionLink,
     create: create_cast_function_handle,
     register: register_cast_function_handle,
-    handle: ffi::duckdb_v2_cast_function_handle,
+    handle: NonNull<ffi::_duckdb_v2_cast_function>,
     destroy: ffi::duckdb_v2_cast_function_destroy,
     factory: ffi::duckdb_v2_cast_function_create,
     registerers: {
@@ -233,7 +235,7 @@ define_handle! {
     link: CopyFunctionBuilderLink,
     create: create_copy_function_handle,
     register: register_copy_function_handle,
-    handle: ffi::duckdb_v2_copy_function_handle,
+    handle: NonNull<ffi::_duckdb_v2_copy_function>,
     destroy: ffi::duckdb_v2_copy_function_destroy,
     factory: ffi::duckdb_v2_copy_function_create,
     registerers: {
@@ -247,7 +249,7 @@ define_handle! {
     link: CustomTypeBuilderLink,
     create: create_custom_type_handle,
     register: register_custom_type_handle,
-    handle: ffi::duckdb_v2_custom_type_handle,
+    handle: NonNull<ffi::_duckdb_v2_custom_type>,
     destroy: ffi::duckdb_v2_custom_type_destroy,
     factory: ffi::duckdb_v2_custom_type_create,
     registerers: {
@@ -261,7 +263,7 @@ define_handle! {
     link: SecretFunctionBuilderLink,
     create: create_secret_function_handle,
     register: register_secret_function_handle,
-    handle: ffi::duckdb_v2_secret_function_handle,
+    handle: NonNull<ffi::_duckdb_v2_secret_function>,
     destroy: ffi::duckdb_v2_secret_function_destroy,
     factory: ffi::duckdb_v2_secret_function_create,
     registerers: {
@@ -275,7 +277,7 @@ define_handle! {
     link: MultiFileFunctionLink,
     create: create_multi_file_function_handle,
     register: register_multi_file_function_handle,
-    handle: ffi::duckdb_v2_multi_file_function_handle,
+    handle: NonNull<ffi::_duckdb_v2_multi_file_function>,
     destroy: ffi::duckdb_v2_multi_file_function_destroy,
     factory: ffi::duckdb_v2_multi_file_function_create,
     registerers: {
@@ -289,7 +291,7 @@ define_handle! {
     link: ReplacementScanBuilderLink,
     create: create_replacement_scan_handle,
     register: register_replacement_scan_handle,
-    handle: ffi::duckdb_v2_replacement_scan_handle,
+    handle: NonNull<ffi::_duckdb_v2_replacement_scan>,
     destroy: ffi::duckdb_v2_replacement_scan_destroy,
     factory: ffi::duckdb_v2_replacement_scan_create,
     registerers: {
@@ -304,7 +306,7 @@ define_handle! {
     link: CryptoProviderBuilderLink,
     create: create_crypto_provider_handle,
     register: register_crypto_provider_handle,
-    handle: ffi::duckdb_v2_crypto_provider_handle,
+    handle: NonNull<ffi::_duckdb_v2_crypto_provider>,
     destroy: ffi::duckdb_v2_crypto_provider_destroy,
     factory: ffi::duckdb_v2_crypto_provider_create,
     registerers: {
@@ -317,7 +319,7 @@ define_handle_column_data_collection! {
     name: ColumnDataCollectionAppendStateHandle,
     link: ColumnDataCollectionAppendLink,
     create: create_append_state,
-    handle: ffi::duckdb_v2_column_data_collection_append_state_handle,
+    handle: NonNull<ffi::_duckdb_v2_column_data_collection_append_state>,
     destroy: ffi::duckdb_v2_column_data_collection_append_state_destroy,
     factory: ffi::duckdb_v2_column_data_collection_append_state_create,
 }
@@ -326,7 +328,7 @@ define_handle_column_data_collection! {
     name: ColumnDataCollectionWorkerScanStateHandle,
     link: ColumnDataCollectionWorkerScanLink,
     create: create_worker_scan_state,
-    handle: ffi::duckdb_v2_column_data_collection_worker_scan_state_handle,
+    handle: NonNull<ffi::_duckdb_v2_column_data_collection_worker_scan_state>,
     destroy: ffi::duckdb_v2_column_data_collection_worker_scan_state_destroy,
     factory: ffi::duckdb_v2_column_data_collection_worker_scan_state_create,
 }
@@ -335,7 +337,7 @@ define_handle_column_data_collection! {
     name: ColumnDataCollectionSharedScanStateHandle,
     link: ColumnDataCollectionSharedScanLink,
     create: create_shared_scan_state,
-    handle: ffi::duckdb_v2_column_data_collection_shared_scan_state_handle,
+    handle: NonNull<ffi::_duckdb_v2_column_data_collection_shared_scan_state>,
     destroy: ffi::duckdb_v2_column_data_collection_shared_scan_state_destroy,
     factory: ffi::duckdb_v2_column_data_collection_shared_scan_state_create,
 }

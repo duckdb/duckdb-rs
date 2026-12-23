@@ -1,11 +1,12 @@
 use std::cell::OnceCell;
 
+use crate::api;
 use crate::connection::{Config, Connection};
 use crate::raw::RawExt;
 use crate::{
     AsRaw, Result,
     connection::{Factory, HasFactory},
-    error::{DuckDBError, check_api_call},
+    error::DuckDBError,
     ffi,
     object_cache::ObjectCache,
 };
@@ -38,20 +39,21 @@ pub struct Context {
 impl Context {
     /// Access the callback's session and instance configuration.
     pub fn config(&self) -> Result<Config<'_>> {
-        check_api_call!(ffi::duckdb_v2_context_get_config, self.raw(), RET).map(Config::new)
+        api::handle!(Config<'_>, ffi::duckdb_v2_context_get_config, self.raw(), RET)
     }
 
     /// Run `f` on a connection in this context's transaction, closed when `f` returns.
     /// Returns an error when the context has no active transaction or it was aborted.
     pub fn with_connection_in_transaction<R>(&self, f: impl FnOnce(&Connection) -> Result<R>) -> Result<R> {
-        let handle = check_api_call!(ffi::duckdb_v2_connection_create_in_transaction, self.raw(), RET)?;
+        let handle =
+            api::call!(ffi::duckdb_v2_connection_create_in_transaction, self.raw(), RET).and_then(api::non_null)?;
         f(&Connection::from_handle(handle, true))
     }
 
     /// Whether the callback's query was interrupted or ran past `max_execution_time`.
     /// Cheap: long-running callbacks call it now and then, and return an error once it is `true`.
     pub fn was_interrupted(&self) -> Result<bool> {
-        match check_api_call!(ffi::duckdb_v2_context_interrupt_check, self.raw()) {
+        match api::call!(ffi::duckdb_v2_context_interrupt_check, self.raw()) {
             Ok(()) => Ok(false),
             Err(error) if error.code == DuckDBError::RuntimeInterrupt => Ok(true),
             Err(error) => Err(error),
@@ -60,7 +62,7 @@ impl Context {
 
     /// Borrow the object cache of the instance the callback runs on.
     pub fn object_cache<'conn>(&'conn self) -> Result<ObjectCache<'conn>> {
-        check_api_call!(ffi::duckdb_v2_context_get_object_cache, self.raw(), RET).map(|handle| ObjectCache {
+        api::call!(ffi::duckdb_v2_context_get_object_cache, self.raw(), RET).map(|handle| ObjectCache {
             handle,
             conn: std::marker::PhantomData,
         })
@@ -73,7 +75,7 @@ impl HasFactory for Context {
             return Ok(factory);
         }
 
-        let factory = Factory::new(check_api_call!(ffi::duckdb_v2_context_get_factory, self.raw(), RET)?);
+        let factory = Factory::new(api::call!(ffi::duckdb_v2_context_get_factory, self.raw(), RET)?);
         Ok(self.factory.get_or_init(|| factory))
     }
 }

@@ -1,10 +1,10 @@
 use std::marker::PhantomData;
 
 use super::{CopyToBuilder, CopyToFunctionCallbacks, to::CopyFunctionBindData};
+use crate::api;
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
-    check_api_call,
     connection::Context,
     ffi,
 };
@@ -39,10 +39,10 @@ fn statistics_callback<T: CopyToStatisticsCallbacks>(
     let statistics = T::statistics(user_data, context, CopyToStatisticsInput::new(info))?;
 
     if let Some(file_size) = statistics.file_size {
-        check_api_call!(ffi::duckdb_v2_copy_to_statistics_set_file_size, info, file_size as u64)?;
+        api::call!(ffi::duckdb_v2_copy_to_statistics_set_file_size, info, file_size as u64)?;
     }
     if let Some(row_count) = statistics.row_count {
-        check_api_call!(ffi::duckdb_v2_copy_to_statistics_set_row_count, info, row_count as u64)?;
+        api::call!(ffi::duckdb_v2_copy_to_statistics_set_row_count, info, row_count as u64)?;
     }
     Ok(())
 }
@@ -95,7 +95,7 @@ fn file_size_callback<T: CopyToFileSizeCallbacks>(info: ffi::duckdb_v2_copy_to_s
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_copy_to_statistics_get_user_data, info)?;
     let file_size = T::file_size(user_data, CopyToFileSizeInput::new(info))?;
 
-    check_api_call!(ffi::duckdb_v2_copy_to_statistics_set_file_size, info, file_size as u64)
+    api::call!(ffi::duckdb_v2_copy_to_statistics_set_file_size, info, file_size as u64)
 }
 
 impl<T: CopyToFileSizeCallbacks> CopyToBuilder<T> {

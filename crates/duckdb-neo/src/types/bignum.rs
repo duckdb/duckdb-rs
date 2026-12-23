@@ -6,9 +6,10 @@
 
 use super::string::owned_bytes;
 use super::{DuckDBType, FromValue, ToValue};
+use crate::api;
 use crate::ffi;
 use crate::{
-    Error, Parameters, Result, check_api_call,
+    Error, Parameters, Result,
     connection::HasFactory,
     logical_type::{LogicalType, LogicalTypeID},
     raw::RawExt,
@@ -146,7 +147,7 @@ impl FromValue for BigNumValue {
             )));
         }
 
-        let raw = check_api_call!(ffi::duckdb_v2_value_get_blob, value.raw(), RET, RET_2)?;
+        let raw = api::call!(ffi::duckdb_v2_value_get_blob, value.raw(), RET, RET_2)?;
         let encoded = owned_bytes(raw)?;
         let (is_negative, magnitude) = Value::decode_bignum(&encoded)?;
         Ok(Self { is_negative, magnitude })

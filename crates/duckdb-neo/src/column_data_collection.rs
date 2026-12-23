@@ -4,14 +4,15 @@
 //! appending state or borrowed for scanning. Appended chunks are copied into
 //! storage owned by the collection.
 
-use std::{marker::PhantomData, sync::Arc};
+use std::{marker::PhantomData, mem::ManuallyDrop, ptr::NonNull, sync::Arc};
 
+use crate::api;
 use crate::column_data_collection::ColumnParameter::{Named, Positional};
 use crate::connection::HasFactory;
 use crate::ffi;
 
 use crate::{
-    AsRaw, DropHandle, Result, check_api_call,
+    AsRaw, DropHandle, Result,
     data_chunk::DataChunk,
     handles::{
         ColumnDataCollectionAppendLink, ColumnDataCollectionAppendStateHandle, ColumnDataCollectionSharedScanLink,
@@ -180,7 +181,7 @@ impl<S: Into<String> + Clone, const N: usize> From<&[(LogicalType, S); N]> for C
 #[derive(Debug, AsRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_column_data_collection_destroy)]
 pub struct ColumnDataCollection<'conn> {
-    pub(crate) handle: ffi::duckdb_v2_column_data_collection_handle,
+    pub(crate) handle: NonNull<ffi::_duckdb_v2_column_data_collection>,
     pub(crate) logical_types: Arc<[LogicalType]>,
     pub(crate) column_names: Option<Vec<String>>,
     pub(crate) origin: Option<ffi::duckdb_v2_connection_handle>,
@@ -206,15 +207,16 @@ impl<'conn> ColumnDataCollection<'conn> {
             }
         };
 
-        let types = logical_types.iter().map(|lt| lt.raw()).collect::<Vec<_>>();
+        let types = logical_types.iter().map(RawExt::raw).collect::<Vec<_>>();
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_column_data_collection_create,
             factory.raw(),
             types.as_ptr(),
             types.len() as u64,
             RET
         )
+        .and_then(api::non_null)
         .map(|handle| ColumnDataCollection {
             handle,
             logical_types: logical_types.into(),
@@ -244,9 +246,24 @@ impl<'conn> ColumnDataCollection<'conn> {
         Ok(self.len()? == 0)
     }
 
+    fn into_raw(self) -> ffi::duckdb_v2_column_data_collection_handle {
+        let mut this = ManuallyDrop::new(self);
+        // Exhaustive, so that a new field cannot be leaked unnoticed.
+        let Self {
+            handle,
+            logical_types,
+            column_names,
+            origin: _,
+            _marker,
+        } = &mut *this;
+        drop(std::mem::take(logical_types));
+        drop(column_names.take());
+        handle.as_ptr()
+    }
+
     /// Return the total number of rows across all stored chunks.
     pub fn len(&self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_column_data_collection_row_count, self.handle, RET).map(|count| count as usize)
+        api::call!(ffi::duckdb_v2_column_data_collection_row_count, self.raw(), RET).map(|count| count as usize)
     }
 
     /// Consume the collection and initialize it for appending.
@@ -350,18 +367,18 @@ impl<'conn> ColumnDataCollectionScan<'conn> {
         if !self.advance()? {
             return Ok(None);
         }
-        DataChunk::borrowed(self.chunk.handle, false).map(Some)
+        DataChunk::borrowed(self.chunk.raw(), false).map(Some)
     }
 
     fn advance(&mut self) -> Result<bool> {
         self.chunk.evict_cached();
         loop {
-            let did_produce_chunk: bool = check_api_call!(
+            let did_produce_chunk: bool = api::call!(
                 ffi::duckdb_v2_column_data_collection_scan,
-                self.collection.handle,
+                self.collection.raw(),
                 self.shared_scan_state.raw(),
                 self.worker_scan_state.raw(),
-                self.chunk.handle,
+                self.chunk.raw(),
                 RET
             )?;
             if !did_produce_chunk {
@@ -419,11 +436,11 @@ impl<'conn> ColumnDataCollectionAppender<'conn> {
     /// mutably. A mismatched column count or type returns an error without
     /// copying data.
     pub fn append(&mut self, chunk: &mut DataChunk<'_>) -> Result<()> {
-        let result = check_api_call!(
+        let result = api::call!(
             ffi::duckdb_v2_column_data_collection_append,
-            self.collection.handle,
+            self.collection.raw(),
             self.appender.raw(),
-            chunk.handle
+            chunk.raw()
         );
         // DuckDB may flatten nested columns in place, even when the append fails.
         chunk.evict_cached();
@@ -437,14 +454,19 @@ impl<'conn> ColumnDataCollectionAppender<'conn> {
     ///
     /// The append state is re-created to append after the combined chunks. If
     /// that fails, the error is returned and the collection is dropped.
-    pub fn combine(mut self, mut other: ColumnDataCollection<'conn>) -> Result<Self> {
-        check_api_call!(
+    pub fn combine(mut self, other: ColumnDataCollection<'conn>) -> Result<Self> {
+        let origin = other.origin;
+        let mut source = other.into_raw();
+        let result = api::call!(
             ffi::duckdb_v2_column_data_collection_combine,
-            self.collection.handle,
-            &raw mut other.handle
-        )?;
+            self.collection.raw(),
+            &raw mut source
+        );
+        // DuckDB nulls the handle once it has consumed the source; destroying null does nothing.
+        let _ = api::call_no_err!(ffi::duckdb_v2_column_data_collection_destroy, &mut source);
+        result?;
 
-        if self.collection.origin != other.origin {
+        if self.collection.origin != origin {
             self.collection.origin = None;
         }
 
@@ -455,13 +477,13 @@ impl<'conn> ColumnDataCollectionAppender<'conn> {
 
     /// Consume the appender and return an empty collection with its schema unchanged.
     pub fn reset(self) -> Result<ColumnDataCollection<'conn>> {
-        check_api_call!(ffi::duckdb_v2_column_data_collection_reset, self.collection.handle)?;
+        api::call!(ffi::duckdb_v2_column_data_collection_reset, self.collection.raw())?;
         Ok(self.collection)
     }
 
     /// Return an empty collection, retaining its schema and buffers.
     pub fn clear(self) -> Result<ColumnDataCollection<'conn>> {
-        check_api_call!(ffi::duckdb_v2_column_data_collection_clear, self.collection.handle)?;
+        api::call!(ffi::duckdb_v2_column_data_collection_clear, self.collection.raw())?;
         Ok(self.collection)
     }
 
@@ -749,6 +771,22 @@ mod test {
         }
         assert_eq!(values, [1, 2, 3, 4, 5]);
 
+        Ok(())
+    }
+
+    #[test]
+    fn test_failed_combine_keeps_both_collections() -> crate::Result<()> {
+        let env = Environment::new()?;
+        let conn = env.open(StorageLocation::InMemory)?.connect()?;
+        let appender = ColumnDataCollection::new(&conn, [i32::logical_type(&conn)?])?.to_append()?;
+        let other = ColumnDataCollection::new(&conn, [String::logical_type(&conn)?])?;
+
+        let err = appender.combine(other).unwrap_err();
+        assert_eq!(err.code, crate::error::DuckDBError::InputInvalid);
+        assert!(
+            err.message
+                .ends_with("cannot combine column data collections with mismatching types")
+        );
         Ok(())
     }
 }

@@ -1,7 +1,9 @@
 use std::cell::{Cell, OnceCell};
 use std::marker::PhantomData;
+use std::ptr::NonNull;
 use std::sync::Arc;
 
+use crate::api;
 use crate::builder_helpers::copy_render_box;
 use crate::connection::{Config, InnerConnection, InterruptHandle, IntoStatement, ProfilingFormat};
 use crate::instance::Instance;
@@ -13,7 +15,6 @@ use crate::{AsRaw, Parameters};
 use crate::{
     Result,
     connection::{Factory, HasFactory},
-    error::check_api_call,
     ffi,
 };
 
@@ -41,11 +42,12 @@ pub struct Connection {
 
 impl Connection {
     pub(crate) fn new(instance: &Instance) -> Result<Self> {
-        check_api_call!(ffi::duckdb_v2_connection_create, instance.raw(), RET)
+        api::call!(ffi::duckdb_v2_connection_create, instance.raw(), RET)
+            .and_then(api::non_null)
             .map(|handle| Self::from_handle(handle, false))
     }
 
-    pub(crate) fn from_handle(handle: ffi::duckdb_v2_connection_handle, in_callback_transaction: bool) -> Self {
+    pub(crate) fn from_handle(handle: NonNull<ffi::_duckdb_v2_connection>, in_callback_transaction: bool) -> Self {
         Connection {
             inner: Arc::new(InnerConnection {
                 handle,
@@ -77,7 +79,7 @@ impl Connection {
 
     /// Access this connection's session and instance configuration.
     pub fn config(&self) -> Result<Config<'_>> {
-        check_api_call!(ffi::duckdb_v2_connection_get_config, self.raw(), RET).map(Config::new)
+        api::handle!(Config<'_>, ffi::duckdb_v2_connection_get_config, self.raw(), RET)
     }
 
     /// Execute a single statement to completion and return its changed-row count.
@@ -113,7 +115,7 @@ impl Connection {
 
     /// Request cancellation of the active query, or do nothing if idle.
     pub fn interrupt_query(&self) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_connection_interrupt, self.inner.handle)
+        api::call!(ffi::duckdb_v2_connection_interrupt, self.inner.handle.as_ptr())
     }
 
     /// Return an [`InterruptHandle`] that can cancel this connection's active query from another thread.
@@ -128,14 +130,18 @@ impl Connection {
     /// Profiling collects [`QueryMetrics`] and prints each query's profile. Set
     /// `enable_profiling` to `no_output` to collect metrics without printing.
     pub fn set_profiling(&self, enabled: bool) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_connection_enable_profiling, self.raw(), enabled)
+        api::call!(ffi::duckdb_v2_connection_enable_profiling, self.raw(), enabled)
     }
 
     /// Snapshot the metrics of this connection's last completed query.
     /// Returns an error while a query result is still live.
     pub fn query_metrics(&self) -> Result<QueryMetrics> {
-        check_api_call!(ffi::duckdb_v2_connection_get_query_metrics, self.raw(), RET)
-            .map(|handle| QueryMetrics { handle })
+        api::handle!(
+            QueryMetrics,
+            ffi::duckdb_v2_connection_get_query_metrics,
+            self.raw(),
+            RET
+        )
     }
 
     /// Render the profile of the last query the connection profiled in `format`.
@@ -146,7 +152,7 @@ impl Connection {
         let format = format.as_str();
         let mut output = String::new();
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_connection_get_profiling_information,
             self.raw(),
             format.as_ptr().cast(),
@@ -165,7 +171,7 @@ impl HasFactory for Connection {
             return Ok(factory);
         }
 
-        let factory = Factory::new(check_api_call!(ffi::duckdb_v2_connection_get_factory, self.raw(), RET)?);
+        let factory = Factory::new(api::call!(ffi::duckdb_v2_connection_get_factory, self.raw(), RET)?);
         Ok(self.factory.get_or_init(|| factory))
     }
 }
@@ -174,6 +180,6 @@ impl AsRaw for Connection {
     type Raw = ffi::duckdb_v2_connection_handle;
 
     unsafe fn get_raw(&self) -> Self::Raw {
-        self.inner.handle
+        self.inner.handle.as_ptr()
     }
 }

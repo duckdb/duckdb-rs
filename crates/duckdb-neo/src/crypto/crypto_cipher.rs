@@ -1,10 +1,11 @@
-use std::marker::PhantomData;
+use std::{marker::PhantomData, ptr::NonNull};
 
+use crate::api;
 use crate::raw::RawExt;
 use crate::{
     Result,
     crypto::{CryptoCipherType, CryptoMode},
-    error::{Error, check_api_call},
+    error::Error,
     ffi,
     instance::Instance,
 };
@@ -61,7 +62,7 @@ impl CipherDirection for Decrypt {
 #[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_crypto_cipher_destroy)]
 pub struct CryptoCipher {
-    pub(crate) handle: ffi::duckdb_v2_crypto_cipher_handle,
+    pub(crate) handle: NonNull<ffi::_duckdb_v2_crypto_cipher>,
 }
 
 // SAFETY: a cipher is not tied to the thread that created it, and `&mut self` rules out concurrent use.
@@ -76,7 +77,8 @@ impl CryptoCipher {
         key: impl AsRef<[u8]>,
     ) -> Result<Self> {
         let key = key.as_ref();
-        check_api_call!(
+        api::handle!(
+            CryptoCipher,
             ffi::duckdb_v2_crypto_cipher_create,
             instance.raw(),
             cipher.into(),
@@ -85,14 +87,13 @@ impl CryptoCipher {
             key.len() as ffi::idx_t,
             RET
         )
-        .map(|handle| CryptoCipher { handle })
     }
 
     /// Start the stream, once. AES-GCM takes a 12-byte IV and optional AAD, AES-CTR a 16-byte IV and no AAD.
     pub fn init(&mut self, iv: impl AsRef<[u8]>, aad: impl AsRef<[u8]>) -> Result<()> {
         let (iv, aad) = (iv.as_ref(), aad.as_ref());
         let aad_ptr = if aad.is_empty() { std::ptr::null() } else { aad.as_ptr() };
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_crypto_cipher_init,
             self.raw(),
             iv.as_ptr(),
@@ -110,7 +111,7 @@ impl CryptoCipher {
         } else {
             tag.as_mut_ptr()
         };
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_crypto_cipher_finalize,
             self.raw(),
             tag_ptr,
@@ -128,7 +129,7 @@ impl Cipher for CryptoCipher {
                 input.len()
             )));
         }
-        let written: ffi::idx_t = check_api_call!(
+        let written: ffi::idx_t = api::call!(
             ffi::duckdb_v2_crypto_cipher_update,
             self.raw(),
             input.as_ptr(),

@@ -2,11 +2,11 @@
 
 use std::marker::PhantomData;
 
+use crate::api;
 use crate::{
     Result,
     builder_helpers::{OpaqueHandle, get_callback_data, register_callback},
     connection::{Context, FunctionRegistrar, SettingScope},
-    error::check_api_call,
     ffi,
     handles::CustomOptionBuilderHandle,
     logical_type::LogicalType,
@@ -31,17 +31,17 @@ pub struct CustomOptionUpdateInput<'a> {
 impl CustomOptionUpdateInput<'_> {
     /// The value being written; on RESET, the possibly NULL default.
     pub fn value(&self) -> Result<Value> {
-        check_api_call!(ffi::duckdb_v2_custom_option_update_get_value, self.info, RET).map(|handle| Value { handle })
+        api::handle!(Value, ffi::duckdb_v2_custom_option_update_get_value, self.info, RET)
     }
 
     /// The scope written to, resolved to `Global` or `Session`.
     pub fn scope(&self) -> Result<SettingScope> {
-        check_api_call!(ffi::duckdb_v2_custom_option_update_get_scope, self.info, RET)?.try_into()
+        api::call!(ffi::duckdb_v2_custom_option_update_get_scope, self.info, RET)?.try_into()
     }
 
     /// Whether the write is a RESET.
     pub fn is_reset(&self) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_custom_option_update_is_reset, self.info, RET)
+        api::call!(ffi::duckdb_v2_custom_option_update_is_reset, self.info, RET)
     }
 }
 
@@ -56,7 +56,7 @@ fn update_callback<T: CustomOptionCallbacks>(
         lifetime: PhantomData,
     };
     let result = T::update(user_data, context, input)?;
-    check_api_call!(ffi::duckdb_v2_custom_option_update_set_value, info, result.raw())
+    api::call!(ffi::duckdb_v2_custom_option_update_set_value, info, result.raw())
 }
 
 /// Builds a typed custom setting with GLOBAL and SESSION writes enabled by default.
@@ -118,26 +118,26 @@ impl<T: CustomOptionCallbacks> CustomOptionBuilder<T> {
     }
 
     fn build(&self, handle: &CustomOptionBuilderHandle) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_custom_option_set_name,
             handle.raw(),
             self.name.as_ptr().cast(),
             self.name.len() as u64
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_custom_option_set_type,
             handle.raw(),
             self.logical_type.raw()
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_custom_option_set_user_data,
             handle.raw(),
             &mut self.user_data.to_handle()
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_custom_option_set_description,
             handle.raw(),
             self.description.as_ptr().cast(),
@@ -145,28 +145,28 @@ impl<T: CustomOptionCallbacks> CustomOptionBuilder<T> {
         )?;
 
         if let Some(default_scope) = self.default_scope.as_ref() {
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_custom_option_set_default_scope,
                 handle.raw(),
                 (*default_scope).into()
             )?;
         }
         if let Some(default_value) = self.default_value.as_ref() {
-            check_api_call!(
+            api::call!(
                 ffi::duckdb_v2_custom_option_set_default_value,
                 handle.raw(),
                 default_value.raw()
             )?;
         }
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_custom_option_set_supports_scope,
             handle.raw(),
             SettingScope::Global.into(),
             !self.no_global
         )?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_custom_option_set_supports_scope,
             handle.raw(),
             SettingScope::Session.into(),

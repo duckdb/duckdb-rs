@@ -3,14 +3,15 @@
 use std::{
     marker::PhantomData,
     path::{Path, PathBuf},
+    ptr::NonNull,
 };
 
 use duckdb_loadable_macros::{AsRaw, DropHandle, FromRaw};
 
+use crate::api;
 use crate::{
     Result,
     builder_helpers::handle_unwind,
-    check_api_call,
     error::{DuckDBError, Error},
     ffi,
     ffi_str::DuckDBStr,
@@ -207,7 +208,7 @@ impl<'link> FileSystem<'link> {
     pub fn exists<P: FilePath + ?Sized>(&self, path: &P) -> Result<bool> {
         let path = path.path_bytes()?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_file_system_path_exists,
             self.raw(),
             path.as_ptr().cast(),
@@ -220,7 +221,7 @@ impl<'link> FileSystem<'link> {
     pub fn is_remote<P: FilePath + ?Sized>(&self, path: &P) -> Result<bool> {
         let path = path.path_bytes()?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_file_system_path_is_remote,
             self.raw(),
             path.as_ptr().cast(),
@@ -233,7 +234,7 @@ impl<'link> FileSystem<'link> {
     pub fn move_item<F: FilePath + ?Sized, T: FilePath + ?Sized>(&self, from: &F, to: &T) -> Result<()> {
         let (from, to) = (from.path_bytes()?, to.path_bytes()?);
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_file_system_path_move,
             self.raw(),
             from.as_ptr().cast(),
@@ -247,7 +248,7 @@ impl<'link> FileSystem<'link> {
     pub fn remove<P: FilePath + ?Sized>(&self, path: &P) -> Result<bool> {
         let path = path.path_bytes()?;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_file_system_path_remove,
             self.raw(),
             path.as_ptr().cast(),
@@ -261,7 +262,7 @@ impl<'link> FileSystem<'link> {
         let path = path.path_bytes()?;
         let mut expanded = Vec::<u8>::new();
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_file_system_path_expand,
             self.raw(),
             path.as_ptr().cast(),
@@ -279,7 +280,7 @@ impl<'link> FileSystem<'link> {
         let pattern = pattern.path_bytes()?;
         let mut items = Vec::<Vec<u8>>::new();
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_file_system_path_glob,
             self.raw(),
             pattern.as_ptr().cast(),
@@ -300,7 +301,7 @@ impl<'link> FileSystem<'link> {
 #[drop_handle(ffi::duckdb_v2_file_metadata_destroy)]
 pub struct FileBuilder<'link> {
     fs: &'link FileSystem<'link>,
-    handle: ffi::duckdb_v2_file_metadata_handle,
+    handle: NonNull<ffi::_duckdb_v2_file_metadata>,
     path: Vec<u8>,
     flags: Vec<ffi::DUCKDB_V2_FILE_FLAG>,
 }
@@ -310,12 +311,14 @@ impl<'link> FileBuilder<'link> {
     pub fn new<P: FilePath + ?Sized>(fs: &'link FileSystem<'link>, path: &P) -> Result<FileBuilder<'link>> {
         let path = path.path_bytes()?.to_vec();
 
-        check_api_call!(ffi::duckdb_v2_file_metadata_create, RET).map(|handle| FileBuilder {
-            fs,
-            handle,
-            path,
-            flags: Vec::new(),
-        })
+        api::call!(ffi::duckdb_v2_file_metadata_create, RET)
+            .and_then(api::non_null)
+            .map(|handle| FileBuilder {
+                fs,
+                handle,
+                path,
+                flags: Vec::new(),
+            })
     }
 
     /// Enable write access.
@@ -377,9 +380,9 @@ impl<'link> FileBuilder<'link> {
     ///
     /// Unrecognized names are ignored.
     pub fn set_value(self, name: &str, value: &Value) -> Result<Self> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_file_metadata_set_value,
-            self.handle,
+            self.raw(),
             name.as_ptr().cast(),
             name.len() as ffi::idx_t,
             value.raw()
@@ -389,7 +392,7 @@ impl<'link> FileBuilder<'link> {
 
     /// Open the path with the configured flags.
     pub fn open(self) -> Result<File> {
-        let metadata = check_api_call!(ffi::duckdb_v2_file_metadata_as_view, self.handle, RET)?;
+        let metadata = api::call!(ffi::duckdb_v2_file_metadata_as_view, self.raw(), RET)?;
         File::open(self.fs, &self.path, &self.flags, metadata)
     }
 }
@@ -426,7 +429,7 @@ impl<'link> FileBuilder<'link> {
 #[derive(Debug, AsRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_file_destroy)]
 pub struct File {
-    handle: ffi::duckdb_v2_file_handle,
+    handle: NonNull<ffi::_duckdb_v2_file>,
     // Keep the instance alive until the file handle is destroyed.
     _instance: Option<KeepAlive>,
 }
@@ -441,7 +444,7 @@ impl File {
     /// The handle is still destroyed on drop but cannot be read, written,
     /// or synchronized after this call.
     pub fn close(&self) -> crate::Result<()> {
-        check_api_call!(ffi::duckdb_v2_file_close, self.handle)
+        api::call!(ffi::duckdb_v2_file_close, self.raw())
     }
 
     pub(crate) fn open(
@@ -450,7 +453,7 @@ impl File {
         flags: &[ffi::DUCKDB_V2_FILE_FLAG],
         metadata: ffi::duckdb_v2_file_metadata_view_handle,
     ) -> crate::Result<Self> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_file_system_open,
             fs.handle,
             path.as_ptr().cast(),
@@ -460,6 +463,7 @@ impl File {
             metadata,
             RET
         )
+        .and_then(api::non_null)
         .map(|handle| File {
             handle,
             _instance: fs.instance.clone(),
@@ -478,9 +482,9 @@ impl File {
     pub fn read_into(&self, buffer: &mut [u8]) -> Result<usize> {
         let mut bytes_read: u64 = 0;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_file_read,
-            self.handle,
+            self.raw(),
             buffer.as_mut_ptr() as *mut std::ffi::c_void,
             buffer.len() as u64,
             &raw mut bytes_read,
@@ -491,31 +495,31 @@ impl File {
 
     /// Set the current position to an absolute byte offset.
     pub fn seek(&self, position: usize) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_file_seek, self.handle, position as u64)
+        api::call!(ffi::duckdb_v2_file_seek, self.raw(), position as u64)
     }
 
     /// Return the file size in bytes.
     pub fn size(&self) -> Result<u64> {
-        check_api_call!(ffi::duckdb_v2_file_size, self.handle, RET)
+        api::call!(ffi::duckdb_v2_file_size, self.raw(), RET)
     }
 
     /// Flush buffered writes to persistent storage.
     pub fn sync(&self) -> Result<()> {
-        check_api_call!(ffi::duckdb_v2_file_sync, self.handle)
+        api::call!(ffi::duckdb_v2_file_sync, self.raw())
     }
 
     /// Return the current byte position.
     pub fn tell(&self) -> Result<u64> {
-        check_api_call!(ffi::duckdb_v2_file_tell, self.handle, RET)
+        api::call!(ffi::duckdb_v2_file_tell, self.raw(), RET)
     }
 
     /// Write bytes at the current position and return the number written.
     pub fn write(&self, buffer: &[u8]) -> Result<usize> {
         let mut bytes_written: u64 = 0;
 
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_file_write,
-            self.handle,
+            self.raw(),
             buffer.as_ptr() as *const std::ffi::c_void,
             buffer.len() as u64,
             &raw mut bytes_written,
@@ -534,9 +538,9 @@ impl File {
 
     /// Fill `buffer` from `position` without moving the cursor; a short read is an error.
     pub fn read_exact_at(&self, position: usize, buffer: &mut [u8]) -> Result<()> {
-        let bytes_read = check_api_call!(
+        let bytes_read = api::call!(
             ffi::duckdb_v2_file_read_at,
-            self.handle,
+            self.raw(),
             buffer.as_mut_ptr() as *mut std::ffi::c_void,
             buffer.len() as u64,
             position as u64,
@@ -556,9 +560,9 @@ impl File {
     /// Write bytes at `position` without moving the cursor and return the number written.
     /// Extends the file when writing past its end.
     pub fn write_at(&self, position: usize, buffer: &[u8]) -> Result<usize> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_file_write_at,
-            self.handle,
+            self.raw(),
             buffer.as_ptr() as *const std::ffi::c_void,
             buffer.len() as u64,
             position as u64,
@@ -860,10 +864,7 @@ mod tests {
 
     #[test]
     fn test_glob_callback_error() -> crate::Result<()> {
-        use crate::{
-            error::{Error, check_api_call_no_err},
-            ffi,
-        };
+        use crate::{api, error::Error, ffi};
 
         let mut error = std::ptr::null_mut();
         // SAFETY: the byte argument and output slot are valid; invalid UTF-8 creates an owned error handle.
@@ -873,7 +874,7 @@ mod tests {
         // SAFETY: the callback rejects null inputs before dereferencing them; error is live.
         unsafe { super::copy_glob_callback(std::ptr::null(), 0, std::ptr::null_mut(), &mut error) };
         let mut code = ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_NONE;
-        check_api_call_no_err!(ffi::duckdb_v2_error_info_get_code, error, &mut code)?;
+        api::call_no_err!(ffi::duckdb_v2_error_info_get_code, error, &mut code)?;
         assert_eq!(code, ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_API);
         // SAFETY: this test transfers ownership of the live error handle.
         let result = unsafe { Error::from_code_and_handle(code, &mut error) };

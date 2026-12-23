@@ -1,9 +1,9 @@
 //! Emit DuckDB log records.
 
+use crate::api;
 use crate::{
     Result,
     builder_helpers::ffi_enum_redeclaration,
-    check_api_call,
     connection::{Connection, Context},
     ffi,
     instance::Instance,
@@ -40,7 +40,7 @@ pub struct Log;
 impl Log {
     /// Logs in the context's connection scope.
     pub fn log_on_context(ctx: &Context, level: LogLevel, message: &str, log_type: &str) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_context_log,
             ctx.raw(),
             level.into(),
@@ -53,7 +53,7 @@ impl Log {
 
     /// Logs in connection scope.
     pub fn log_on_connection(conn: &Connection, level: LogLevel, message: &str, log_type: &str) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_connection_log,
             conn.raw(),
             level.into(),
@@ -66,7 +66,7 @@ impl Log {
 
     /// Logs in database scope (no connection or query ids).
     pub fn log_on_instance(instance: &Instance, level: LogLevel, message: &str, log_type: &str) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_instance_log,
             instance.raw(),
             level.into(),

@@ -1,6 +1,7 @@
 use std::ptr::NonNull;
 
-use crate::{AsRaw, FromRaw, Result, bytes::DuckDBBytes, error::check_api_call, ffi, raw::RawExt};
+use crate::api;
+use crate::{AsRaw, FromRaw, Result, bytes::DuckDBBytes, ffi, raw::RawExt};
 
 /// A borrowed byte arena, valid until its vector is resized, flattened, or destroyed.
 #[derive(Debug)]
@@ -29,7 +30,7 @@ impl Arena {
     /// Reserve uninitialized bytes in the arena.
     #[inline]
     pub fn allocate(&self, len: usize) -> Result<*mut u8> {
-        check_api_call!(ffi::duckdb_v2_arena_allocate, self.raw(), len as u64, RET)
+        api::call!(ffi::duckdb_v2_arena_allocate, self.raw(), len as u64, RET)
     }
 
     /// Encode bytes, storing short values inline and copying longer values into this arena.

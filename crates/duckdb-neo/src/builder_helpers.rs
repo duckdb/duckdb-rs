@@ -1,6 +1,7 @@
+use crate::api;
 use crate::{
     Result,
-    error::{DuckDBError, Error, check_api_call_no_err},
+    error::{DuckDBError, Error},
     ffi,
     ffi_str::DuckDBStr,
 };
@@ -109,8 +110,8 @@ pub(crate) fn set_error(err: *mut ffi::duckdb_v2_error_info_handle, error: &Erro
         crate::error::DuckDBError::None => DuckDBError::Api,
         code => code,
     };
-    let _ = check_api_call_no_err!(ffi::duckdb_v2_error_info_set_code, *err, code.into());
-    let _ = check_api_call_no_err!(
+    let _ = api::call_no_err!(ffi::duckdb_v2_error_info_set_code, *err, code.into());
+    let _ = api::call_no_err!(
         ffi::duckdb_v2_error_info_set_text,
         *err,
         error.message.as_ptr().cast(),
@@ -421,7 +422,7 @@ macro_rules! register_callback {
         handle = $handle:expr,
         $($rest:tt)*
     ) => {
-        $crate::check_api_call!(
+        $crate::api::call!(
             $callback,
             $handle,
             $crate::builder_helpers::callback_trampoline! { $generic = $bound, $($rest)* }
@@ -443,7 +444,7 @@ macro_rules! get_callback_data {
     ($ty:ty, $getter:expr, $handle:expr $(,)?) => {
         match <$ty as $crate::builder_helpers::CallbackData>::without_getter() {
             Some(data) => Ok(data),
-            None => $crate::check_api_call!($getter, $handle, RET).and_then(|data| {
+            None => $crate::api::call!($getter, $handle, RET).and_then(|data| {
                 // SAFETY: the caller names the type that the matching setter stored.
                 unsafe { <$ty as $crate::builder_helpers::CallbackData>::from_ptr(data, stringify!($getter)) }
             }),
@@ -543,7 +544,7 @@ mod tests {
         };
         super::set_error(&mut handle, &error);
         let mut code = crate::ffi::DUCKDB_V2_ERROR::DUCKDB_V2_ERROR_NONE;
-        super::check_api_call_no_err!(crate::ffi::duckdb_v2_error_info_get_code, handle, &mut code)?;
+        crate::api::call_no_err!(crate::ffi::duckdb_v2_error_info_get_code, handle, &mut code)?;
         // SAFETY: this test transfers ownership of the live error handle.
         let error = unsafe { crate::Error::from_code_and_handle(code, &mut handle) };
         assert_eq!(error.code, crate::error::DuckDBError::Api);

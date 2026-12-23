@@ -1,11 +1,14 @@
 //! Owned DuckDB values and their typed payloads.
 
+use std::ptr::NonNull;
+
+use crate::api;
 use crate::types::{HugeInt, UHugeInt};
 use crate::{DropHandle, ffi};
 
 use crate::{
-    AsRaw, FromRaw, Result, check_api_call, check_api_call_string, connection::HasFactory, error::Error,
-    logical_type::LogicalType, raw::RawExt, types::FromValue,
+    AsRaw, FromRaw, Result, connection::HasFactory, error::Error, logical_type::LogicalType, raw::RawExt,
+    types::FromValue,
 };
 
 /// An owned logical type and value payload.
@@ -35,7 +38,7 @@ use crate::{
 #[derive(Debug, AsRaw, FromRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_value_destroy)]
 pub struct Value {
-    pub(crate) handle: ffi::duckdb_v2_value_handle,
+    pub(crate) handle: NonNull<ffi::_duckdb_v2_value>,
 }
 
 // SAFETY: an owned, self-contained C++ `Value`; `&self` methods only read it.
@@ -117,7 +120,7 @@ fn check_same_len(what: &str, left: usize, right: usize) -> Result<()> {
 }
 
 fn value_handles(values: &[Value]) -> Vec<ffi::duckdb_v2_value_handle> {
-    values.iter().map(|value| value.handle).collect()
+    values.iter().map(RawExt::raw).collect()
 }
 
 pub(crate) fn hugeint(value: i128) -> HugeInt {
@@ -140,8 +143,7 @@ pub(crate) fn uhugeint(value: u128) -> UHugeInt {
 
 macro_rules! create_value {
     ($function:path, $link:expr $(, $arg:expr)*) => {{
-        check_api_call!($function, $link $(, $arg)*, RET)
-            .map(|handle| Value { handle })
+        api::handle!(Value, $function, $link $(, $arg)*, RET)
     }};
 }
 
@@ -313,14 +315,14 @@ impl Value {
 
     /// Cast a value using a connection or callback context's registered casts.
     pub fn cast<C: HasFactory + ?Sized>(&self, link: &C, target_type: &LogicalType) -> Result<Value> {
-        check_api_call!(
+        api::handle!(
+            Value,
             ffi::duckdb_v2_value_cast,
             link.factory()?.raw(),
             self.raw(),
             target_type.raw(),
             RET
         )
-        .map(|handle| Value { handle })
     }
 
     /// Create a `TYPE` value carrying a logical type.
@@ -330,22 +332,22 @@ impl Value {
 
     /// Return this value's logical type.
     pub fn logical_type(&self) -> Result<LogicalType> {
-        check_api_call!(ffi::duckdb_v2_value_get_logical_type, self.handle, RET).map(LogicalType::from_handle)
+        api::handle!(LogicalType, ffi::duckdb_v2_value_get_logical_type, self.raw(), RET)
     }
 
     /// Return the logical type carried by a `TYPE` value.
     pub(crate) fn type_value_get_inner(&self) -> Result<LogicalType> {
-        check_api_call!(ffi::duckdb_v2_value_get_type, self.handle, RET).map(LogicalType::from_handle)
+        api::handle!(LogicalType, ffi::duckdb_v2_value_get_type, self.raw(), RET)
     }
 
     /// Count elements/fields: MAP has two per entry, UNION has tag/member, and NULL or non-composites have zero.
     /// LIST/ARRAY children are elements; STRUCT/TUPLE children are fields.
     pub fn child_count(&self) -> Result<usize> {
-        check_api_call!(ffi::duckdb_v2_value_get_child_count, self.handle, RET).map(|count| count as usize)
+        api::call!(ffi::duckdb_v2_value_get_child_count, self.raw(), RET).map(|count| count as usize)
     }
 
     pub(crate) fn encode_bignum(data: &[u8], is_negative: bool) -> Result<Vec<u8>> {
-        let length = check_api_call!(
+        let length = api::call!(
             ffi::duckdb_v2_bignum_encode,
             data.as_ptr(),
             data.len() as u64,
@@ -355,7 +357,7 @@ impl Value {
             RET
         )?;
         let mut encoded = Vec::with_capacity(length as usize);
-        let written = check_api_call!(
+        let written = api::call!(
             ffi::duckdb_v2_bignum_encode,
             data.as_ptr(),
             data.len() as u64,
@@ -376,7 +378,7 @@ impl Value {
 
     pub(crate) fn decode_bignum(data: &[u8]) -> Result<(bool, Vec<u8>)> {
         let mut is_negative = false;
-        let length = check_api_call!(
+        let length = api::call!(
             ffi::duckdb_v2_bignum_decode,
             data.as_ptr(),
             data.len() as u64,
@@ -386,7 +388,7 @@ impl Value {
             &raw mut is_negative
         )?;
         let mut decoded = Vec::with_capacity(length as usize);
-        let written = check_api_call!(
+        let written = api::call!(
             ffi::duckdb_v2_bignum_decode,
             data.as_ptr(),
             data.len() as u64,
@@ -408,7 +410,7 @@ impl Value {
     /// Copy a child: MAP alternates key/value, UNION has tag then active member; invalid indices return errors.
     /// This slow path copies elements/fields; prefer typed vector access for query data.
     pub fn get_child(&self, index: usize) -> Result<Value> {
-        check_api_call!(ffi::duckdb_v2_value_get_child, self.handle, index as u64, RET).map(|handle| Value { handle })
+        api::handle!(Value, ffi::duckdb_v2_value_get_child, self.raw(), index as u64, RET)
     }
 
     /// Copy all children in [`Self::get_child`] order.
@@ -427,12 +429,12 @@ impl Value {
 
     /// Return whether this value is `NULL`.
     pub fn is_null(&self) -> Result<bool> {
-        check_api_call!(ffi::duckdb_v2_value_is_null, self.handle, RET)
+        api::call!(ffi::duckdb_v2_value_is_null, self.raw(), RET)
     }
 
     /// Render the value for diagnostics.
     pub fn dbg_string(&self) -> Result<String> {
-        check_api_call_string!(ffi::duckdb_v2_value_to_string, self.handle)
+        api::string!(ffi::duckdb_v2_value_to_string, self.raw())
     }
 }
 
@@ -487,6 +489,11 @@ mod tests {
         assert_eq!(err.code, crate::error::DuckDBError::InputInvalid);
         assert_eq!(err.message, "MAP keys and values: lengths differ (2 vs 1)");
         Ok(())
+    }
+
+    #[test]
+    fn test_option_value_uses_null_niche() {
+        assert_eq!(size_of::<Option<super::Value>>(), size_of::<super::Value>());
     }
 
     #[test]

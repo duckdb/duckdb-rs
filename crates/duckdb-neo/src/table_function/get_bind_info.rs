@@ -1,10 +1,10 @@
 use std::marker::PhantomData;
 
 use super::{TableFunctionBuilder, TableFunctionCallbacks};
+use crate::api;
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
-    check_api_call,
     connection::Context,
     ffi,
     raw::RawExt,
@@ -44,7 +44,7 @@ impl<'a, T: ?Sized> TableGetBindInfoInput<'a, T> {
     /// `child_indexes` identifies the nested field: a `STRUCT` field index or `0`
     /// for `LIST` elements at each level. An empty path identifies the column itself.
     pub fn set_column_identifier(&self, col_index: usize, child_indexes: &[u64], identifier: &Value) -> Result<()> {
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_table_function_get_bind_info_set_column_identifier,
             self.info,
             col_index as u64,
@@ -58,7 +58,7 @@ impl<'a, T: ?Sized> TableGetBindInfoInput<'a, T> {
     /// Multi-file functions expose these options as per-file reader metadata.
     pub fn set_option(&self, key: impl AsRef<str>, value: &Value) -> Result<()> {
         let str = key.as_ref();
-        check_api_call!(
+        api::call!(
             ffi::duckdb_v2_table_function_get_bind_info_set_option,
             self.info,
             str.as_ptr().cast(),
