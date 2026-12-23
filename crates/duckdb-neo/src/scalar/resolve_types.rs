@@ -41,6 +41,24 @@ impl<'a> ScalarResolveTypesInput<'a> {
     }
 }
 
+impl<T: ScalarResolveTypesCallbacks> ScalarFunctionBuilder<T> {
+    /// Resolve the return type per call site, enabling [`ScalarResolveTypesCallbacks`].
+    ///
+    /// Required when the signature declares an ANY return type: DuckDB rejects
+    /// the registration without it.
+    pub fn with_resolve_types(mut self) -> Self {
+        self.callbacks.resolve_types = callback_trampoline! {
+            T = ScalarResolveTypesCallbacks,
+            args = (
+                info: ffi::duckdb_v2_function_bind_info_handle,
+                result: ffi::duckdb_v2_scalar_function_resolve_types_info_handle,
+            ),
+            exec = resolve_types_callback,
+        };
+        self
+    }
+}
+
 fn resolve_types_callback<T: ScalarResolveTypesCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_function_bind_info_handle,
@@ -57,22 +75,4 @@ fn resolve_types_callback<T: ScalarResolveTypesCallbacks>(
         result,
         return_type.raw()
     )
-}
-
-impl<T: ScalarResolveTypesCallbacks> ScalarFunctionBuilder<T> {
-    /// Resolve the return type per call site, enabling [`ScalarResolveTypesCallbacks`].
-    ///
-    /// Required when the signature declares an ANY return type: DuckDB rejects
-    /// the registration without it.
-    pub fn with_resolve_types(mut self) -> Self {
-        self.resolve_types_callback = callback_trampoline! {
-            T = ScalarResolveTypesCallbacks,
-            args = (
-                info: ffi::duckdb_v2_function_bind_info_handle,
-                result: ffi::duckdb_v2_scalar_function_resolve_types_info_handle,
-            ),
-            exec = resolve_types_callback,
-        };
-        self
-    }
 }

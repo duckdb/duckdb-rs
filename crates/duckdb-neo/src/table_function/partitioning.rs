@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use super::{TableFunctionBuilder, TableFunctionCallbacks};
+use super::{TableFunctionBuilder, TableFunctionCallbacks, info::table_input_accessors};
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, ffi_enum_redeclaration, get_callback_data},
@@ -191,6 +191,24 @@ impl<'a, T: ?Sized> TablePartitioningInput<'a, T> {
     }
 }
 
+impl<T: TablePartitioningCallbacks> TableFunctionBuilder<T> {
+    /// Register both callbacks; DuckDB requires partition data when partitioning is set.
+    /// Batch indices preserve insertion order; single-value partitions can optimize aggregation.
+    pub fn with_partitioning(mut self) -> Self {
+        self.callbacks.partition_data = callback_trampoline! {
+            T = TablePartitioningCallbacks,
+            args = (info: ffi::duckdb_v2_data_source_partition_data_info_handle),
+            exec = partition_data_callback,
+        };
+        self.callbacks.partitioning = callback_trampoline! {
+            T = TablePartitioningCallbacks,
+            args = (info: ffi::duckdb_v2_table_function_partitioning_info_handle),
+            exec = partitioning_callback,
+        };
+        self
+    }
+}
+
 fn partition_data_callback<T: TablePartitioningCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_data_source_partition_data_info_handle,
@@ -236,22 +254,4 @@ fn partitioning_callback<T: TablePartitioningCallbacks>(
         info,
         partition_info.into()
     )
-}
-
-impl<T: TablePartitioningCallbacks> TableFunctionBuilder<T> {
-    /// Register both callbacks; DuckDB requires partition data when partitioning is set.
-    /// Batch indices preserve insertion order; single-value partitions can optimize aggregation.
-    pub fn with_partitioning(mut self) -> Self {
-        self.partition_data_callback = callback_trampoline! {
-            T = TablePartitioningCallbacks,
-            args = (info: ffi::duckdb_v2_data_source_partition_data_info_handle),
-            exec = partition_data_callback,
-        };
-        self.partitioning_callback = callback_trampoline! {
-            T = TablePartitioningCallbacks,
-            args = (info: ffi::duckdb_v2_table_function_partitioning_info_handle),
-            exec = partitioning_callback,
-        };
-        self
-    }
 }

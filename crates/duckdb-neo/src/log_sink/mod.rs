@@ -121,48 +121,6 @@ pub struct LogSinkFlushInput<'a> {
     _callback: PhantomData<&'a ()>,
 }
 
-fn flush_callback<T: LogSinkCallbacks>(
-    _info: ffi::duckdb_v2_log_sink_flush_info_handle,
-    user_data: *mut ::std::os::raw::c_void,
-) -> Result<()> {
-    let user_data = unsafe { &*(user_data as *const T) };
-
-    T::flush(user_data, LogSinkFlushInput { _callback: PhantomData })
-}
-
-fn entry_str<'a>(text: DuckDBStr<'a>, what: &str) -> Result<&'a str> {
-    text.as_str()
-        .ok_or_else(|| Error::api_error(format!("{what} is not valid UTF-8")))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn write_callback<T: LogSinkCallbacks>(
-    info: ffi::duckdb_v2_log_sink_write_info_handle,
-    user_data: *mut ::std::os::raw::c_void,
-    timestamp: i64,
-    level: ffi::DUCKDB_V2_LOG_LEVEL,
-    scope: ffi::DUCKDB_V2_LOG_SCOPE,
-    type_: *const std::os::raw::c_char,
-    type_length: ffi::idx_t,
-    message: *const std::os::raw::c_char,
-    message_length: ffi::idx_t,
-) -> Result<()> {
-    let user_data = unsafe { &*(user_data as *const T) };
-
-    T::write(
-        user_data,
-        LogSinkWriteInput {
-            handle: info,
-            timestamp,
-            level,
-            scope,
-            log_type: DuckDBStr::from_raw((type_, type_length)),
-            message: DuckDBStr::from_raw((message, message_length)),
-            _callback: PhantomData,
-        },
-    )
-}
-
 /// Builds a log sink; `SET logging_storage = '<name>'` routes entries to it once registered.
 #[derive(Debug)]
 pub struct LogSinkBuilder<T: LogSinkCallbacks> {
@@ -233,6 +191,48 @@ impl<T: LogSinkCallbacks> LogSinkBuilder<T> {
         self.build(&handle)?;
         link.register_log_sink(handle)
     }
+}
+
+fn flush_callback<T: LogSinkCallbacks>(
+    _info: ffi::duckdb_v2_log_sink_flush_info_handle,
+    user_data: *mut ::std::os::raw::c_void,
+) -> Result<()> {
+    let user_data = unsafe { &*(user_data as *const T) };
+
+    T::flush(user_data, LogSinkFlushInput { _callback: PhantomData })
+}
+
+fn entry_str<'a>(text: DuckDBStr<'a>, what: &str) -> Result<&'a str> {
+    text.as_str()
+        .ok_or_else(|| Error::api_error(format!("{what} is not valid UTF-8")))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_callback<T: LogSinkCallbacks>(
+    info: ffi::duckdb_v2_log_sink_write_info_handle,
+    user_data: *mut ::std::os::raw::c_void,
+    timestamp: i64,
+    level: ffi::DUCKDB_V2_LOG_LEVEL,
+    scope: ffi::DUCKDB_V2_LOG_SCOPE,
+    type_: *const std::os::raw::c_char,
+    type_length: ffi::idx_t,
+    message: *const std::os::raw::c_char,
+    message_length: ffi::idx_t,
+) -> Result<()> {
+    let user_data = unsafe { &*(user_data as *const T) };
+
+    T::write(
+        user_data,
+        LogSinkWriteInput {
+            handle: info,
+            timestamp,
+            level,
+            scope,
+            log_type: DuckDBStr::from_raw((type_, type_length)),
+            message: DuckDBStr::from_raw((message, message_length)),
+            _callback: PhantomData,
+        },
+    )
 }
 
 #[cfg(test)]

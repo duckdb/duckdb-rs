@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use super::{AggregateCallbacks, AggregateFunctionBuilder, States, bound_data, drop_states, state_slice};
+use super::{AggregateCallbacks, AggregateFunctionBuilder, States, bound_data, states::state_slice};
 use crate::{
     Result,
     bound::Bound,
@@ -37,6 +37,47 @@ impl<'a, T: AggregateCallbacks + ?Sized> AggregateDestroyInput<'a, T> {
     }
 }
 
+impl<T: AggregateDestroyCallbacks> AggregateFunctionBuilder<T> {
+    /// Enable [`AggregateDestroyCallbacks::destroy`] when DuckDB releases states.
+    /// A destroy callback stops DuckDB from streaming running window aggregates.
+    pub fn with_destroy(mut self) -> Self {
+        self.destroy_callback = callback_trampoline! {
+            T = AggregateDestroyCallbacks,
+            context = none,
+            args = (info: ffi::duckdb_v2_aggregate_function_destroy_info_handle),
+            exec = destroy_callback,
+        };
+        self
+    }
+}
+
+fn drop_states<T>(states: &States<'_, T>) {
+    for state in states.as_ptrs() {
+        // SAFETY: DuckDB supplies each initialized state once, to its final destruction callback.
+        unsafe {
+            state.drop_in_place();
+        }
+    }
+}
+
+pub(super) fn drop_callback<T: AggregateCallbacks>(
+    info: ffi::duckdb_v2_aggregate_function_destroy_info_handle,
+) -> Result<()> {
+    let states_count: u64 = check_api_call!(ffi::duckdb_v2_aggregate_function_destroy_get_state_count, info, RET)?;
+
+    let states_ptr: *mut *mut std::ffi::c_void =
+        check_api_call!(ffi::duckdb_v2_aggregate_function_destroy_get_states, info, RET)?;
+
+    // SAFETY: DuckDB supplies states_count state pointers valid for this callback.
+    let states: &[*mut T::StateItem] =
+        unsafe { state_slice(states_ptr as *const *mut T::StateItem, states_count as usize) };
+
+    // SAFETY: the initialized states are exclusively lent to their final destruction callback.
+    drop_states(&unsafe { States::new(states) });
+
+    Ok(())
+}
+
 fn destroy_callback<T: AggregateDestroyCallbacks>(
     info: ffi::duckdb_v2_aggregate_function_destroy_info_handle,
 ) -> Result<()> {
@@ -66,18 +107,4 @@ fn destroy_callback<T: AggregateDestroyCallbacks>(
     }
 
     user_destroy.map(|_| ())
-}
-
-impl<T: AggregateDestroyCallbacks> AggregateFunctionBuilder<T> {
-    /// Enable [`AggregateDestroyCallbacks::destroy`] when DuckDB releases states.
-    /// A destroy callback stops DuckDB from streaming running window aggregates.
-    pub fn with_destroy(mut self) -> Self {
-        self.destroy_callback = callback_trampoline! {
-            T = AggregateDestroyCallbacks,
-            context = none,
-            args = (info: ffi::duckdb_v2_aggregate_function_destroy_info_handle),
-            exec = destroy_callback,
-        };
-        self
-    }
 }

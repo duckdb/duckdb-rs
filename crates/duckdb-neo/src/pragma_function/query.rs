@@ -31,6 +31,25 @@ impl<'a> PragmaQueryInput<'a> {
     }
 }
 
+impl<T: PragmaQueryCallbacks> PragmaFunctionBuilder<T> {
+    /// Create a query pragma from a name, signature, and callback implementation.
+    pub fn query(name: impl Into<String>, signature: SignatureBuilder, implementation: T) -> Self {
+        Self::new(
+            name,
+            signature,
+            PragmaCallback::Query(callback_trampoline! {
+                T = PragmaQueryCallbacks,
+                args = (
+                    info: ffi::duckdb_v2_function_bind_info_handle,
+                    result: ffi::duckdb_v2_pragma_function_query_info_handle,
+                ),
+                exec = query_callback,
+            }),
+            implementation,
+        )
+    }
+}
+
 fn query_callback<T: PragmaQueryCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_function_bind_info_handle,
@@ -49,23 +68,4 @@ fn query_callback<T: PragmaQueryCallbacks>(
         query.as_ptr().cast(),
         query.len() as u64
     )
-}
-
-impl<T: PragmaQueryCallbacks> PragmaFunctionBuilder<T> {
-    /// Create a query pragma from a name, signature, and callback implementation.
-    pub fn query(name: impl Into<String>, signature: SignatureBuilder, implementation: T) -> Self {
-        Self::new(
-            name,
-            signature,
-            PragmaCallback::Query(callback_trampoline! {
-                T = PragmaQueryCallbacks,
-                args = (
-                    info: ffi::duckdb_v2_function_bind_info_handle,
-                    result: ffi::duckdb_v2_pragma_function_query_info_handle,
-                ),
-                exec = query_callback,
-            }),
-            implementation,
-        )
-    }
 }
