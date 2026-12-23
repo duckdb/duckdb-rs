@@ -24,6 +24,26 @@ vfs_input! {
     }
 }
 
+impl<T: VirtualFileSystemMoveCallback> VirtualFileSystemBuilder<T> {
+    /// Move files through [`VirtualFileSystemMoveCallback`].
+    pub fn with_move(mut self) -> Self {
+        self.callbacks.move_file = callback_trampoline! {
+            T = VirtualFileSystemMoveCallback,
+            context = none,
+            args = (
+                info: ffi::duckdb_v2_vfs_info_handle,
+                op_info: ffi::duckdb_v2_vfs_move_info_handle,
+                source: *const c_char,
+                source_length: ffi::idx_t,
+                target: *const c_char,
+                target_length: ffi::idx_t,
+            ),
+            exec = move_file_callback,
+        };
+        self
+    }
+}
+
 fn move_file_callback<T: VirtualFileSystemMoveCallback>(
     info: ffi::duckdb_v2_vfs_info_handle,
     op_info: ffi::duckdb_v2_vfs_move_info_handle,
@@ -43,24 +63,4 @@ fn move_file_callback<T: VirtualFileSystemMoveCallback>(
             target: path_str(target, target_length)?,
         },
     )
-}
-
-impl<T: VirtualFileSystemMoveCallback> VirtualFileSystemBuilder<T> {
-    /// Move files through [`VirtualFileSystemMoveCallback`].
-    pub fn with_move(mut self) -> Self {
-        self.callbacks.move_file = callback_trampoline! {
-            T = VirtualFileSystemMoveCallback,
-            context = none,
-            args = (
-                info: ffi::duckdb_v2_vfs_info_handle,
-                op_info: ffi::duckdb_v2_vfs_move_info_handle,
-                source: *const c_char,
-                source_length: ffi::idx_t,
-                target: *const c_char,
-                target_length: ffi::idx_t,
-            ),
-            exec = move_file_callback,
-        };
-        self
-    }
 }

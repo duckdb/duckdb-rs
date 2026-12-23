@@ -20,18 +20,6 @@ vfs_input! {
     pub struct VFSFileAbortInput<'a>(ffi::duckdb_v2_vfs_file_abort_info_handle) {}
 }
 
-fn file_abort_callback<T: VirtualFileSystemAbortCallback>(
-    info: ffi::duckdb_v2_vfs_info_handle,
-    op_info: ffi::duckdb_v2_vfs_file_abort_info_handle,
-    file: *mut c_void,
-) -> Result<()> {
-    let info = VFSInfo::new(info);
-    // SAFETY: DuckDB passes the state `file_open` returned, and runs no other callback on the file.
-    let file = unsafe { file_mut::<T>(file) }?;
-
-    T::file_abort(info.user_data()?, VFSFileAbortInput { handle: op_info, info }, file)
-}
-
 impl<T: VirtualFileSystemAbortCallback> VirtualFileSystemBuilder<T> {
     /// Discard files whose write failed through [`VirtualFileSystemAbortCallback`].
     pub fn with_abort(mut self) -> Self {
@@ -47,4 +35,16 @@ impl<T: VirtualFileSystemAbortCallback> VirtualFileSystemBuilder<T> {
         };
         self
     }
+}
+
+fn file_abort_callback<T: VirtualFileSystemAbortCallback>(
+    info: ffi::duckdb_v2_vfs_info_handle,
+    op_info: ffi::duckdb_v2_vfs_file_abort_info_handle,
+    file: *mut c_void,
+) -> Result<()> {
+    let info = VFSInfo::new(info);
+    // SAFETY: DuckDB passes the state `file_open` returned, and runs no other callback on the file.
+    let file = unsafe { file_mut::<T>(file) }?;
+
+    T::file_abort(info.user_data()?, VFSFileAbortInput { handle: op_info, info }, file)
 }

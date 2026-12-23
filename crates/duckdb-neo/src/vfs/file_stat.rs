@@ -21,23 +21,6 @@ vfs_input! {
     pub struct VFSFileStatInput<'a>(ffi::duckdb_v2_vfs_file_stat_info_handle) {}
 }
 
-fn file_stat_callback<T: VirtualFileSystemFileStatCallback>(
-    info: ffi::duckdb_v2_vfs_info_handle,
-    op_info: ffi::duckdb_v2_vfs_file_stat_info_handle,
-    file: *mut c_void,
-    metadata: *mut ffi::duckdb_v2_file_metadata_handle,
-) -> Result<()> {
-    let info = VFSInfo::new(info);
-    // SAFETY: DuckDB passes the state `file_open` returned.
-    let file = unsafe { file_ref::<T>(file) }?;
-
-    let found = T::file_stat(info.user_data()?, VFSFileStatInput { handle: op_info, info }, file)?;
-
-    // SAFETY: DuckDB passes a valid out parameter and takes ownership of what it holds.
-    unsafe { metadata.write(found.into_handle()) };
-    Ok(())
-}
-
 impl<T: VirtualFileSystemFileStatCallback> VirtualFileSystemBuilder<T> {
     /// Describe open files through [`VirtualFileSystemFileStatCallback`].
     pub fn with_file_stat(mut self) -> Self {
@@ -54,4 +37,21 @@ impl<T: VirtualFileSystemFileStatCallback> VirtualFileSystemBuilder<T> {
         };
         self
     }
+}
+
+fn file_stat_callback<T: VirtualFileSystemFileStatCallback>(
+    info: ffi::duckdb_v2_vfs_info_handle,
+    op_info: ffi::duckdb_v2_vfs_file_stat_info_handle,
+    file: *mut c_void,
+    metadata: *mut ffi::duckdb_v2_file_metadata_handle,
+) -> Result<()> {
+    let info = VFSInfo::new(info);
+    // SAFETY: DuckDB passes the state `file_open` returned.
+    let file = unsafe { file_ref::<T>(file) }?;
+
+    let found = T::file_stat(info.user_data()?, VFSFileStatInput { handle: op_info, info }, file)?;
+
+    // SAFETY: DuckDB passes a valid out parameter and takes ownership of what it holds.
+    unsafe { metadata.write(found.into_handle()) };
+    Ok(())
 }

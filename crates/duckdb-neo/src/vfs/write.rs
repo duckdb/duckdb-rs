@@ -28,6 +28,27 @@ vfs_input! {
     }
 }
 
+impl<T: VirtualFileSystemWriteCallback> VirtualFileSystemBuilder<T> {
+    /// Make the file system writable through [`VirtualFileSystemWriteCallback`].
+    pub fn with_write(mut self) -> Self {
+        self.callbacks.file_write_at = callback_trampoline! {
+            T = VirtualFileSystemWriteCallback,
+            context = none,
+            args = (
+                info: ffi::duckdb_v2_vfs_info_handle,
+                op_info: ffi::duckdb_v2_vfs_file_write_at_info_handle,
+                file: *mut c_void,
+                buffer: *const c_void,
+                buffer_size: ffi::idx_t,
+                location: ffi::idx_t,
+                bytes_written: *mut ffi::idx_t,
+            ),
+            exec = file_write_at_callback,
+        };
+        self
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn file_write_at_callback<T: VirtualFileSystemWriteCallback>(
     info: ffi::duckdb_v2_vfs_info_handle,
@@ -57,25 +78,4 @@ fn file_write_at_callback<T: VirtualFileSystemWriteCallback>(
     // SAFETY: DuckDB passes a valid out parameter.
     unsafe { bytes_written.write(written as ffi::idx_t) };
     Ok(())
-}
-
-impl<T: VirtualFileSystemWriteCallback> VirtualFileSystemBuilder<T> {
-    /// Make the file system writable through [`VirtualFileSystemWriteCallback`].
-    pub fn with_write(mut self) -> Self {
-        self.callbacks.file_write_at = callback_trampoline! {
-            T = VirtualFileSystemWriteCallback,
-            context = none,
-            args = (
-                info: ffi::duckdb_v2_vfs_info_handle,
-                op_info: ffi::duckdb_v2_vfs_file_write_at_info_handle,
-                file: *mut c_void,
-                buffer: *const c_void,
-                buffer_size: ffi::idx_t,
-                location: ffi::idx_t,
-                bytes_written: *mut ffi::idx_t,
-            ),
-            exec = file_write_at_callback,
-        };
-        self
-    }
 }

@@ -21,6 +21,25 @@ vfs_input! {
     }
 }
 
+impl<T: VirtualFileSystemListCallback> VirtualFileSystemBuilder<T> {
+    /// List directories through [`VirtualFileSystemListCallback`].
+    pub fn with_list(mut self) -> Self {
+        self.callbacks.list = callback_trampoline! {
+            T = VirtualFileSystemListCallback,
+            context = none,
+            args = (
+                info: ffi::duckdb_v2_vfs_info_handle,
+                op_info: ffi::duckdb_v2_vfs_list_info_handle,
+                path: *const c_char,
+                path_length: ffi::idx_t,
+                listing: *mut ffi::duckdb_v2_file_listing_handle,
+            ),
+            exec = list_callback,
+        };
+        self
+    }
+}
+
 fn list_callback<T: VirtualFileSystemListCallback>(
     info: ffi::duckdb_v2_vfs_info_handle,
     op_info: ffi::duckdb_v2_vfs_list_info_handle,
@@ -41,23 +60,4 @@ fn list_callback<T: VirtualFileSystemListCallback>(
     // SAFETY: DuckDB passes a valid out parameter and takes ownership of what it holds.
     unsafe { listing.write(entries.into_handle()) };
     Ok(())
-}
-
-impl<T: VirtualFileSystemListCallback> VirtualFileSystemBuilder<T> {
-    /// List directories through [`VirtualFileSystemListCallback`].
-    pub fn with_list(mut self) -> Self {
-        self.callbacks.list = callback_trampoline! {
-            T = VirtualFileSystemListCallback,
-            context = none,
-            args = (
-                info: ffi::duckdb_v2_vfs_info_handle,
-                op_info: ffi::duckdb_v2_vfs_list_info_handle,
-                path: *const c_char,
-                path_length: ffi::idx_t,
-                listing: *mut ffi::duckdb_v2_file_listing_handle,
-            ),
-            exec = list_callback,
-        };
-        self
-    }
 }

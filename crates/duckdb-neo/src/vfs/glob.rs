@@ -23,6 +23,25 @@ vfs_input! {
     }
 }
 
+impl<T: VirtualFileSystemGlobCallback> VirtualFileSystemBuilder<T> {
+    /// Resolve patterns through [`VirtualFileSystemGlobCallback`].
+    pub fn with_glob(mut self) -> Self {
+        self.callbacks.glob = callback_trampoline! {
+            T = VirtualFileSystemGlobCallback,
+            context = none,
+            args = (
+                info: ffi::duckdb_v2_vfs_info_handle,
+                op_info: ffi::duckdb_v2_vfs_glob_info_handle,
+                pattern: *const c_char,
+                pattern_length: ffi::idx_t,
+                listing: *mut ffi::duckdb_v2_file_listing_handle,
+            ),
+            exec = glob_callback,
+        };
+        self
+    }
+}
+
 fn glob_callback<T: VirtualFileSystemGlobCallback>(
     info: ffi::duckdb_v2_vfs_info_handle,
     op_info: ffi::duckdb_v2_vfs_glob_info_handle,
@@ -43,23 +62,4 @@ fn glob_callback<T: VirtualFileSystemGlobCallback>(
     // SAFETY: DuckDB passes a valid out parameter and takes ownership of what it holds.
     unsafe { listing.write(entries.into_handle()) };
     Ok(())
-}
-
-impl<T: VirtualFileSystemGlobCallback> VirtualFileSystemBuilder<T> {
-    /// Resolve patterns through [`VirtualFileSystemGlobCallback`].
-    pub fn with_glob(mut self) -> Self {
-        self.callbacks.glob = callback_trampoline! {
-            T = VirtualFileSystemGlobCallback,
-            context = none,
-            args = (
-                info: ffi::duckdb_v2_vfs_info_handle,
-                op_info: ffi::duckdb_v2_vfs_glob_info_handle,
-                pattern: *const c_char,
-                pattern_length: ffi::idx_t,
-                listing: *mut ffi::duckdb_v2_file_listing_handle,
-            ),
-            exec = glob_callback,
-        };
-        self
-    }
 }

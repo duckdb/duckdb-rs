@@ -22,24 +22,6 @@ vfs_input! {
     }
 }
 
-fn create_directory_callback<T: VirtualFileSystemCreateDirectoryCallback>(
-    info: ffi::duckdb_v2_vfs_info_handle,
-    op_info: ffi::duckdb_v2_vfs_create_directory_info_handle,
-    path: *const c_char,
-    path_length: ffi::idx_t,
-) -> Result<()> {
-    let info = VFSInfo::new(info);
-
-    T::create_directory(
-        info.user_data()?,
-        VFSCreateDirectoryInput {
-            handle: op_info,
-            info,
-            path: path_str(path, path_length)?,
-        },
-    )
-}
-
 impl<T: VirtualFileSystemCreateDirectoryCallback> VirtualFileSystemBuilder<T> {
     /// Create directories through [`VirtualFileSystemCreateDirectoryCallback`].
     pub fn with_create_directory(mut self) -> Self {
@@ -56,4 +38,22 @@ impl<T: VirtualFileSystemCreateDirectoryCallback> VirtualFileSystemBuilder<T> {
         };
         self
     }
+}
+
+fn create_directory_callback<T: VirtualFileSystemCreateDirectoryCallback>(
+    info: ffi::duckdb_v2_vfs_info_handle,
+    op_info: ffi::duckdb_v2_vfs_create_directory_info_handle,
+    path: *const c_char,
+    path_length: ffi::idx_t,
+) -> Result<()> {
+    let info = VFSInfo::new(info);
+
+    T::create_directory(
+        info.user_data()?,
+        VFSCreateDirectoryInput {
+            handle: op_info,
+            info,
+            path: path_str(path, path_length)?,
+        },
+    )
 }

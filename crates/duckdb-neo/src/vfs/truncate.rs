@@ -21,6 +21,24 @@ vfs_input! {
     }
 }
 
+impl<T: VirtualFileSystemTruncateCallback> VirtualFileSystemBuilder<T> {
+    /// Shrink files through [`VirtualFileSystemTruncateCallback`].
+    pub fn with_truncate(mut self) -> Self {
+        self.callbacks.file_truncate = callback_trampoline! {
+            T = VirtualFileSystemTruncateCallback,
+            context = none,
+            args = (
+                info: ffi::duckdb_v2_vfs_info_handle,
+                op_info: ffi::duckdb_v2_vfs_file_truncate_info_handle,
+                file: *mut c_void,
+                size: ffi::idx_t,
+            ),
+            exec = file_truncate_callback,
+        };
+        self
+    }
+}
+
 fn file_truncate_callback<T: VirtualFileSystemTruncateCallback>(
     info: ffi::duckdb_v2_vfs_info_handle,
     op_info: ffi::duckdb_v2_vfs_file_truncate_info_handle,
@@ -40,22 +58,4 @@ fn file_truncate_callback<T: VirtualFileSystemTruncateCallback>(
         },
         file,
     )
-}
-
-impl<T: VirtualFileSystemTruncateCallback> VirtualFileSystemBuilder<T> {
-    /// Shrink files through [`VirtualFileSystemTruncateCallback`].
-    pub fn with_truncate(mut self) -> Self {
-        self.callbacks.file_truncate = callback_trampoline! {
-            T = VirtualFileSystemTruncateCallback,
-            context = none,
-            args = (
-                info: ffi::duckdb_v2_vfs_info_handle,
-                op_info: ffi::duckdb_v2_vfs_file_truncate_info_handle,
-                file: *mut c_void,
-                size: ffi::idx_t,
-            ),
-            exec = file_truncate_callback,
-        };
-        self
-    }
 }

@@ -21,24 +21,6 @@ vfs_input! {
     }
 }
 
-fn remove_file_callback<T: VirtualFileSystemRemoveFileCallback>(
-    info: ffi::duckdb_v2_vfs_info_handle,
-    op_info: ffi::duckdb_v2_vfs_remove_file_info_handle,
-    path: *const c_char,
-    path_length: ffi::idx_t,
-) -> Result<()> {
-    let info = VFSInfo::new(info);
-
-    T::remove_file(
-        info.user_data()?,
-        VFSRemoveFileInput {
-            handle: op_info,
-            info,
-            path: path_str(path, path_length)?,
-        },
-    )
-}
-
 impl<T: VirtualFileSystemRemoveFileCallback> VirtualFileSystemBuilder<T> {
     /// Remove files through [`VirtualFileSystemRemoveFileCallback`].
     pub fn with_remove_file(mut self) -> Self {
@@ -55,4 +37,22 @@ impl<T: VirtualFileSystemRemoveFileCallback> VirtualFileSystemBuilder<T> {
         };
         self
     }
+}
+
+fn remove_file_callback<T: VirtualFileSystemRemoveFileCallback>(
+    info: ffi::duckdb_v2_vfs_info_handle,
+    op_info: ffi::duckdb_v2_vfs_remove_file_info_handle,
+    path: *const c_char,
+    path_length: ffi::idx_t,
+) -> Result<()> {
+    let info = VFSInfo::new(info);
+
+    T::remove_file(
+        info.user_data()?,
+        VFSRemoveFileInput {
+            handle: op_info,
+            info,
+            path: path_str(path, path_length)?,
+        },
+    )
 }

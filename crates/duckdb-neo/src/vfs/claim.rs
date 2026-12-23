@@ -21,6 +21,25 @@ vfs_input! {
     }
 }
 
+impl<T: VirtualFileSystemClaimCallback> VirtualFileSystemBuilder<T> {
+    /// Claim paths through [`VirtualFileSystemClaimCallback`], in addition to the prefixes.
+    pub fn with_claim(mut self) -> Self {
+        self.callbacks.claim = callback_trampoline! {
+            T = VirtualFileSystemClaimCallback,
+            context = none,
+            args = (
+                info: ffi::duckdb_v2_vfs_info_handle,
+                op_info: ffi::duckdb_v2_vfs_claim_info_handle,
+                path: *const c_char,
+                path_length: ffi::idx_t,
+                claim: *mut bool,
+            ),
+            exec = claim_callback,
+        };
+        self
+    }
+}
+
 fn claim_callback<T: VirtualFileSystemClaimCallback>(
     info: ffi::duckdb_v2_vfs_info_handle,
     op_info: ffi::duckdb_v2_vfs_claim_info_handle,
@@ -46,23 +65,4 @@ fn claim_callback<T: VirtualFileSystemClaimCallback>(
     // SAFETY: DuckDB passes a valid out parameter.
     unsafe { claim.write(claimed) };
     Ok(())
-}
-
-impl<T: VirtualFileSystemClaimCallback> VirtualFileSystemBuilder<T> {
-    /// Claim paths through [`VirtualFileSystemClaimCallback`], in addition to the prefixes.
-    pub fn with_claim(mut self) -> Self {
-        self.callbacks.claim = callback_trampoline! {
-            T = VirtualFileSystemClaimCallback,
-            context = none,
-            args = (
-                info: ffi::duckdb_v2_vfs_info_handle,
-                op_info: ffi::duckdb_v2_vfs_claim_info_handle,
-                path: *const c_char,
-                path_length: ffi::idx_t,
-                claim: *mut bool,
-            ),
-            exec = claim_callback,
-        };
-        self
-    }
 }
