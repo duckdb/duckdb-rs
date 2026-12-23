@@ -21,6 +21,7 @@ ffi_enum_redeclaration! {
         IoGeneral = DUCKDB_V2_ERROR_IO_GENERAL,
         IoNetwork = DUCKDB_V2_ERROR_IO_NETWORK,
         IoHttp = DUCKDB_V2_ERROR_IO_HTTP,
+        IoFileExists = DUCKDB_V2_ERROR_IO_FILE_EXISTS,
         InputInvalid = DUCKDB_V2_ERROR_INPUT_INVALID,
         InputParameterInvalid = DUCKDB_V2_ERROR_INPUT_PARAMETER_INVALID,
         InputOutOfRange = DUCKDB_V2_ERROR_INPUT_OUT_OF_RANGE,

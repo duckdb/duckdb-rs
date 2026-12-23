@@ -60,6 +60,69 @@ ffi_enum_redeclaration! {
 }
 
 ffi_enum_redeclaration! {
+    /// Flags controlling how a file is opened by DuckDB's file system API.
+    pub enum FileFlag <- ffi::DUCKDB_V2_FILE_FLAG {
+        /// Invalid zero value; passing it is an error.
+        Invalid = DUCKDB_V2_FILE_FLAG_INVALID,
+        /// Open the file with read capabilities.
+        Read = DUCKDB_V2_FILE_FLAG_READ,
+        /// Open the file with write capabilities.
+        Write = DUCKDB_V2_FILE_FLAG_WRITE,
+        /// Create the file if it does not exist; otherwise open it as it is.
+        Create = DUCKDB_V2_FILE_FLAG_CREATE,
+        /// Create the file if it does not exist; otherwise truncate it to empty.
+        CreateNew = DUCKDB_V2_FILE_FLAG_CREATE_NEW,
+        /// Open the file in append mode.
+        Append = DUCKDB_V2_FILE_FLAG_APPEND,
+        /// Fail if the file already exists; meaningful only with `Create`.
+        ExclusiveCreate = DUCKDB_V2_FILE_FLAG_EXCLUSIVE_CREATE,
+        /// Indicate concurrent reads or writes at explicit offsets.
+        ParallelAccess = DUCKDB_V2_FILE_FLAG_PARALLEL_ACCESS,
+        /// Read through DuckDB's external file cache; meaningful only for reading.
+        ExternalFileCache = DUCKDB_V2_FILE_FLAG_EXTERNAL_FILE_CACHE,
+        /// Hold a shared lock while the file is open.
+        SharedLock = DUCKDB_V2_FILE_FLAG_SHARED_LOCK,
+        /// Hold an exclusive lock while the file is open.
+        ExclusiveLock = DUCKDB_V2_FILE_FLAG_EXCLUSIVE_LOCK,
+        /// Create readable and writable only by the owner; fail if it already exists.
+        Private = DUCKDB_V2_FILE_FLAG_PRIVATE,
+        /// Disable logging of this file's operations to the file system log.
+        DisableLogging = DUCKDB_V2_FILE_FLAG_DISABLE_LOGGING,
+    }
+}
+
+ffi_enum_redeclaration! {
+    /// Properties describing the capabilities and location of a file.
+    pub enum FileProperty <- ffi::DUCKDB_V2_FILE_PROPERTY {
+        /// Invalid zero value; setting it is an error.
+        Invalid = DUCKDB_V2_FILE_PROPERTY_INVALID,
+        /// Whether the file supports reads and writes at arbitrary offsets; defaults to true.
+        /// Set to false for forward-only reads or writes restricted to the end of the file.
+        IsSeekable = DUCKDB_V2_FILE_PROPERTY_IS_SEEKABLE,
+        /// Whether the file is a plain local-disk file where random reads are cheap; defaults to false.
+        IsOnDisk = DUCKDB_V2_FILE_PROPERTY_IS_ON_DISK,
+        /// Sentinel marking the maximum enum value.
+        MaxEnum = DUCKDB_V2_FILE_PROPERTY_MAX_ENUM,
+    }
+}
+
+ffi_enum_redeclaration! {
+    /// The kind of path reported by DuckDB's file system API.
+    pub enum FileType <- ffi::DUCKDB_V2_FILE_TYPE {
+        /// Invalid zero value; setting it is an error.
+        Invalid = DUCKDB_V2_FILE_TYPE_INVALID,
+        /// A regular file, which can be opened.
+        Regular = DUCKDB_V2_FILE_TYPE_REGULAR,
+        /// A directory, which can be listed.
+        Directory = DUCKDB_V2_FILE_TYPE_DIRECTORY,
+        /// A forward-only stream, which can be opened but neither seeked nor listed.
+        Pipe = DUCKDB_V2_FILE_TYPE_PIPE,
+        /// Another existing path, such as a socket or device, which is unusable by the engine.
+        Other = DUCKDB_V2_FILE_TYPE_OTHER,
+    }
+}
+
+ffi_enum_redeclaration! {
     /// The lexical class of a token, as reported by [`SqlTokenIterator`](crate::tokens::SqlTokenIterator).
     pub enum TokenType <- ffi::DUCKDB_V2_TOKEN_TYPE {
         /// FFI failure sentinel; [`SqlTokenIterator`](crate::tokens::SqlTokenIterator) returns an error instead.
