@@ -339,3 +339,25 @@ define_handle_column_data_collection! {
     destroy: ffi::duckdb_v2_column_data_collection_shared_scan_state_destroy,
     factory: ffi::duckdb_v2_column_data_collection_shared_scan_state_create,
 }
+
+define_handle! {
+    name: VirtualFileSystemBuilderHandle,
+    handle: ffi::duckdb_v2_vfs_handle,
+    destroy: ffi::duckdb_v2_vfs_destroy,
+}
+
+pub(crate) trait VirtualFileSystemBuilderLink {
+    fn create_vfs_handle(&self) -> crate::Result<VirtualFileSystemBuilderHandle>;
+}
+
+impl VirtualFileSystemBuilderLink for Extension {
+    fn create_vfs_handle(&self) -> crate::Result<VirtualFileSystemBuilderHandle> {
+        check_api_call!(ffi::duckdb_v2_vfs_create_with_extension, self.raw(), RET).map(VirtualFileSystemBuilderHandle)
+    }
+}
+
+impl VirtualFileSystemBuilderLink for Connection {
+    fn create_vfs_handle(&self) -> crate::Result<VirtualFileSystemBuilderHandle> {
+        check_api_call!(ffi::duckdb_v2_vfs_create_with_connection, self.raw(), RET).map(VirtualFileSystemBuilderHandle)
+    }
+}

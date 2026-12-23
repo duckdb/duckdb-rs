@@ -93,6 +93,7 @@ pub mod tokens;
 pub mod types;
 pub mod value;
 pub mod vector;
+pub mod vfs;
 
 use crate::error::{check_api_call, check_api_call_string};
 use connection::Factory;

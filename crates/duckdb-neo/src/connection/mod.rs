@@ -235,6 +235,7 @@ mod sealed {
         + MultiFileFunctionLink
         + SecretFunctionBuilderLink
         + ReplacementScanBuilderLink
+        + VirtualFileSystemBuilderLink
         + ConnectionOrigin
     {
     }
