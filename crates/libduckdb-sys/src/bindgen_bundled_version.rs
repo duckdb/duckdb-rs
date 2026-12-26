@@ -3487,7 +3487,7 @@ unsafe extern "C" {
     pub fn duckdb_value_varchar(result: *mut duckdb_result, col: idx_t, row: idx_t) -> *mut ::std::os::raw::c_char;
 }
 unsafe extern "C" {
-    #[doc = " **DEPRECATION NOTICE**: This method is scheduled for removal in a future release.\n\n history:\n - stable: v0.6.0\n - deprecated: v1.0.0\n\n @param result\n @param col\n @param row\n @return duckdb_string"]
+    #[doc = " **DEPRECATION NOTICE**: This method is scheduled for removal in a future release.\n\n The returned string is truncated at the first embedded null byte. To preserve embedded null bytes, fetch data with\n `duckdb_fetch_chunk` and use `duckdb_string_t_length` and `duckdb_string_t_data` on the values in the VARCHAR vector\n returned by `duckdb_vector_get_data`.\n\n history:\n - stable: v0.6.0\n - deprecated: v1.0.0\n\n @param result\n @param col\n @param row\n @return duckdb_string"]
     pub fn duckdb_value_string(result: *mut duckdb_result, col: idx_t, row: idx_t) -> duckdb_string;
 }
 unsafe extern "C" {
@@ -3499,7 +3499,7 @@ unsafe extern "C" {
     ) -> *mut ::std::os::raw::c_char;
 }
 unsafe extern "C" {
-    #[doc = " **DEPRECATION NOTICE**: This method is scheduled for removal in a future release.\n\n history:\n - stable: v0.6.0\n - deprecated: v1.0.0\n\n @param result\n @param col\n @param row\n @return duckdb_string"]
+    #[doc = " **DEPRECATION NOTICE**: This method is scheduled for removal in a future release.\n\n The returned string is truncated at the first embedded null byte. To preserve embedded null bytes, fetch data with\n `duckdb_fetch_chunk` and use `duckdb_string_t_length` and `duckdb_string_t_data` on the values in the VARCHAR vector\n returned by `duckdb_vector_get_data`.\n\n history:\n - stable: v0.6.0\n - deprecated: v1.0.0\n\n @param result\n @param col\n @param row\n @return duckdb_string"]
     pub fn duckdb_value_string_internal(result: *mut duckdb_result, col: idx_t, row: idx_t) -> duckdb_string;
 }
 unsafe extern "C" {
