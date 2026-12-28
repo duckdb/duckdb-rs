@@ -7,11 +7,12 @@ use duckdb_neo::{
     DuckDBType, Error, Parameters, Result,
     connection::{Connection, Context},
     data_chunk::DataChunk,
-    signature::{FunctionParameter, SignatureBuilder},
-    table_function::{
-        DataSourceResult, TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks,
-        TableInitGlobalInput, TableInitLocalInput,
+    data_source::{
+        DataSourceBuilder, DataSourceCallbacks, DataSourceExecInput, DataSourceInitGlobalCallbacks,
+        DataSourceInitGlobalInput, DataSourceInitLocalCallbacks, DataSourceInitLocalInput, DataSourceResult,
     },
+    signature::{FunctionParameter, SignatureBuilder},
+    table_function::{TableBindInput, TableFunctionBuilder, TableFunctionCallbacks},
     types::UncheckedString,
 };
 
@@ -27,71 +28,23 @@ pub struct SplitScan {
     cursor: Mutex<Option<(usize, usize)>>,
 }
 
-impl TableFunctionCallbacks for DashSplit {
+impl DataSourceCallbacks for DashSplit {
     type BindData = SplitBind;
     type GlobalState = SplitScan;
     /// Byte ranges of the parts in the current chunk.
     type LocalState = Vec<(usize, usize)>;
 
-    fn bind(&self, context: &Context, info: TableBindInput<'_>) -> Result<Self::BindData> {
-        let arguments = info.arguments();
-        let constant = |index: usize| {
-            arguments
-                .arg(index)?
-                .value()?
-                .ok_or_else(|| Error::invalid_input("dash_split arguments must be constant"))
-        };
-        let input = constant(0)?.get::<String>()?;
-        let limit = match constant(1)?.get::<i64>()? {
-            Some(limit) => {
-                usize::try_from(limit).map_err(|_| Error::invalid_input("dash_split n must not be negative"))?
-            }
-            None => 0,
-        };
-        // NULL arguments produce no rows.
-        let (input, limit) = match input {
-            Some(input) => (input, limit),
-            None => (String::new(), 0),
-        };
-
-        info.add_result_column("idx", &i64::logical_type(context)?)?;
-        info.add_result_column("part", &String::logical_type(context)?)?;
-        let parts = input.bytes().filter(|&byte| byte == b'-').count() + 1;
-        info.set_cardinality(parts.min(limit), true)?;
-        Ok(SplitBind { input, limit })
-    }
-
-    fn init_global_state(
-        &self,
-        _context: &Context,
-        input: TableInitGlobalInput<'_, Self>,
-    ) -> Result<Option<Self::GlobalState>> {
-        let bind_data = input.bind_data()?;
-        let cursor = (bind_data.limit > 0).then_some((0, 0));
-        Ok(Some(SplitScan {
-            cursor: Mutex::new(cursor),
-        }))
-    }
-
-    fn init_local_state(
-        &self,
-        _context: &Context,
-        _input: TableInitLocalInput<'_, Self>,
-    ) -> Result<Option<Self::LocalState>> {
-        Ok(Some(Vec::new()))
-    }
-
     fn exec(
         &self,
         _context: &Context,
-        info: TableExecInput<'_, Self>,
+        info: DataSourceExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
         output: &mut DataChunk<'_>,
     ) -> Result<DataSourceResult> {
         let bind_data = info.bind_data()?;
         let global_state = info.global_state()?;
-        let scan = global_state.expect("init_global_state sets the scan");
-        let parts = local_state.expect("init_local_state sets the part buffer");
+        let scan = global_state.expect("init_global sets the scan");
+        let parts = local_state.expect("init_local sets the part buffer");
         let input = bind_data.input.as_str();
         let capacity = output.capacity()?;
         parts.clear();
@@ -144,13 +97,63 @@ impl TableFunctionCallbacks for DashSplit {
     }
 }
 
+impl DataSourceInitGlobalCallbacks for DashSplit {
+    fn init_global(&self, _context: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<Self::GlobalState> {
+        let bind_data = input.bind_data()?;
+        let cursor = (bind_data.limit > 0).then_some((0, 0));
+        Ok(SplitScan {
+            cursor: Mutex::new(cursor),
+        })
+    }
+}
+
+impl DataSourceInitLocalCallbacks for DashSplit {
+    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> Result<Self::LocalState> {
+        Ok(Vec::new())
+    }
+}
+
+impl TableFunctionCallbacks for DashSplit {
+    fn bind(&self, context: &Context, info: TableBindInput<'_>) -> Result<Self::BindData> {
+        let arguments = info.arguments();
+        let constant = |index: usize| {
+            arguments
+                .arg(index)?
+                .value()?
+                .ok_or_else(|| Error::invalid_input("dash_split arguments must be constant"))
+        };
+        let input = constant(0)?.get::<String>()?;
+        let limit = match constant(1)?.get::<i64>()? {
+            Some(limit) => {
+                usize::try_from(limit).map_err(|_| Error::invalid_input("dash_split n must not be negative"))?
+            }
+            None => 0,
+        };
+        // NULL arguments produce no rows.
+        let (input, limit) = match input {
+            Some(input) => (input, limit),
+            None => (String::new(), 0),
+        };
+
+        info.add_result_column("idx", &i64::logical_type(context)?)?;
+        info.add_result_column("part", &String::logical_type(context)?)?;
+        let parts = input.bytes().filter(|&byte| byte == b'-').count() + 1;
+        info.set_cardinality(parts.min(limit), true)?;
+        Ok(SplitBind { input, limit })
+    }
+}
+
 pub fn register(conn: &Connection) -> Result<()> {
     let signature = SignatureBuilder::new()
         .param(FunctionParameter::new::<String>("input"))
         .param(FunctionParameter::new::<i64>("n"));
-    TableFunctionBuilder::new("dash_split", signature, DashSplit)
-        .with_projection_pushdown(true)
-        .register(conn)
+    TableFunctionBuilder::new(
+        "dash_split",
+        signature,
+        DataSourceBuilder::new(DashSplit).with_init_global().with_init_local(),
+    )
+    .with_projection_pushdown(true)
+    .register(conn)
 }
 
 /// Store a string of `rows` dash-separated parts in the `split_input` variable; a third

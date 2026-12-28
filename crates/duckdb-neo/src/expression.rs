@@ -192,13 +192,11 @@ mod tests {
         DuckDBType, ToValue,
         connection::Context,
         data_chunk::DataChunk,
+        data_source::{DataSourceBuilder, DataSourceCallbacks, DataSourceExecInput, DataSourceResult},
         environment::{Environment, StorageLocation},
         expression::ExpressionType,
         signature::SignatureBuilder,
-        table_function::{
-            DataSourceResult, TableBindInput, TableExecInput, TableFilterPushdownInput, TableFunctionBuilder,
-            TableFunctionCallbacks,
-        },
+        table_function::{TableBindInput, TableFilterPushdownInput, TableFunctionBuilder, TableFunctionCallbacks},
     };
 
     #[test]
@@ -211,23 +209,15 @@ mod tests {
 
     struct TableFunctionTest;
 
-    impl TableFunctionCallbacks for TableFunctionTest {
+    impl DataSourceCallbacks for TableFunctionTest {
         type BindData = ();
         type GlobalState = ();
         type LocalState = ();
 
-        fn bind(&self, context: &Context, input: TableBindInput<'_>) -> crate::Result<Self::BindData> {
-            for i in 0..3 {
-                input.add_result_column(format!("val{}", i).as_str(), &i32::logical_type(context)?)?;
-            }
-
-            Ok(())
-        }
-
         fn exec(
             &self,
             _context: &Context,
-            _input: TableExecInput<'_, Self>,
+            _input: DataSourceExecInput<'_, Self>,
             _local_state: Option<&mut Self::LocalState>,
             output: &mut DataChunk<'_>,
         ) -> crate::Result<DataSourceResult> {
@@ -236,6 +226,16 @@ mod tests {
             vec.set_size(0)?;
 
             Ok(DataSourceResult::Implicit)
+        }
+    }
+
+    impl TableFunctionCallbacks for TableFunctionTest {
+        fn bind(&self, context: &Context, input: TableBindInput<'_>) -> crate::Result<Self::BindData> {
+            for i in 0..3 {
+                input.add_result_column(format!("val{}", i).as_str(), &i32::logical_type(context)?)?;
+            }
+
+            Ok(())
         }
     }
 
@@ -283,7 +283,7 @@ mod tests {
 
         let signature = SignatureBuilder::new();
 
-        TableFunctionBuilder::new("test_function", signature, TableFunctionTest {})
+        TableFunctionBuilder::new("test_function", signature, DataSourceBuilder::new(TableFunctionTest {}))
             .with_filter_pushdown()
             .register(&conn)?;
 

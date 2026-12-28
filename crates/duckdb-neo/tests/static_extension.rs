@@ -9,13 +9,17 @@ use duckdb_loadable_macros::duckdb_entrypoint_c_api_v2;
 use duckdb_neo::{
     DuckDBType, Parameters,
     connection::{Connection, Context, FunctionRegistrar},
-    copy_function::{CopyFromBuilder, CopyFunctionBuilder},
+    copy_function::{CopyDataSourceBuilder, CopyFromBuilder, CopyFunctionBuilder},
     data_chunk::DataChunk,
+    data_source::{
+        DataSourceCallbacks, DataSourceExecInput, DataSourceInitGlobalCallbacks, DataSourceInitGlobalInput,
+        DataSourceResult,
+    },
     environment::{Environment, StorageLocation},
     extension::{Extension, register_static_extension},
     scalar::MicroScalar,
     signature::{FunctionParameter, SignatureBuilder},
-    table_function::{DataSourceResult, TableBindInput, TableExecInput, TableFunctionCallbacks, TableInitGlobalInput},
+    table_function::{TableBindInput, TableFunctionCallbacks},
     vector::Vector,
 };
 
@@ -45,9 +49,10 @@ fn entrypoint(extension: &Extension) -> duckdb_neo::Result<()> {
 
     CopyFunctionBuilder::with_from(
         "neo_static_rows",
-        CopyFromBuilder::for_copy(
+        CopyFromBuilder::new(
             "read_neo_static_rows",
             SignatureBuilder::new().param(FunctionParameter::new::<String>("path")),
+            CopyDataSourceBuilder::default().with_init_global(),
         ),
         SingleRow(42),
     )
@@ -59,34 +64,19 @@ fn entrypoint(extension: &Extension) -> duckdb_neo::Result<()> {
 /// Reads one row holding its value, whatever the file.
 struct SingleRow(i32);
 
-impl TableFunctionCallbacks for SingleRow {
+impl DataSourceCallbacks for SingleRow {
     type BindData = ();
     type LocalState = ();
     type GlobalState = AtomicBool;
 
-    fn bind(&self, _context: &Context, input: TableBindInput<'_>) -> duckdb_neo::Result<()> {
-        for (name, logical_type) in input.expected_columns()? {
-            input.add_result_column(name, &logical_type)?;
-        }
-        Ok(())
-    }
-
-    fn init_global_state(
-        &self,
-        _context: &Context,
-        _input: TableInitGlobalInput<'_, Self>,
-    ) -> duckdb_neo::Result<Option<AtomicBool>> {
-        Ok(Some(AtomicBool::new(false)))
-    }
-
     fn exec(
         &self,
         _context: &Context,
-        input: TableExecInput<'_, Self>,
+        input: DataSourceExecInput<'_, Self>,
         _local_state: Option<&mut ()>,
         output: &mut DataChunk<'_>,
     ) -> duckdb_neo::Result<DataSourceResult> {
-        let done = input.global_state()?.expect("init_global_state sets it");
+        let done = input.global_state()?.expect("init_global sets it");
         let mut vector = output.get_vector_at_mut::<i32>(0)?;
         if done.swap(true, Ordering::Relaxed) {
             vector.set_size(0)?;
@@ -95,6 +85,25 @@ impl TableFunctionCallbacks for SingleRow {
         vector.set_size(1)?;
         vector.writer()?.set(0, &self.0)?;
         Ok(DataSourceResult::Implicit)
+    }
+}
+
+impl DataSourceInitGlobalCallbacks for SingleRow {
+    fn init_global(
+        &self,
+        _context: &Context,
+        _input: DataSourceInitGlobalInput<'_, Self>,
+    ) -> duckdb_neo::Result<AtomicBool> {
+        Ok(AtomicBool::new(false))
+    }
+}
+
+impl TableFunctionCallbacks for SingleRow {
+    fn bind(&self, _context: &Context, input: TableBindInput<'_>) -> duckdb_neo::Result<()> {
+        for (name, logical_type) in input.expected_columns()? {
+            input.add_result_column(name, &logical_type)?;
+        }
+        Ok(())
     }
 }
 

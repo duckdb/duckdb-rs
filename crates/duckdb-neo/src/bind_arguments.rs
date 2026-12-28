@@ -184,15 +184,14 @@ mod tests {
         DuckDBType, Parameters,
         connection::{Connection, Context},
         data_chunk::{DataChunk, VectorCollection},
+        data_source::{DataSourceBuilder, DataSourceCallbacks, DataSourceExecInput, DataSourceResult},
         enums::FunctionProperty,
         environment::{Environment, StorageLocation},
         logical_type::LogicalTypeID,
         pragma_function::{PragmaFunctionBuilder, PragmaQueryCallbacks, PragmaQueryInput},
         scalar::{ScalarBindCallbacks, ScalarBindInput, ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
         signature::{FunctionParameter, FunctionParameterKind, SignatureBuilder},
-        table_function::{
-            DataSourceResult, TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks,
-        },
+        table_function::{TableBindInput, TableFunctionBuilder, TableFunctionCallbacks},
         vector::{Unknown, Vector},
     };
 
@@ -320,26 +319,28 @@ mod tests {
 
     struct TableProbe(Snapshots);
 
-    impl TableFunctionCallbacks for TableProbe {
+    impl DataSourceCallbacks for TableProbe {
         type BindData = ();
         type GlobalState = ();
         type LocalState = ();
 
+        fn exec(
+            &self,
+            _: &Context,
+            _input: DataSourceExecInput<'_, Self>,
+            _: Option<&mut ()>,
+            _: &mut DataChunk<'_>,
+        ) -> Result<DataSourceResult> {
+            Ok(DataSourceResult::Implicit)
+        }
+    }
+
+    impl TableFunctionCallbacks for TableProbe {
         fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<()> {
             let arguments = input.arguments();
             self.0.lock().unwrap().push(snapshot(arguments)?);
             input.add_result_column("x", &i32::logical_type(context)?)?;
             Ok(())
-        }
-
-        fn exec(
-            &self,
-            _: &Context,
-            _input: TableExecInput<'_, Self>,
-            _: Option<&mut ()>,
-            _: &mut DataChunk<'_>,
-        ) -> Result<DataSourceResult> {
-            Ok(DataSourceResult::Implicit)
         }
     }
 
@@ -398,7 +399,12 @@ mod tests {
     fn table_function_arguments_of_every_kind() -> Result<()> {
         let (_env, conn) = connect()?;
         let snapshots = Snapshots::default();
-        TableFunctionBuilder::new("probe", all_kinds(), TableProbe(snapshots.clone())).register(&conn)?;
+        TableFunctionBuilder::new(
+            "probe",
+            all_kinds(),
+            DataSourceBuilder::new(TableProbe(snapshots.clone())),
+        )
+        .register(&conn)?;
 
         conn.execute(
             format!("SELECT * FROM probe{}", all_kinds_call(KWARGS, "=")),

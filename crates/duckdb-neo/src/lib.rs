@@ -58,6 +58,7 @@ pub mod crypto;
 pub mod custom_option;
 pub mod custom_type;
 pub mod data_chunk;
+pub mod data_source;
 pub mod description;
 pub mod enums;
 pub mod environment;

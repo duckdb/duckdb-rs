@@ -20,17 +20,18 @@ use duckdb_neo::{
     column_data_collection::ColumnDataCollection,
     connection::{Connection, Context},
     copy_function::{
-        CopyFromBuilder, CopyFunctionBuilder, CopyToBatchInput, CopyToBindInput, CopyToBuilder, CopyToFinalizeInput,
-        CopyToFlushInput, CopyToFunctionCallbacks, CopyToInitInput,
+        CopyDataSourceBuilder, CopyFromBuilder, CopyFunctionBuilder, CopyToBatchInput, CopyToBindInput, CopyToBuilder,
+        CopyToFinalizeInput, CopyToFlushInput, CopyToFunctionCallbacks, CopyToInitInput,
     },
     data_chunk::DataChunk,
+    data_source::{
+        DataSourceCallbacks, DataSourceExecInput, DataSourceInitGlobalCallbacks, DataSourceInitGlobalInput,
+        DataSourceInitLocalCallbacks, DataSourceInitLocalInput, DataSourceResult,
+    },
     file::{File, FileBuilder, FileSystem},
     logical_type::{LogicalType, LogicalTypeID},
     signature::{FunctionParameter, SignatureBuilder},
-    table_function::{
-        DataSourceResult, TableBindInput, TableExecInput, TableFunctionCallbacks, TableInitGlobalInput,
-        TableInitLocalInput,
-    },
+    table_function::{TableBindInput, TableFunctionCallbacks},
     types::UncheckedString,
     vector::{NativeElement, VectorReader, WritableNativeElement},
 };
@@ -128,9 +129,10 @@ pub fn register(conn: &Connection) -> Result<()> {
     CopyFunctionBuilder::with_to_and_from(
         "base56",
         CopyToBuilder::new().with_fallback_extension("b56"),
-        CopyFromBuilder::for_copy(
+        CopyFromBuilder::new(
             "read_base56",
             SignatureBuilder::new().param(FunctionParameter::new::<String>("path")),
+            CopyDataSourceBuilder::default().with_init_global().with_init_local(),
         ),
         Base56,
     )
@@ -315,32 +317,42 @@ pub struct Base56Batch {
     bytes: Vec<u8>,
 }
 
-impl TableFunctionCallbacks for Base56 {
+impl DataSourceCallbacks for Base56 {
     type BindData = (String, Vec<Column>);
     type LocalState = Base56Batch;
     type GlobalState = Base56Reader;
 
-    fn bind(&self, _context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
-        let file_path = input.arguments().arg(0)?.resolved_value::<String>()?.flatten();
-        let file_path = file_path.ok_or_else(|| Error::invalid_input("base56 needs a file path"))?;
-        let expected = input.expected_columns()?;
-        if expected.is_empty() {
-            return Err(Error::invalid_input("base56 files can only be read with COPY ... FROM"));
-        }
-
-        let mut columns = Vec::with_capacity(expected.len());
-        for (name, logical_type) in &expected {
-            columns.push(Column::from_logical_type(logical_type)?);
-            input.add_result_column(name, logical_type)?;
-        }
-        Ok((file_path, columns))
-    }
-
-    fn init_global_state(
+    fn exec(
         &self,
-        context: &Context,
-        input: TableInitGlobalInput<'_, Self>,
-    ) -> Result<Option<Self::GlobalState>> {
+        _context: &Context,
+        input: DataSourceExecInput<'_, Self>,
+        batch: Option<&mut Self::LocalState>,
+        output: &mut DataChunk<'_>,
+    ) -> Result<DataSourceResult> {
+        let (_, columns) = input.bind_data()?;
+        let reader = input.global_state()?;
+        let reader = reader.expect("init_global sets the reader");
+        let batch = batch.expect("init_local sets the batch");
+        let rows = claim_rows(reader, output.capacity()?, columns.len(), &mut batch.fields)?;
+
+        for (index, column) in columns.iter().enumerate() {
+            let fields = batch.fields.iter().skip(index).step_by(columns.len());
+            let fields = fields.map(|range| &reader.data[range.clone()]);
+            let (output, bytes) = (&mut *output, &mut batch.bytes);
+            match column {
+                Column::Boolean => decode_column::<bool>(output, index, rows, fields, bytes)?,
+                Column::Integer => decode_column::<i32>(output, index, rows, fields, bytes)?,
+                Column::BigInt => decode_column::<i64>(output, index, rows, fields, bytes)?,
+                Column::Double => decode_column::<f64>(output, index, rows, fields, bytes)?,
+                Column::Varchar => decode_strings(output, index, rows, fields, bytes)?,
+            }
+        }
+        Ok(DataSourceResult::Implicit)
+    }
+}
+
+impl DataSourceInitGlobalCallbacks for Base56 {
+    fn init_global(&self, context: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<Self::GlobalState> {
         let (file_path, columns) = input.bind_data()?;
         let fs = FileSystem::new(context)?;
         let file = FileBuilder::new(&fs, file_path)?.read().open()?;
@@ -360,43 +372,31 @@ impl TableFunctionCallbacks for Base56 {
             next_row: AtomicUsize::new(expected.len()),
             data,
         };
-        Ok(Some(reader))
+        Ok(reader)
     }
+}
 
-    fn init_local_state(
-        &self,
-        _context: &Context,
-        _input: TableInitLocalInput<'_, Self>,
-    ) -> Result<Option<Self::LocalState>> {
-        Ok(Some(Base56Batch::default()))
+impl DataSourceInitLocalCallbacks for Base56 {
+    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> Result<Self::LocalState> {
+        Ok(Base56Batch::default())
     }
+}
 
-    fn exec(
-        &self,
-        _context: &Context,
-        input: TableExecInput<'_, Self>,
-        batch: Option<&mut Self::LocalState>,
-        output: &mut DataChunk<'_>,
-    ) -> Result<DataSourceResult> {
-        let (_, columns) = input.bind_data()?;
-        let reader = input.global_state()?;
-        let reader = reader.expect("init_global_state sets the reader");
-        let batch = batch.expect("init_local_state sets the batch");
-        let rows = claim_rows(reader, output.capacity()?, columns.len(), &mut batch.fields)?;
-
-        for (index, column) in columns.iter().enumerate() {
-            let fields = batch.fields.iter().skip(index).step_by(columns.len());
-            let fields = fields.map(|range| &reader.data[range.clone()]);
-            let (output, bytes) = (&mut *output, &mut batch.bytes);
-            match column {
-                Column::Boolean => decode_column::<bool>(output, index, rows, fields, bytes)?,
-                Column::Integer => decode_column::<i32>(output, index, rows, fields, bytes)?,
-                Column::BigInt => decode_column::<i64>(output, index, rows, fields, bytes)?,
-                Column::Double => decode_column::<f64>(output, index, rows, fields, bytes)?,
-                Column::Varchar => decode_strings(output, index, rows, fields, bytes)?,
-            }
+impl TableFunctionCallbacks for Base56 {
+    fn bind(&self, _context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
+        let file_path = input.arguments().arg(0)?.resolved_value::<String>()?.flatten();
+        let file_path = file_path.ok_or_else(|| Error::invalid_input("base56 needs a file path"))?;
+        let expected = input.expected_columns()?;
+        if expected.is_empty() {
+            return Err(Error::invalid_input("base56 files can only be read with COPY ... FROM"));
         }
-        Ok(DataSourceResult::Implicit)
+
+        let mut columns = Vec::with_capacity(expected.len());
+        for (name, logical_type) in &expected {
+            columns.push(Column::from_logical_type(logical_type)?);
+            input.add_result_column(name, logical_type)?;
+        }
+        Ok((file_path, columns))
     }
 }
 

@@ -1,10 +1,10 @@
-use std::marker::PhantomData;
-
-use super::{TableFunctionBuilder, TableFunctionCallbacks, info::table_input_accessors};
+use super::{TableFunctionBuilder, TableFunctionCallbacks};
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
-    check_api_call, ffi,
+    check_api_call,
+    data_source::info::scan_input,
+    ffi,
 };
 
 /// Describes a table function's scan in query plans, e.g. for `EXPLAIN` and the profiler.
@@ -18,18 +18,12 @@ pub trait TableToStringCallbacks: TableFunctionCallbacks {
     fn table_to_string(&self, input: TableToStringInput<'_, Self>) -> Result<()>;
 }
 
-/// What [`TableToStringCallbacks::table_to_string`] works with, valid for the callback.
-#[derive(Debug)]
-pub struct TableToStringInput<'a, T: ?Sized> {
-    info: ffi::duckdb_v2_table_function_to_string_info_handle,
-    lifetime: PhantomData<&'a ()>,
-    callbacks: PhantomData<fn(&T)>,
+scan_input! {
+    /// What [`TableToStringCallbacks::table_to_string`] works with, valid for the callback.
+    pub struct TableToStringInput<'a, T>(ffi::duckdb_v2_table_function_to_string_info_handle) {
+        bind_data = ffi::duckdb_v2_table_function_to_string_get_bind_data,
+    }
 }
-
-table_input_accessors!(
-    TableToStringInput,
-    bind_data = ffi::duckdb_v2_table_function_to_string_get_bind_data,
-);
 
 impl<T: ?Sized> TableToStringInput<'_, T> {
     /// Report a pair the plan shows for the scan; setting a key again replaces its value in place.
@@ -46,7 +40,7 @@ impl<T: ?Sized> TableToStringInput<'_, T> {
     }
 }
 
-impl<T: TableToStringCallbacks> TableFunctionBuilder<T> {
+impl<T: TableToStringCallbacks, I> TableFunctionBuilder<T, I> {
     /// Describe the scan in query plans through [`TableToStringCallbacks`].
     pub fn with_to_string(mut self) -> Self {
         self.callbacks.to_string = callback_trampoline! {
@@ -63,11 +57,7 @@ fn to_string_callback<T: TableToStringCallbacks>(
     info: ffi::duckdb_v2_table_function_to_string_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_to_string_get_user_data, info)?;
-    let input = TableToStringInput {
-        info,
-        lifetime: PhantomData,
-        callbacks: PhantomData,
-    };
+    let input = TableToStringInput::new(info);
 
     T::table_to_string(user_data, input)
 }

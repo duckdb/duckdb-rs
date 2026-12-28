@@ -1,11 +1,10 @@
-use std::marker::PhantomData;
-
-use super::{TableFunctionBuilder, TableFunctionCallbacks, info::table_input_accessors};
+use super::{TableFunctionBuilder, TableFunctionCallbacks};
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
     check_api_call,
     connection::Context,
+    data_source::info::scan_input,
     ffi,
     raw::RawExt,
     value::Value,
@@ -25,18 +24,12 @@ pub trait TableGetBindInfoCallbacks: TableFunctionCallbacks {
     fn bind_info(&self, context: &Context, input: TableGetBindInfoInput<'_, Self>) -> Result<()>;
 }
 
-/// What [`TableGetBindInfoCallbacks::bind_info`] works with, valid for the callback.
-#[derive(Debug)]
-pub struct TableGetBindInfoInput<'a, T: ?Sized> {
-    info: ffi::duckdb_v2_table_function_get_bind_info_info_handle,
-    lifetime: PhantomData<&'a ()>,
-    callbacks: PhantomData<fn(&T)>,
+scan_input! {
+    /// What [`TableGetBindInfoCallbacks::bind_info`] works with, valid for the callback.
+    pub struct TableGetBindInfoInput<'a, T>(ffi::duckdb_v2_table_function_get_bind_info_info_handle) {
+        bind_data = ffi::duckdb_v2_table_function_get_bind_info_get_bind_data,
+    }
 }
-
-table_input_accessors!(
-    TableGetBindInfoInput,
-    bind_data = ffi::duckdb_v2_table_function_get_bind_info_get_bind_data,
-);
 
 impl<'a, T: ?Sized> TableGetBindInfoInput<'a, T> {
     /// Assign an `INTEGER` field ID or `VARCHAR` name to a result column or nested field.
@@ -68,7 +61,7 @@ impl<'a, T: ?Sized> TableGetBindInfoInput<'a, T> {
     }
 }
 
-impl<T: TableGetBindInfoCallbacks> TableFunctionBuilder<T> {
+impl<T: TableGetBindInfoCallbacks, I> TableFunctionBuilder<T, I> {
     /// Enable column identifiers and reader metadata through [`TableGetBindInfoCallbacks`].
     /// Without this callback, multi-file readers match columns by name only.
     pub fn with_get_bind_info(mut self) -> Self {
@@ -86,11 +79,7 @@ fn get_bind_info_callback<T: TableGetBindInfoCallbacks>(
     info: ffi::duckdb_v2_table_function_get_bind_info_info_handle,
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_table_function_get_bind_info_get_user_data, info)?;
-    let input = TableGetBindInfoInput {
-        info,
-        lifetime: PhantomData,
-        callbacks: PhantomData,
-    };
+    let input = TableGetBindInfoInput::new(info);
 
     T::bind_info(user_data, context, input)
 }
