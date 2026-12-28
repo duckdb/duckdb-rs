@@ -196,7 +196,8 @@ mod tests {
         expression::ExpressionType,
         signature::SignatureBuilder,
         table_function::{
-            TableBindInput, TableExecInput, TableFilterPushdownInput, TableFunctionBuilder, TableFunctionCallbacks,
+            DataSourceResult, TableBindInput, TableExecInput, TableFilterPushdownInput, TableFunctionBuilder,
+            TableFunctionCallbacks,
         },
     };
 
@@ -229,12 +230,12 @@ mod tests {
             _input: TableExecInput<'_, Self>,
             _local_state: Option<&mut Self::LocalState>,
             output: &mut DataChunk<'_>,
-        ) -> crate::Result<()> {
+        ) -> crate::Result<DataSourceResult> {
             let mut vec = output.get_vector_at_mut::<i32>(0)?;
 
             vec.set_size(0)?;
 
-            Ok(())
+            Ok(DataSourceResult::Implicit)
         }
     }
 

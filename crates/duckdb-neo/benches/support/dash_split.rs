@@ -9,8 +9,8 @@ use duckdb_neo::{
     data_chunk::DataChunk,
     signature::{FunctionParameter, SignatureBuilder},
     table_function::{
-        TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks, TableInitGlobalInput,
-        TableInitLocalInput,
+        DataSourceResult, TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks,
+        TableInitGlobalInput, TableInitLocalInput,
     },
     types::UncheckedString,
 };
@@ -87,7 +87,7 @@ impl TableFunctionCallbacks for DashSplit {
         info: TableExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
         output: &mut DataChunk<'_>,
-    ) -> Result<()> {
+    ) -> Result<DataSourceResult> {
         let bind_data = info.bind_data()?;
         let global_state = info.global_state()?;
         let scan = global_state.expect("init_global_state sets the scan");
@@ -140,7 +140,7 @@ impl TableFunctionCallbacks for DashSplit {
                 }
             }
         }
-        Ok(())
+        Ok(DataSourceResult::Implicit)
     }
 }
 

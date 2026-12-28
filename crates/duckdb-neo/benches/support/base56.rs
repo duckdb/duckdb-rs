@@ -28,7 +28,8 @@ use duckdb_neo::{
     logical_type::{LogicalType, LogicalTypeID},
     signature::{FunctionParameter, SignatureBuilder},
     table_function::{
-        TableBindInput, TableExecInput, TableFunctionCallbacks, TableInitGlobalInput, TableInitLocalInput,
+        DataSourceResult, TableBindInput, TableExecInput, TableFunctionCallbacks, TableInitGlobalInput,
+        TableInitLocalInput,
     },
     types::UncheckedString,
     vector::{NativeElement, VectorReader, WritableNativeElement},
@@ -376,7 +377,7 @@ impl TableFunctionCallbacks for Base56 {
         input: TableExecInput<'_, Self>,
         batch: Option<&mut Self::LocalState>,
         output: &mut DataChunk<'_>,
-    ) -> Result<()> {
+    ) -> Result<DataSourceResult> {
         let (_, columns) = input.bind_data()?;
         let reader = input.global_state()?;
         let reader = reader.expect("init_global_state sets the reader");
@@ -395,7 +396,7 @@ impl TableFunctionCallbacks for Base56 {
                 Column::Varchar => decode_strings(output, index, rows, fields, bytes)?,
             }
         }
-        Ok(())
+        Ok(DataSourceResult::Implicit)
     }
 }
 

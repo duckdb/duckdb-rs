@@ -19,7 +19,7 @@ pub use file_size::{CopyToFileSizeCallbacks, CopyToFileSizeInput};
 pub use finalize::CopyToFinalizeInput;
 pub use flush::CopyToFlushInput;
 pub use init::CopyToInitInput;
-pub use statistics::{CopyToStatistics, CopyToStatisticsCallbacks, CopyToStatisticsInput};
+pub use statistics::{CopyToStatisticsCallbacks, CopyToStatisticsInput, CopyToStatisticsOutput};
 
 use crate::{Result, column_data_collection::ColumnDataCollection, connection::Context};
 

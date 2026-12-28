@@ -18,9 +18,9 @@ use crate::{
     multi_file::MultiFileFunctionBuilder,
     signature::{FunctionParameter, SignatureBuilder},
     table_function::{
-        TableBindInput, TableClaimBatchCallbacks, TableClaimBatchInput, TableExecInput, TableFunctionBuilder,
-        TableFunctionCallbacks, TableGetBindInfoCallbacks, TableGetBindInfoInput, TableInitGlobalInput,
-        TableInitLocalInput,
+        DataSourceResult, TableBindInput, TableClaimBatchCallbacks, TableClaimBatchInput, TableExecInput,
+        TableFunctionBuilder, TableFunctionCallbacks, TableGetBindInfoCallbacks, TableGetBindInfoInput,
+        TableInitGlobalInput, TableInitLocalInput,
     },
 };
 
@@ -109,11 +109,11 @@ impl TableFunctionCallbacks for KvReader {
         input: TableExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
         output: &mut DataChunk<'_>,
-    ) -> Result<()> {
+    ) -> Result<DataSourceResult> {
         let bind_data = input.bind_data()?;
         // A batch is produced in one go; the empty chunk after it ends the batch.
         let Some(batch) = local_state.unwrap().take() else {
-            return Ok(());
+            return Ok(DataSourceResult::Implicit);
         };
 
         for index in 0..input.column_count()? {
@@ -128,7 +128,7 @@ impl TableFunctionCallbacks for KvReader {
             }
         }
 
-        Ok(())
+        Ok(DataSourceResult::Implicit)
     }
 }
 

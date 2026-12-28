@@ -21,7 +21,7 @@ pub use from::CopyFromBuilder;
 pub use to::{
     CopyToBatchInput, CopyToBatchSizeInput, CopyToBindInput, CopyToBuilder, CopyToFileSizeCallbacks,
     CopyToFileSizeInput, CopyToFinalizeInput, CopyToFlushInput, CopyToFunctionCallbacks, CopyToInitInput,
-    CopyToStatistics, CopyToStatisticsCallbacks, CopyToStatisticsInput,
+    CopyToStatisticsCallbacks, CopyToStatisticsInput, CopyToStatisticsOutput,
 };
 
 #[cfg(test)]
