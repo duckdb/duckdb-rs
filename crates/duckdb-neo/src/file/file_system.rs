@@ -10,7 +10,7 @@ use crate::{
     error::Error,
     ffi,
     ffi_str::DuckDBStr,
-    file::{FileListing, FileMetadata},
+    file::{FileListing, FileStats},
     links::{FileSystemLink, InstanceKeepAlive, KeepAlive},
     raw::RawExt,
 };
@@ -174,6 +174,7 @@ impl<'link> FileSystem<'link> {
         items.into_iter().map(P::Owned::from_path_bytes).collect()
     }
 
+    /// Create a directory and any missing parents; an existing directory is not an error.
     pub fn mkdir<P: FilePath + ?Sized>(&self, path: &P) -> Result<()> {
         let path = path.path_bytes()?;
 
@@ -185,6 +186,8 @@ impl<'link> FileSystem<'link> {
         )
     }
 
+    /// List the files and directories directly inside a directory, by name relative to it.
+    /// A missing directory is an error, except on file systems without directories, where it is empty.
     pub fn list_directory<P: FilePath + ?Sized>(&self, path: &P) -> Result<FileListing> {
         let path = path.path_bytes()?;
 
@@ -198,6 +201,8 @@ impl<'link> FileSystem<'link> {
         .map(|handle| FileListing { handle })
     }
 
+    /// Remove a directory and everything inside it.
+    /// A missing directory is an error, except on file systems without directories.
     pub fn rmdir<P: FilePath + ?Sized>(&self, path: &P) -> Result<()> {
         let path = path.path_bytes()?;
 
@@ -209,7 +214,8 @@ impl<'link> FileSystem<'link> {
         )
     }
 
-    pub fn stat<P: FilePath + ?Sized>(&self, path: &P) -> Result<Option<FileMetadata>> {
+    /// Look up a file or directory without opening it, returning `None` if nothing exists at `path`.
+    pub fn stat<P: FilePath + ?Sized>(&self, path: &P) -> Result<Option<FileStats>> {
         let path = path.path_bytes()?;
 
         check_api_call!(
@@ -220,6 +226,6 @@ impl<'link> FileSystem<'link> {
             RET,
             RET_2
         )
-        .map(|(handle, exists)| if exists { Some(FileMetadata { handle }) } else { None })
+        .map(|(handle, exists)| if exists { Some(FileStats { handle }) } else { None })
     }
 }

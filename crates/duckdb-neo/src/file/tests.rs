@@ -1,9 +1,13 @@
 use std::path::{Path, PathBuf};
 
 use crate::{
-    Parameters,
+    Parameters, ToValue, check_api_call,
+    enums::FileType,
     environment::{Environment, StorageLocation},
-    file::{FileBuilder, FileSystem},
+    error::DuckDBError,
+    ffi,
+    file::{FileBuilder, FileStats, FileSystem},
+    raw::RawExt,
 };
 
 #[test]
@@ -223,8 +227,6 @@ fn test_file_system_paths() -> crate::Result<()> {
 
 #[test]
 fn test_file_open_modes_and_hints() -> crate::Result<()> {
-    use crate::ToValue;
-
     let env = Environment::new()?;
     let instance = env.open(StorageLocation::InMemory)?;
     let conn = instance.connect()?;
@@ -255,6 +257,140 @@ fn test_file_open_modes_and_hints() -> crate::Result<()> {
     assert!(file.read_at(6, 1).is_err());
     file.seek(6)?;
     assert!(file.read(1)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn test_file_stat_and_truncate() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let instance = env.open(StorageLocation::InMemory)?;
+    let fs = FileSystem::new(&instance)?;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("stat.txt");
+
+    let file = FileBuilder::new(&fs, &path)?.read().write().create().open()?;
+    assert_eq!(file.stat()?.size()?, Some(0));
+    file.write(b"DuckDB")?;
+
+    let stats = file.stat()?;
+    assert_eq!(stats.file_type()?, FileType::Regular);
+    assert_eq!(stats.size()?, Some(6));
+    assert!(stats.last_modified()?.is_some());
+
+    file.truncate(4)?;
+    assert_eq!(file.size()?, 4);
+    assert_eq!(file.stat()?.size()?, Some(4));
+    assert_eq!(file.read_at(0, 4)?, b"Duck");
+    assert!(file.read_at(0, 5).is_err());
+    file.close()?;
+    assert_eq!(std::fs::read(&path).unwrap(), b"Duck");
+
+    let read_only = FileBuilder::new(&fs, &path)?.read().open()?;
+    assert!(read_only.truncate(0).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"Duck");
+    Ok(())
+}
+
+#[test]
+fn test_file_abort_removes_exclusively_created_file() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let instance = env.open(StorageLocation::InMemory)?;
+    let fs = FileSystem::new(&instance)?;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("abort.txt");
+    let create = || -> crate::Result<_> {
+        let file = FileBuilder::new(&fs, &path)?.write().exclusive_create().open()?;
+        file.write(b"partial")?;
+        Ok(file)
+    };
+
+    create()?.abort()?;
+    assert!(!path.exists());
+
+    create()?.close()?;
+    assert_eq!(std::fs::read(&path).unwrap(), b"partial");
+    Ok(())
+}
+
+#[test]
+fn test_file_system_stat() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let instance = env.open(StorageLocation::InMemory)?;
+    let fs = FileSystem::new(&instance)?;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("stat.txt");
+
+    assert!(fs.stat(&path)?.is_none());
+
+    std::fs::write(&path, b"DuckDB").unwrap();
+    let stats = fs.stat(&path)?.expect("file exists");
+    assert_eq!(stats.file_type()?, FileType::Regular);
+    assert_eq!(stats.size()?, Some(6));
+    assert!(stats.last_modified()?.is_some());
+
+    let stats = fs.stat(dir.path())?.expect("directory exists");
+    assert_eq!(stats.file_type()?, FileType::Directory);
+    Ok(())
+}
+
+#[test]
+fn test_file_system_directories() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let instance = env.open(StorageLocation::InMemory)?;
+    let fs = FileSystem::new(&instance)?;
+    let dir = tempfile::tempdir().unwrap();
+    let parent = dir.path().join("parent");
+    let nested = parent.join("nested");
+
+    fs.mkdir(&nested)?;
+    assert!(nested.is_dir());
+    fs.mkdir(&nested)?;
+    std::fs::write(parent.join("a.txt"), b"a").unwrap();
+    std::fs::write(nested.join("b.txt"), b"b").unwrap();
+
+    // Only direct children: `a.txt` and `nested`.
+    let listing = fs.list_directory(&parent)?;
+    let view = check_api_call!(ffi::duckdb_v2_file_listing_as_view, listing.raw(), RET)?;
+    let count = check_api_call!(ffi::duckdb_v2_file_listing_view_get_entry_count, view, RET)?;
+    assert_eq!(count, 2);
+
+    fs.rmdir(&parent)?;
+    assert!(!parent.exists());
+    assert_eq!(fs.rmdir(&parent).unwrap_err().code, DuckDBError::IoFileNotFound);
+    assert_eq!(
+        fs.list_directory(&parent).unwrap_err().code,
+        DuckDBError::IoFileNotFound
+    );
+    Ok(())
+}
+
+#[test]
+fn test_file_stats_fields() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+
+    let mut stats = FileStats::new()?;
+    assert_eq!(stats.file_type()?, FileType::Regular);
+    assert_eq!(stats.size()?, None);
+    assert_eq!(stats.last_modified()?, None);
+    assert_eq!(stats.version_tag()?, None);
+    assert!(stats.value("generation")?.is_none());
+
+    stats.set_type(FileType::Directory)?;
+    stats.set_size(6)?;
+    stats.set_last_modified(1_000_000)?;
+    stats.set_version_tag("v1")?;
+    stats.set_value("generation", &42_i32.value(&conn)?)?;
+
+    let mut copy = FileStats::new()?;
+    copy.copy(&stats.as_view()?)?;
+    drop(stats);
+    assert_eq!(copy.file_type()?, FileType::Directory);
+    assert_eq!(copy.size()?, Some(6));
+    assert_eq!(copy.last_modified()?, Some(1_000_000));
+    assert_eq!(copy.version_tag()?, Some("v1"));
+    let generation = copy.value("generation")?.expect("value was set");
+    assert_eq!(generation.get::<i32>()?, Some(42));
     Ok(())
 }
 

@@ -6,11 +6,11 @@ use crate::{Result, error::Error};
 
 #[allow(clippy::module_inception)]
 mod file;
-mod file_metadata;
+mod file_stats;
 mod file_system;
 
 pub use file::{File, FileBuilder};
-pub use file_metadata::{FileListing, FileMetadata, FileMetadataView};
+pub use file_stats::{FileListing, FileStats, FileStatsView};
 pub use file_system::FileSystem;
 
 mod sealed {

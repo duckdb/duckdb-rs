@@ -4,7 +4,7 @@ use super::{
     VirtualFileSystemBuilder, VirtualFileSystemCallbacks,
     info::{VFSInfo, path_str, vfs_input},
 };
-use crate::{Result, builder_helpers::callback_trampoline, ffi, file::FileMetadata};
+use crate::{Result, builder_helpers::callback_trampoline, ffi, file::FileStats};
 
 /// Looks up paths without opening them. Enable it with [`VirtualFileSystemBuilder::with_stat`].
 ///
@@ -12,7 +12,7 @@ use crate::{Result, builder_helpers::callback_trampoline, ffi, file::FileMetadat
 pub trait VirtualFileSystemStatCallback: VirtualFileSystemCallbacks {
     /// What is known about the path, or `None` when it does not exist. Set the type of a directory;
     /// a path without a type is a regular file.
-    fn stat(&self, input: VFSStatInput<'_>) -> Result<Option<FileMetadata>>;
+    fn stat(&self, input: VFSStatInput<'_>) -> Result<Option<FileStats>>;
 }
 
 vfs_input! {

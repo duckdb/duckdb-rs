@@ -13,7 +13,7 @@ use crate::{
     enums::{FileFlag, FileType},
     environment::{Environment, StorageLocation},
     error::DuckDBError,
-    file::{FileBuilder, FileListing, FileMetadata, FileSystem},
+    file::{FileBuilder, FileListing, FileStats, FileSystem},
     raw::RawExt,
 };
 
@@ -69,8 +69,8 @@ fn not_found(path: &str) -> Error {
     }
 }
 
-fn sized(size: usize) -> Result<FileMetadata> {
-    let mut metadata = FileMetadata::new()?;
+fn sized(size: usize) -> Result<FileStats> {
+    let mut metadata = FileStats::new()?;
     metadata.set_size(size)?;
     Ok(metadata)
 }
@@ -177,7 +177,7 @@ impl VirtualFileSystemAbortCallback for MemFs {
 }
 
 impl VirtualFileSystemFileStatCallback for MemFs {
-    fn file_stat(&self, _input: VFSFileStatInput<'_>, file: &MemFile) -> Result<FileMetadata> {
+    fn file_stat(&self, _input: VFSFileStatInput<'_>, file: &MemFile) -> Result<FileStats> {
         sized(self.0.files().contents[&file.path].len())
     }
 }
@@ -192,13 +192,13 @@ impl VirtualFileSystemTruncateCallback for MemFs {
 }
 
 impl VirtualFileSystemStatCallback for MemFs {
-    fn stat(&self, input: VFSStatInput<'_>) -> Result<Option<FileMetadata>> {
+    fn stat(&self, input: VFSStatInput<'_>) -> Result<Option<FileStats>> {
         let files = self.0.files();
         if let Some(data) = files.contents.get(input.path()) {
             return sized(data.len()).map(Some);
         }
         if files.directories.contains(input.path()) {
-            let mut metadata = FileMetadata::new()?;
+            let mut metadata = FileStats::new()?;
             metadata.set_type(FileType::Directory)?;
             return Ok(Some(metadata));
         }
@@ -622,7 +622,7 @@ impl VirtualFileSystemCallbacks for Overlay {
     fn file_open(&self, input: VFSFileOpenInput<'_>) -> Result<OpenedFile<Self::File>> {
         let path = input.path().replace("over://", "mem://");
         let file = FileBuilder::new(&input.file_system()?, &path)?.read().open()?;
-        let mut metadata = FileMetadata::new()?;
+        let mut metadata = FileStats::new()?;
         metadata.copy(&input.metadata())?;
         metadata.set_size(file.size()? as usize)?;
         Ok(OpenedFile::new(Mutex::new(file)).metadata(metadata))

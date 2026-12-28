@@ -1,6 +1,6 @@
 use duckdb_loadable_macros::{AsRaw, DropHandle};
 
-use super::{FileMetadata, FilePath, FileSystem};
+use super::{FilePath, FileStats, FileSystem};
 use crate::{
     Result, check_api_call,
     error::{DuckDBError, Error},
@@ -169,6 +169,10 @@ impl File {
         check_api_call!(ffi::duckdb_v2_file_close, self.raw())
     }
 
+    /// Abandon a partly written file. Closing or dropping it instead would publish what was written.
+    ///
+    /// A local file created with [`exclusive_create`](FileBuilder::exclusive_create) is removed, and an object
+    /// store drops the upload. Other files are closed as usual and may be left partly written.
     pub fn abort(self) -> Result<()> {
         check_api_call!(ffi::duckdb_v2_file_abort, self.raw())
     }
@@ -238,10 +242,13 @@ impl File {
         check_api_call!(ffi::duckdb_v2_file_tell, self.raw(), RET)
     }
 
-    pub fn stat(&self) -> Result<FileMetadata> {
-        check_api_call!(ffi::duckdb_v2_file_stat, self.raw(), RET).map(|handle| FileMetadata { handle })
+    /// Return the file's current size and, when known, its modification time and version tag.
+    pub fn stat(&self) -> Result<FileStats> {
+        check_api_call!(ffi::duckdb_v2_file_stat, self.raw(), RET).map(|handle| FileStats { handle })
     }
 
+    /// Shrink the file to `size` bytes, which must not exceed its current size.
+    /// Requires write access, and fails if the file system cannot truncate.
     pub fn truncate(&self, size: usize) -> Result<()> {
         check_api_call!(ffi::duckdb_v2_file_truncate, self.raw(), size as u64,)
     }
