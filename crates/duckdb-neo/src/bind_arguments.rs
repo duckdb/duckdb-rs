@@ -184,7 +184,10 @@ mod tests {
         DuckDBType, Parameters,
         connection::{Connection, Context},
         data_chunk::{DataChunk, VectorCollection},
-        data_source::{DataSourceBuilder, DataSourceCallbacks, DataSourceExecInput, DataSourceResult},
+        data_source::{
+            DataSourceBuilder, DataSourceCallbacks, DataSourceExecInput, DataSourceInitGlobalInput,
+            DataSourceInitLocalInput, DataSourceResult,
+        },
         enums::FunctionProperty,
         environment::{Environment, StorageLocation},
         logical_type::LogicalTypeID,
@@ -324,11 +327,19 @@ mod tests {
         type GlobalState = ();
         type LocalState = ();
 
+        fn init_global(&self, _: &Context, _: DataSourceInitGlobalInput<'_, Self>) -> Result<()> {
+            Ok(())
+        }
+
+        fn init_local(&self, _: &Context, _: DataSourceInitLocalInput<'_, Self>) -> Result<()> {
+            Ok(())
+        }
+
         fn exec(
             &self,
             _: &Context,
             _input: DataSourceExecInput<'_, Self>,
-            _: Option<&mut ()>,
+            _: &mut (),
             _: &mut DataChunk<'_>,
         ) -> Result<DataSourceResult> {
             Ok(DataSourceResult::Implicit)

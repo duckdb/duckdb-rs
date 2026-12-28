@@ -12,8 +12,7 @@ use duckdb_neo::{
     copy_function::{CopyDataSourceBuilder, CopyFromBuilder, CopyFunctionBuilder},
     data_chunk::DataChunk,
     data_source::{
-        DataSourceCallbacks, DataSourceExecInput, DataSourceInitGlobalCallbacks, DataSourceInitGlobalInput,
-        DataSourceResult,
+        DataSourceCallbacks, DataSourceExecInput, DataSourceInitGlobalInput, DataSourceInitLocalInput, DataSourceResult,
     },
     environment::{Environment, StorageLocation},
     extension::{Extension, register_static_extension},
@@ -52,7 +51,7 @@ fn entrypoint(extension: &Extension) -> duckdb_neo::Result<()> {
         CopyFromBuilder::new(
             "read_neo_static_rows",
             SignatureBuilder::new().param(FunctionParameter::new::<String>("path")),
-            CopyDataSourceBuilder::default().with_init_global(),
+            CopyDataSourceBuilder::default(),
         ),
         SingleRow(42),
     )
@@ -69,14 +68,26 @@ impl DataSourceCallbacks for SingleRow {
     type LocalState = ();
     type GlobalState = AtomicBool;
 
+    fn init_global(
+        &self,
+        _context: &Context,
+        _input: DataSourceInitGlobalInput<'_, Self>,
+    ) -> duckdb_neo::Result<AtomicBool> {
+        Ok(AtomicBool::new(false))
+    }
+
+    fn init_local(&self, _: &Context, _: DataSourceInitLocalInput<'_, Self>) -> duckdb_neo::Result<()> {
+        Ok(())
+    }
+
     fn exec(
         &self,
         _context: &Context,
         input: DataSourceExecInput<'_, Self>,
-        _local_state: Option<&mut ()>,
+        _local_state: &mut (),
         output: &mut DataChunk<'_>,
     ) -> duckdb_neo::Result<DataSourceResult> {
-        let done = input.global_state()?.expect("init_global sets it");
+        let done = input.global_state()?;
         let mut vector = output.get_vector_at_mut::<i32>(0)?;
         if done.swap(true, Ordering::Relaxed) {
             vector.set_size(0)?;
@@ -85,16 +96,6 @@ impl DataSourceCallbacks for SingleRow {
         vector.set_size(1)?;
         vector.writer()?.set(0, &self.0)?;
         Ok(DataSourceResult::Implicit)
-    }
-}
-
-impl DataSourceInitGlobalCallbacks for SingleRow {
-    fn init_global(
-        &self,
-        _context: &Context,
-        _input: DataSourceInitGlobalInput<'_, Self>,
-    ) -> duckdb_neo::Result<AtomicBool> {
-        Ok(AtomicBool::new(false))
     }
 }
 

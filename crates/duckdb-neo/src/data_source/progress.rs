@@ -17,7 +17,7 @@ scan_input! {
     /// What [`DataSourceProgressCallbacks::progress`] works with, valid for the callback.
     pub struct DataSourceProgressInput<'a, T>(ffi::duckdb_v2_data_source_progress_info_handle) {
         bind_data = ffi::duckdb_v2_data_source_progress_get_bind_data,
-        global_state = ffi::duckdb_v2_data_source_progress_get_global_state,
+        optional_global_state = ffi::duckdb_v2_data_source_progress_get_global_state,
     }
 }
 

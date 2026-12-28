@@ -24,7 +24,7 @@ pub trait DataSourceClaimBatchCallbacks: DataSourceCallbacks {
         &self,
         context: &Context,
         input: DataSourceClaimBatchInput<'_, Self>,
-        local_state: Option<&mut Self::LocalState>,
+        local_state: &mut Self::LocalState,
     ) -> Result<bool>;
 }
 
@@ -54,7 +54,7 @@ fn claim_batch_callback<T: DataSourceClaimBatchCallbacks>(
 ) -> Result<()> {
     let user_data = get_callback_data!(&T, ffi::duckdb_v2_data_source_claim_batch_get_user_data, info)?;
     let local_state = get_callback_data!(
-        Option<&mut T::LocalState>,
+        &mut T::LocalState,
         ffi::duckdb_v2_data_source_claim_batch_get_local_state,
         info
     )?;

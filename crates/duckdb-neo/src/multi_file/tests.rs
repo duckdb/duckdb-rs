@@ -14,8 +14,7 @@ use crate::{
     data_chunk::DataChunk,
     data_source::{
         DataSourceBuilder, DataSourceCallbacks, DataSourceClaimBatchCallbacks, DataSourceClaimBatchInput,
-        DataSourceExecInput, DataSourceInitGlobalCallbacks, DataSourceInitGlobalInput, DataSourceInitLocalCallbacks,
-        DataSourceInitLocalInput, DataSourceResult,
+        DataSourceExecInput, DataSourceInitGlobalInput, DataSourceInitLocalInput, DataSourceResult,
     },
     environment::{Environment, StorageLocation},
     error::Error,
@@ -56,16 +55,28 @@ impl DataSourceCallbacks for KvReader {
     /// The rows of the batch this thread claimed, until exec produced them.
     type LocalState = Option<Range<usize>>;
 
+    fn init_global(
+        &self,
+        _context: &Context,
+        _input: DataSourceInitGlobalInput<'_, Self>,
+    ) -> Result<Self::GlobalState> {
+        Ok(AtomicUsize::new(0))
+    }
+
+    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> Result<Self::LocalState> {
+        Ok(None)
+    }
+
     fn exec(
         &self,
         _context: &Context,
         input: DataSourceExecInput<'_, Self>,
-        local_state: Option<&mut Self::LocalState>,
+        local_state: &mut Self::LocalState,
         output: &mut DataChunk<'_>,
     ) -> Result<DataSourceResult> {
         let bind_data = input.bind_data()?;
         // A batch is produced in one go; the empty chunk after it ends the batch.
-        let Some(batch) = local_state.unwrap().take() else {
+        let Some(batch) = local_state.take() else {
             return Ok(DataSourceResult::Implicit);
         };
 
@@ -82,22 +93,6 @@ impl DataSourceCallbacks for KvReader {
         }
 
         Ok(DataSourceResult::Implicit)
-    }
-}
-
-impl DataSourceInitGlobalCallbacks for KvReader {
-    fn init_global(
-        &self,
-        _context: &Context,
-        _input: DataSourceInitGlobalInput<'_, Self>,
-    ) -> Result<Self::GlobalState> {
-        Ok(AtomicUsize::new(0))
-    }
-}
-
-impl DataSourceInitLocalCallbacks for KvReader {
-    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> Result<Self::LocalState> {
-        Ok(None)
     }
 }
 
@@ -157,18 +152,17 @@ impl DataSourceClaimBatchCallbacks for KvReader {
         &self,
         _context: &Context,
         input: DataSourceClaimBatchInput<'_, Self>,
-        local_state: Option<&mut Self::LocalState>,
+        local_state: &mut Self::LocalState,
     ) -> Result<bool> {
         let bind_data = input.bind_data()?;
-        let global_state = input.global_state()?;
-        let batch = global_state.unwrap().fetch_add(1, Ordering::SeqCst);
+        let batch = input.global_state()?.fetch_add(1, Ordering::SeqCst);
         if batch >= bind_data.batch_count() {
             return Ok(false);
         }
 
         self.claimed_batches.fetch_add(1, Ordering::SeqCst);
         let start = batch * ROWS_PER_BATCH;
-        *local_state.unwrap() = Some(start..(start + ROWS_PER_BATCH).min(bind_data.rows.len()));
+        *local_state = Some(start..(start + ROWS_PER_BATCH).min(bind_data.rows.len()));
         Ok(true)
     }
 }
@@ -228,10 +222,7 @@ fn register_kv(conn: &Connection, reader: KvReader) -> Result<()> {
     TableFunctionBuilder::new(
         "read_kv_file",
         SignatureBuilder::new().param(FunctionParameter::new::<String>("file")),
-        DataSourceBuilder::new(reader)
-            .with_init_global()
-            .with_init_local()
-            .with_claim_batch(),
+        DataSourceBuilder::new(reader).with_claim_batch(),
     )
     // The multi-file scan asks each file for its columns in the order it maps them.
     .with_projection_pushdown(true)
@@ -357,9 +348,7 @@ fn test_multi_file_function_errors() -> Result<()> {
     TableFunctionBuilder::new(
         "read_kv_count",
         SignatureBuilder::new().param(FunctionParameter::new::<i32>("count")),
-        DataSourceBuilder::new(KvReader::default())
-            .with_init_global()
-            .with_init_local(),
+        DataSourceBuilder::new(KvReader::default()),
     )
     .register(&conn)?;
     let error = MultiFileFunctionBuilder::new("read_kv_counts", "read_kv_count")
@@ -380,9 +369,7 @@ fn test_multi_file_function_errors() -> Result<()> {
             DataSourceBuilder::new(KvReader {
                 extra_identifier: Some(extra_identifier),
                 ..KvReader::default()
-            })
-            .with_init_global()
-            .with_init_local(),
+            }),
         )
         .with_get_bind_info()
         .register(&conn)?;

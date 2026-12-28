@@ -53,12 +53,9 @@ impl ScanMetric {
 
 scan_input! {
     /// What [`DataSourceMetricsCallbacks::metrics`] works with, valid for the callback.
-    ///
-    /// [`global_state`](Self::global_state) is `None` when the scan was never
-    /// initialized or set no state.
     pub struct DataSourceMetricsInput<'a, T>(ffi::duckdb_v2_data_source_metrics_info_handle) {
         bind_data = ffi::duckdb_v2_data_source_metrics_get_bind_data,
-        global_state = ffi::duckdb_v2_data_source_metrics_get_global_state,
+        optional_global_state = ffi::duckdb_v2_data_source_metrics_get_global_state,
     }
 }
 

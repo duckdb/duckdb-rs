@@ -25,8 +25,7 @@ use duckdb_neo::{
     },
     data_chunk::DataChunk,
     data_source::{
-        DataSourceCallbacks, DataSourceExecInput, DataSourceInitGlobalCallbacks, DataSourceInitGlobalInput,
-        DataSourceInitLocalCallbacks, DataSourceInitLocalInput, DataSourceResult,
+        DataSourceCallbacks, DataSourceExecInput, DataSourceInitGlobalInput, DataSourceInitLocalInput, DataSourceResult,
     },
     file::{File, FileBuilder, FileSystem},
     logical_type::{LogicalType, LogicalTypeID},
@@ -132,7 +131,7 @@ pub fn register(conn: &Connection) -> Result<()> {
         CopyFromBuilder::new(
             "read_base56",
             SignatureBuilder::new().param(FunctionParameter::new::<String>("path")),
-            CopyDataSourceBuilder::default().with_init_global().with_init_local(),
+            CopyDataSourceBuilder::default(),
         ),
         Base56,
     )
@@ -322,36 +321,6 @@ impl DataSourceCallbacks for Base56 {
     type LocalState = Base56Batch;
     type GlobalState = Base56Reader;
 
-    fn exec(
-        &self,
-        _context: &Context,
-        input: DataSourceExecInput<'_, Self>,
-        batch: Option<&mut Self::LocalState>,
-        output: &mut DataChunk<'_>,
-    ) -> Result<DataSourceResult> {
-        let (_, columns) = input.bind_data()?;
-        let reader = input.global_state()?;
-        let reader = reader.expect("init_global sets the reader");
-        let batch = batch.expect("init_local sets the batch");
-        let rows = claim_rows(reader, output.capacity()?, columns.len(), &mut batch.fields)?;
-
-        for (index, column) in columns.iter().enumerate() {
-            let fields = batch.fields.iter().skip(index).step_by(columns.len());
-            let fields = fields.map(|range| &reader.data[range.clone()]);
-            let (output, bytes) = (&mut *output, &mut batch.bytes);
-            match column {
-                Column::Boolean => decode_column::<bool>(output, index, rows, fields, bytes)?,
-                Column::Integer => decode_column::<i32>(output, index, rows, fields, bytes)?,
-                Column::BigInt => decode_column::<i64>(output, index, rows, fields, bytes)?,
-                Column::Double => decode_column::<f64>(output, index, rows, fields, bytes)?,
-                Column::Varchar => decode_strings(output, index, rows, fields, bytes)?,
-            }
-        }
-        Ok(DataSourceResult::Implicit)
-    }
-}
-
-impl DataSourceInitGlobalCallbacks for Base56 {
     fn init_global(&self, context: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<Self::GlobalState> {
         let (file_path, columns) = input.bind_data()?;
         let fs = FileSystem::new(context)?;
@@ -374,11 +343,35 @@ impl DataSourceInitGlobalCallbacks for Base56 {
         };
         Ok(reader)
     }
-}
 
-impl DataSourceInitLocalCallbacks for Base56 {
     fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> Result<Self::LocalState> {
         Ok(Base56Batch::default())
+    }
+
+    fn exec(
+        &self,
+        _context: &Context,
+        input: DataSourceExecInput<'_, Self>,
+        batch: &mut Self::LocalState,
+        output: &mut DataChunk<'_>,
+    ) -> Result<DataSourceResult> {
+        let (_, columns) = input.bind_data()?;
+        let reader = input.global_state()?;
+        let rows = claim_rows(reader, output.capacity()?, columns.len(), &mut batch.fields)?;
+
+        for (index, column) in columns.iter().enumerate() {
+            let fields = batch.fields.iter().skip(index).step_by(columns.len());
+            let fields = fields.map(|range| &reader.data[range.clone()]);
+            let (output, bytes) = (&mut *output, &mut batch.bytes);
+            match column {
+                Column::Boolean => decode_column::<bool>(output, index, rows, fields, bytes)?,
+                Column::Integer => decode_column::<i32>(output, index, rows, fields, bytes)?,
+                Column::BigInt => decode_column::<i64>(output, index, rows, fields, bytes)?,
+                Column::Double => decode_column::<f64>(output, index, rows, fields, bytes)?,
+                Column::Varchar => decode_strings(output, index, rows, fields, bytes)?,
+            }
+        }
+        Ok(DataSourceResult::Implicit)
     }
 }
 

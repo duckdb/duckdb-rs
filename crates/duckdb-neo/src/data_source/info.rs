@@ -6,6 +6,7 @@ macro_rules! scan_input {
         pub struct $input:ident<$lifetime:lifetime, $callbacks:ident>($handle:ty) {
             bind_data = $bind_getter:path
             $(, global_state = $global_getter:path)?
+            $(, optional_global_state = $optional_global_getter:path)?
             $(, columns = ($count_getter:path, $index_getter:path))?
             $(,)?
         }
@@ -36,15 +37,27 @@ macro_rules! scan_input {
             }
 
             $(
-                /// The state [`init_global`](crate::data_source::DataSourceInitGlobalCallbacks::init_global)
-                /// returned; `None` when it is not enabled.
-                pub fn global_state(&self) -> $crate::Result<Option<&$lifetime $callbacks::GlobalState>> {
+                /// The state [`init_global`](crate::data_source::DataSourceCallbacks::init_global) returned.
+                pub fn global_state(&self) -> $crate::Result<&$lifetime $callbacks::GlobalState> {
                     $crate::builder_helpers::get_callback_data!(
-                        Option<&$lifetime $crate::data_source::scan_state::ScanState<$callbacks::GlobalState>>,
+                        &$lifetime $crate::data_source::scan_state::ScanState<$callbacks::GlobalState>,
                         $global_getter,
                         self.info
                     )
-                    .map(|scan| scan.and_then(|scan| scan.data.as_ref()))
+                    .map(|scan| &scan.data)
+                }
+            )?
+
+            $(
+                /// The state [`init_global`](crate::data_source::DataSourceCallbacks::init_global) returned;
+                /// `None` before it ran, e.g. for a file a multi-file scan has yet to read.
+                pub fn global_state(&self) -> $crate::Result<Option<&$lifetime $callbacks::GlobalState>> {
+                    $crate::builder_helpers::get_callback_data!(
+                        Option<&$lifetime $crate::data_source::scan_state::ScanState<$callbacks::GlobalState>>,
+                        $optional_global_getter,
+                        self.info
+                    )
+                    .map(|scan| scan.map(|scan| &scan.data))
                 }
             )?
 

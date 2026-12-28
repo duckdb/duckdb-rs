@@ -16,8 +16,8 @@ use crate::{
     },
     data_chunk::DataChunk,
     data_source::{
-        DataSourceBuilder, DataSourceCallbacks, DataSourceExecInput, DataSourceInitGlobalCallbacks,
-        DataSourceInitGlobalInput, DataSourceInitLocalCallbacks, DataSourceInitLocalInput, DataSourceResult,
+        DataSourceBuilder, DataSourceCallbacks, DataSourceExecInput, DataSourceInitGlobalInput,
+        DataSourceInitLocalInput, DataSourceResult,
     },
     environment::{Environment, StorageLocation},
     file::{File, FileBuilder, FileSystem},
@@ -444,14 +444,33 @@ impl DataSourceCallbacks for RangeSource {
     type LocalState = usize;
     type GlobalState = usize;
 
+    fn init_global(
+        &self,
+        context: &Context,
+        input: DataSourceInitGlobalInput<'_, Self>,
+    ) -> crate::Result<Self::GlobalState> {
+        input.set_max_threads(self.max_threads.clone()?)?;
+        context.config()?;
+        Ok(self.total_rows)
+    }
+
+    fn init_local(
+        &self,
+        _context: &Context,
+        input: DataSourceInitLocalInput<'_, Self>,
+    ) -> crate::Result<Self::LocalState> {
+        let global_state = input.global_state()?;
+        assert_eq!(global_state, &self.total_rows);
+        Ok(0)
+    }
+
     fn exec(
         &self,
         _context: &Context,
         _input: DataSourceExecInput<'_, Self>,
-        local_state: Option<&mut Self::LocalState>,
+        produced: &mut Self::LocalState,
         output: &mut DataChunk<'_>,
     ) -> crate::Result<DataSourceResult> {
-        let produced = local_state.expect("local state must be set");
         let remaining = self.total_rows.saturating_sub(*produced);
         let batch = remaining.min(3);
 
@@ -464,30 +483,6 @@ impl DataSourceCallbacks for RangeSource {
         *produced += batch;
 
         Ok(DataSourceResult::Implicit)
-    }
-}
-
-impl DataSourceInitGlobalCallbacks for RangeSource {
-    fn init_global(
-        &self,
-        context: &Context,
-        input: DataSourceInitGlobalInput<'_, Self>,
-    ) -> crate::Result<Self::GlobalState> {
-        input.set_max_threads(self.max_threads.clone()?)?;
-        context.config()?;
-        Ok(self.total_rows)
-    }
-}
-
-impl DataSourceInitLocalCallbacks for RangeSource {
-    fn init_local(
-        &self,
-        _context: &Context,
-        input: DataSourceInitLocalInput<'_, Self>,
-    ) -> crate::Result<Self::LocalState> {
-        let global_state = input.global_state()?;
-        assert_eq!(global_state, Some(&self.total_rows));
-        Ok(0)
     }
 }
 
@@ -517,10 +512,7 @@ pub fn test_copy_from_function() -> crate::Result<()> {
 
     CopyFunctionBuilder::with_from(
         "rangesource",
-        path_reader(
-            "read_rangesource",
-            CopyDataSourceBuilder::default().with_init_global().with_init_local(),
-        ),
+        path_reader("read_rangesource", CopyDataSourceBuilder::default()),
         RangeSource::new(7),
     )
     .register(&conn)
@@ -559,10 +551,7 @@ fn test_copy_from_callback_errors() -> crate::Result<()> {
         let conn = env.open(StorageLocation::InMemory)?.connect()?;
         CopyFunctionBuilder::with_from(
             "callback_error",
-            path_reader(
-                "read_callback_error",
-                CopyDataSourceBuilder::default().with_init_global().with_init_local(),
-            ),
+            path_reader("read_callback_error", CopyDataSourceBuilder::default()),
             RangeSource {
                 total_rows: 7,
                 bind_error,
@@ -597,9 +586,7 @@ fn test_copy_from_existing_table_function() -> crate::Result<()> {
     TableFunctionBuilder::new(
         "read_range",
         path_signature::<String>(),
-        DataSourceBuilder::new(RangeSource::new(7))
-            .with_init_global()
-            .with_init_local(),
+        DataSourceBuilder::new(RangeSource::new(7)),
     )
     .register(&conn)?;
     MultiFileFunctionBuilder::new("read_ranges", "read_range").register(&conn)?;
@@ -683,15 +670,22 @@ impl DataSourceCallbacks for MemoryFormat {
     type LocalState = bool;
     type GlobalState = ();
 
+    fn init_global(&self, _: &Context, _: DataSourceInitGlobalInput<'_, Self>) -> crate::Result<()> {
+        Ok(())
+    }
+
+    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> crate::Result<bool> {
+        Ok(false)
+    }
+
     fn exec(
         &self,
         _context: &Context,
         _input: DataSourceExecInput<'_, Self>,
-        done: Option<&mut bool>,
+        done: &mut bool,
         output: &mut DataChunk<'_>,
     ) -> crate::Result<DataSourceResult> {
         let rows = self.rows.lock().unwrap();
-        let done = done.expect("local state must be set");
         let count = if *done { 0 } else { rows.len() };
         *done = true;
 
@@ -702,12 +696,6 @@ impl DataSourceCallbacks for MemoryFormat {
             writer.set(row, value)?;
         }
         Ok(DataSourceResult::Implicit)
-    }
-}
-
-impl DataSourceInitLocalCallbacks for MemoryFormat {
-    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> crate::Result<bool> {
-        Ok(false)
     }
 }
 
@@ -726,7 +714,7 @@ fn test_copy_to_and_from_share_implementation() -> crate::Result<()> {
     CopyFunctionBuilder::with_to_and_from(
         "memory",
         CopyToBuilder::new(),
-        path_reader("read_memory", CopyDataSourceBuilder::default().with_init_local()),
+        path_reader("read_memory", CopyDataSourceBuilder::default()),
         MemoryFormat { rows: rows.clone() },
     )
     .register(&conn)?;
@@ -769,7 +757,7 @@ fn test_copy_from_rejects_reader_without_path() -> crate::Result<()> {
             CopyFromBuilder::new(
                 "read_no_path",
                 path_signature::<i64>(),
-                CopyDataSourceBuilder::default().with_init_local(),
+                CopyDataSourceBuilder::default(),
             ),
             MemoryFormat { rows: rows.clone() },
         )
@@ -798,14 +786,21 @@ impl DataSourceCallbacks for TypeProbeSource {
     type LocalState = usize;
     type GlobalState = ();
 
+    fn init_global(&self, _: &Context, _: DataSourceInitGlobalInput<'_, Self>) -> crate::Result<()> {
+        Ok(())
+    }
+
+    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> crate::Result<usize> {
+        Ok(0)
+    }
+
     fn exec(
         &self,
         _context: &Context,
         _input: DataSourceExecInput<'_, Self>,
-        local_state: Option<&mut usize>,
+        batches: &mut usize,
         output: &mut DataChunk<'_>,
     ) -> crate::Result<DataSourceResult> {
-        let batches = local_state.expect("local state must be set");
         let rows = if *batches < 3 { 1000 } else { 0 };
         *batches += 1;
         for column in 0..output.col_count() {
@@ -841,12 +836,6 @@ impl DataSourceCallbacks for TypeProbeSource {
     }
 }
 
-impl DataSourceInitLocalCallbacks for TypeProbeSource {
-    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> crate::Result<usize> {
-        Ok(0)
-    }
-}
-
 impl TableFunctionCallbacks for TypeProbeSource {
     fn bind(&self, _context: &Context, input: TableBindInput<'_>) -> crate::Result<()> {
         for (name, logical_type) in input.expected_columns()? {
@@ -862,7 +851,7 @@ fn test_copy_from_cached_types_reject_other_casts() -> crate::Result<()> {
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
     CopyFunctionBuilder::with_from(
         "type_probe",
-        path_reader("read_type_probe", CopyDataSourceBuilder::default().with_init_local()),
+        path_reader("read_type_probe", CopyDataSourceBuilder::default()),
         TypeProbeSource,
     )
     .register(&conn)?;
@@ -982,14 +971,25 @@ impl DataSourceCallbacks for EchoFormat {
     type LocalState = usize;
     type GlobalState = ();
 
+    fn init_global(&self, _: &Context, _: DataSourceInitGlobalInput<'_, Self>) -> crate::Result<()> {
+        Ok(())
+    }
+
+    fn init_local(
+        &self,
+        _context: &Context,
+        _input: DataSourceInitLocalInput<'_, Self>,
+    ) -> crate::Result<Self::LocalState> {
+        Ok(0)
+    }
+
     fn exec(
         &self,
         _context: &Context,
         _input: DataSourceExecInput<'_, Self>,
-        local_state: Option<&mut Self::LocalState>,
+        produced: &mut Self::LocalState,
         output: &mut DataChunk<'_>,
     ) -> crate::Result<DataSourceResult> {
-        let produced = local_state.expect("local state must be set");
         let batch = if *produced == 0 { 2 } else { 0 };
 
         let mut vec = output.get_vector_at_mut::<i64>(0)?;
@@ -1001,16 +1001,6 @@ impl DataSourceCallbacks for EchoFormat {
         *produced += batch;
 
         Ok(DataSourceResult::Implicit)
-    }
-}
-
-impl DataSourceInitLocalCallbacks for EchoFormat {
-    fn init_local(
-        &self,
-        _context: &Context,
-        _input: DataSourceInitLocalInput<'_, Self>,
-    ) -> crate::Result<Self::LocalState> {
-        Ok(0)
     }
 }
 
@@ -1046,11 +1036,7 @@ pub fn test_copy_to_and_from_function() -> crate::Result<()> {
     CopyFunctionBuilder::with_to_and_from(
         "echoformat",
         CopyToBuilder::new(),
-        CopyFromBuilder::new(
-            "read_echoformat",
-            signature,
-            CopyDataSourceBuilder::default().with_init_local(),
-        ),
+        CopyFromBuilder::new("read_echoformat", signature, CopyDataSourceBuilder::default()),
         EchoFormat,
     )
     .register(&conn)

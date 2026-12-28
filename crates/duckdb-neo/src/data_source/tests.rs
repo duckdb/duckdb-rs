@@ -13,9 +13,9 @@ use crate::{
     data_chunk::DataChunk,
     data_source::{
         ColumnIndex, DataSourceBuilder, DataSourceCallbacks, DataSourceClaimBatchCallbacks, DataSourceClaimBatchInput,
-        DataSourceExecInput, DataSourceInitGlobalCallbacks, DataSourceInitGlobalInput, DataSourceInitLocalCallbacks,
-        DataSourceInitLocalInput, DataSourceMetricsCallbacks, DataSourceMetricsInput, DataSourcePartitionDataCallbacks,
-        DataSourcePartitionDataInput, DataSourceResult, ScanMetric,
+        DataSourceExecInput, DataSourceInitGlobalInput, DataSourceInitLocalInput, DataSourceMetricsCallbacks,
+        DataSourceMetricsInput, DataSourcePartitionDataCallbacks, DataSourcePartitionDataInput, DataSourceResult,
+        ScanMetric,
     },
     environment::{Environment, StorageLocation},
     error::Error,
@@ -52,7 +52,6 @@ struct ProjectionBindData {
 }
 
 struct ProjectionScan {
-    states: bool,
     max_threads: Result<NonZeroUsize>,
     counters: [Arc<LifecycleCounter>; 4],
     mappings: Arc<Mutex<Vec<Vec<usize>>>>,
@@ -64,11 +63,24 @@ impl DataSourceCallbacks for ProjectionScan {
     type GlobalState = LifecycleToken;
     type LocalState = LifecycleToken;
 
+    fn init_global(&self, _context: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<Self::GlobalState> {
+        assert!(input.column_index(input.column_count()?).is_err());
+        let state = LifecycleToken::new(&self.counters[2]);
+        input.set_max_threads(self.max_threads.clone()?)?;
+        Ok(state)
+    }
+
+    fn init_local(&self, _context: &Context, input: DataSourceInitLocalInput<'_, Self>) -> Result<Self::LocalState> {
+        assert!(Arc::ptr_eq(&input.global_state()?.0, &self.counters[2]));
+        assert!(input.column_count()? > 0);
+        Ok(LifecycleToken::new(&self.counters[3]))
+    }
+
     fn exec(
         &self,
         _context: &Context,
         input: DataSourceExecInput<'_, Self>,
-        local_state: Option<&mut Self::LocalState>,
+        local_state: &mut Self::LocalState,
         output: &mut DataChunk<'_>,
     ) -> Result<DataSourceResult> {
         let mapping = (0..input.column_count()?)
@@ -76,9 +88,8 @@ impl DataSourceCallbacks for ProjectionScan {
             .collect::<Result<Vec<_>>>()?;
         self.mappings.lock().unwrap().push(mapping);
         let bind_data = input.bind_data()?;
-        let global_state = input.global_state()?;
-        assert_eq!(global_state.is_some(), self.states);
-        assert_eq!(local_state.is_some(), self.states);
+        assert!(Arc::ptr_eq(&input.global_state()?.0, &self.counters[2]));
+        assert!(Arc::ptr_eq(&local_state.0, &self.counters[3]));
         let start = bind_data.cursor.fetch_add(1_000, Ordering::SeqCst);
         let size = bind_data.rows.saturating_sub(start).min(1_000);
         for position in 0..input.column_count()? {
@@ -91,24 +102,6 @@ impl DataSourceCallbacks for ProjectionScan {
         }
         assert!(input.column_index(input.column_count()?).is_err());
         Ok(DataSourceResult::Implicit)
-    }
-}
-
-impl DataSourceInitGlobalCallbacks for ProjectionScan {
-    fn init_global(&self, _context: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<Self::GlobalState> {
-        assert!(input.column_index(input.column_count()?).is_err());
-        let state = LifecycleToken::new(&self.counters[2]);
-        input.set_max_threads(self.max_threads.clone()?)?;
-        Ok(state)
-    }
-}
-
-impl DataSourceInitLocalCallbacks for ProjectionScan {
-    fn init_local(&self, _context: &Context, input: DataSourceInitLocalInput<'_, Self>) -> Result<Self::LocalState> {
-        let global_state = input.global_state()?;
-        assert!(global_state.is_some());
-        assert!(input.column_count()? > 0);
-        Ok(LifecycleToken::new(&self.counters[3]))
     }
 }
 
@@ -130,56 +123,50 @@ impl TableFunctionCallbacks for ProjectionScan {
 
 #[test]
 fn test_projection_lifecycle() -> Result<()> {
-    for states in [false, true] {
-        let counters = std::array::from_fn(|_| Arc::new(LifecycleCounter::default()));
-        let mappings = Arc::new(Mutex::new(Vec::new()));
-        {
-            let env = Environment::new()?;
-            let instance = env.open(StorageLocation::InMemory)?;
-            let conn = instance.connect()?;
-            let mut data_source = DataSourceBuilder::new(ProjectionScan {
-                states,
-                max_threads: Ok(NonZeroUsize::MIN),
-                counters: counters.clone(),
-                mappings: mappings.clone(),
-                _lifetime: LifecycleToken::new(&counters[0]),
-            });
-            if states {
-                data_source = data_source.with_init_global().with_init_local();
+    let counters = std::array::from_fn(|_| Arc::new(LifecycleCounter::default()));
+    let mappings = Arc::new(Mutex::new(Vec::new()));
+    {
+        let env = Environment::new()?;
+        let instance = env.open(StorageLocation::InMemory)?;
+        let conn = instance.connect()?;
+        let data_source = DataSourceBuilder::new(ProjectionScan {
+            max_threads: Ok(NonZeroUsize::MIN),
+            counters: counters.clone(),
+            mappings: mappings.clone(),
+            _lifetime: LifecycleToken::new(&counters[0]),
+        });
+        TableFunctionBuilder::new(
+            "projection_scan",
+            SignatureBuilder::new().param(FunctionParameter::new::<i32>("rows")),
+            data_source,
+        )
+        .with_projection_pushdown(true)
+        .register(&conn)?;
+
+        let mut result = conn.query("SELECT second FROM projection_scan(5000)", Parameters::None)?;
+        let mut rows = Vec::new();
+        while let Some(chunk) = result.next_chunk()? {
+            let reader = chunk.get_vector_at::<i32>(0)?.reader()?;
+            for row in 0..reader.len() {
+                rows.push(reader.get(row)?.copied());
             }
-            TableFunctionBuilder::new(
-                "projection_scan",
-                SignatureBuilder::new().param(FunctionParameter::new::<i32>("rows")),
-                data_source,
-            )
-            .with_projection_pushdown(true)
-            .register(&conn)?;
-
-            let mut result = conn.query("SELECT second FROM projection_scan(5000)", Parameters::None)?;
-            let mut rows = Vec::new();
-            while let Some(chunk) = result.next_chunk()? {
-                let reader = chunk.get_vector_at::<i32>(0)?.reader()?;
-                for row in 0..reader.len() {
-                    rows.push(reader.get(row)?.copied());
-                }
-            }
-            assert_eq!(rows, (10_000..15_000).map(Some).collect::<Vec<_>>());
-            assert!(mappings.lock().unwrap().contains(&vec![1]));
-
-            let mut count = conn.query("SELECT count(*) FROM projection_scan(5000)", Parameters::None)?;
-            let chunk = count.next_chunk()?.expect("count returns one row");
-            assert_eq!(chunk.get_vector_at::<i64>(0)?.reader()?.get(0)?, Some(&5_000));
-            assert!(count.next_chunk()?.is_none());
-            assert!(mappings.lock().unwrap().contains(&vec![0]));
-
-            let mut empty = conn.query("SELECT * FROM projection_scan(NULL)", Parameters::None)?;
-            assert!(empty.next_chunk()?.is_none());
         }
-        for (index, counter) in counters.iter().enumerate() {
-            let created = counter.created.load(Ordering::SeqCst);
-            assert_eq!(created, counter.dropped.load(Ordering::SeqCst));
-            assert_eq!(created > 0, index < 2 || states);
-        }
+        assert_eq!(rows, (10_000..15_000).map(Some).collect::<Vec<_>>());
+        assert!(mappings.lock().unwrap().contains(&vec![1]));
+
+        let mut count = conn.query("SELECT count(*) FROM projection_scan(5000)", Parameters::None)?;
+        let chunk = count.next_chunk()?.expect("count returns one row");
+        assert_eq!(chunk.get_vector_at::<i64>(0)?.reader()?.get(0)?, Some(&5_000));
+        assert!(count.next_chunk()?.is_none());
+        assert!(mappings.lock().unwrap().contains(&vec![0]));
+
+        let mut empty = conn.query("SELECT * FROM projection_scan(NULL)", Parameters::None)?;
+        assert!(empty.next_chunk()?.is_none());
+    }
+    for counter in &counters {
+        let created = counter.created.load(Ordering::SeqCst);
+        assert_eq!(created, counter.dropped.load(Ordering::SeqCst));
+        assert!(created > 0);
     }
     Ok(())
 }
@@ -195,14 +182,11 @@ fn test_init_global_error_drops_the_state() -> Result<()> {
             "max_threads_error",
             SignatureBuilder::new().param(FunctionParameter::new::<i32>("rows")),
             DataSourceBuilder::new(ProjectionScan {
-                states: true,
                 max_threads: Err(Error::invalid_input("max threads unavailable")),
                 counters: counters.clone(),
                 mappings: Arc::new(Mutex::new(Vec::new())),
                 _lifetime: LifecycleToken::new(&counters[0]),
-            })
-            .with_init_global()
-            .with_init_local(),
+            }),
         )
         .register(&conn)?;
         let error = conn
@@ -234,16 +218,25 @@ impl DataSourceCallbacks for BatchedRange {
     type GlobalState = AtomicUsize;
     type LocalState = Option<std::ops::Range<usize>>;
 
+    fn init_global(&self, _context: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<Self::GlobalState> {
+        input.set_max_threads(NonZeroUsize::new(4).unwrap())?;
+        Ok(AtomicUsize::new(0))
+    }
+
+    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> Result<Self::LocalState> {
+        Ok(None)
+    }
+
     fn exec(
         &self,
         _context: &Context,
         _input: DataSourceExecInput<'_, Self>,
-        local_state: Option<&mut Self::LocalState>,
+        local_state: &mut Self::LocalState,
         output: &mut DataChunk<'_>,
     ) -> Result<DataSourceResult> {
         self.exec_calls.fetch_add(1, Ordering::SeqCst);
         // An empty output chunk signals that the next batch can be claimed.
-        let Some(batch) = local_state.unwrap().take() else {
+        let Some(batch) = local_state.take() else {
             return Ok(DataSourceResult::Implicit);
         };
         assert!(batch.len() <= output.capacity()?);
@@ -254,19 +247,6 @@ impl DataSourceCallbacks for BatchedRange {
             vector.writer()?.set(row, &(value as i64))?;
         }
         Ok(DataSourceResult::Implicit)
-    }
-}
-
-impl DataSourceInitGlobalCallbacks for BatchedRange {
-    fn init_global(&self, _context: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<Self::GlobalState> {
-        input.set_max_threads(NonZeroUsize::new(4).unwrap())?;
-        Ok(AtomicUsize::new(0))
-    }
-}
-
-impl DataSourceInitLocalCallbacks for BatchedRange {
-    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> Result<Self::LocalState> {
-        Ok(None)
     }
 }
 
@@ -287,11 +267,10 @@ impl DataSourceClaimBatchCallbacks for BatchedRange {
         &self,
         _context: &Context,
         input: DataSourceClaimBatchInput<'_, Self>,
-        local_state: Option<&mut Self::LocalState>,
+        local_state: &mut Self::LocalState,
     ) -> Result<bool> {
         let &(rows, fail_at) = input.bind_data()?;
-        let global_state = input.global_state()?;
-        let batch = global_state.unwrap().fetch_add(1, Ordering::SeqCst);
+        let batch = input.global_state()?.fetch_add(1, Ordering::SeqCst);
         if fail_at == Some(batch) {
             return Err(Error::invalid_input(format!("cannot claim batch {batch}")));
         }
@@ -301,7 +280,7 @@ impl DataSourceClaimBatchCallbacks for BatchedRange {
         }
 
         self.claimed.fetch_add(1, Ordering::SeqCst);
-        *local_state.unwrap() = Some(start..(start + CLAIM_BATCH_ROWS).min(rows));
+        *local_state = Some(start..(start + CLAIM_BATCH_ROWS).min(rows));
         Ok(true)
     }
 }
@@ -319,10 +298,7 @@ fn test_claim_batch() -> Result<()> {
         SignatureBuilder::new()
             .param(FunctionParameter::new::<i32>("rows"))
             .param(FunctionParameter::new::<i32>("fail_at")),
-        DataSourceBuilder::new(reader)
-            .with_init_global()
-            .with_init_local()
-            .with_claim_batch(),
+        DataSourceBuilder::new(reader).with_claim_batch(),
     )
     .register(&conn)?;
 
@@ -367,15 +343,22 @@ fn test_list_output_child_starts_empty() -> Result<()> {
         type GlobalState = AtomicUsize;
         type LocalState = ();
 
+        fn init_global(&self, _: &Context, _input: DataSourceInitGlobalInput<'_, Self>) -> Result<AtomicUsize> {
+            Ok(AtomicUsize::new(0))
+        }
+
+        fn init_local(&self, _: &Context, _: DataSourceInitLocalInput<'_, Self>) -> Result<()> {
+            Ok(())
+        }
+
         fn exec(
             &self,
             _: &Context,
             input: DataSourceExecInput<'_, Self>,
-            _: Option<&mut ()>,
+            _: &mut (),
             output: &mut DataChunk<'_>,
         ) -> Result<DataSourceResult> {
-            let global_state = input.global_state()?;
-            let call = global_state.unwrap().fetch_add(1, Ordering::SeqCst);
+            let call = input.global_state()?.fetch_add(1, Ordering::SeqCst);
             let mut vector = output.get_vector_at_mut::<List<i32>>(0)?;
             let child_len = vector.children().unwrap().get_untyped_vector_at(0)?.len();
             let rows = if call < 3 { 2048 } else { 0 };
@@ -391,12 +374,6 @@ fn test_list_output_child_starts_empty() -> Result<()> {
         }
     }
 
-    impl DataSourceInitGlobalCallbacks for Pairs {
-        fn init_global(&self, _: &Context, _input: DataSourceInitGlobalInput<'_, Self>) -> Result<AtomicUsize> {
-            Ok(AtomicUsize::new(0))
-        }
-    }
-
     impl TableFunctionCallbacks for Pairs {
         fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<()> {
             input.add_result_column("l", &List::<i32>::logical_type(context)?)?;
@@ -408,12 +385,7 @@ fn test_list_output_child_starts_empty() -> Result<()> {
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
     let pairs = Pairs::default();
     let entries = pairs.0.clone();
-    TableFunctionBuilder::new(
-        "pairs",
-        SignatureBuilder::new(),
-        DataSourceBuilder::new(pairs).with_init_global(),
-    )
-    .register(&conn)?;
+    TableFunctionBuilder::new("pairs", SignatureBuilder::new(), DataSourceBuilder::new(pairs)).register(&conn)?;
     let mut result = conn.query("SELECT sum(list_sum(l))::BIGINT FROM pairs()", Parameters::None)?;
     let chunk = result.next_chunk()?.unwrap();
     let expected = 2 * (0..3 * 2048_i64).sum::<i64>();
@@ -432,16 +404,23 @@ fn test_bind_data_chunk_and_swapped_output() -> Result<()> {
         type GlobalState = AtomicBool;
         type LocalState = ();
 
+        fn init_global(&self, _: &Context, _input: DataSourceInitGlobalInput<'_, Self>) -> Result<AtomicBool> {
+            Ok(AtomicBool::new(false))
+        }
+
+        fn init_local(&self, _: &Context, _: DataSourceInitLocalInput<'_, Self>) -> Result<()> {
+            Ok(())
+        }
+
         fn exec(
             &self,
             context: &Context,
             input: DataSourceExecInput<'_, Self>,
-            _: Option<&mut ()>,
+            _: &mut (),
             output: &mut DataChunk<'_>,
         ) -> Result<DataSourceResult> {
             let bind_data = input.bind_data()?;
-            let global_state = input.global_state()?;
-            if global_state.unwrap().swap(true, Ordering::SeqCst) {
+            if input.global_state()?.swap(true, Ordering::SeqCst) {
                 return Ok(DataSourceResult::Implicit);
             }
             // DuckDB keeps reading the chunk it lent, wherever its view was swapped to.
@@ -457,12 +436,6 @@ fn test_bind_data_chunk_and_swapped_output() -> Result<()> {
                 target.writer()?.set_option(row, source.get(row)?)?;
             }
             Ok(DataSourceResult::Implicit)
-        }
-    }
-
-    impl DataSourceInitGlobalCallbacks for CachedRows {
-        fn init_global(&self, _: &Context, _input: DataSourceInitGlobalInput<'_, Self>) -> Result<AtomicBool> {
-            Ok(AtomicBool::new(false))
         }
     }
 
@@ -484,7 +457,7 @@ fn test_bind_data_chunk_and_swapped_output() -> Result<()> {
     TableFunctionBuilder::new(
         "cached_rows",
         SignatureBuilder::new(),
-        DataSourceBuilder::new(CachedRows).with_init_global(),
+        DataSourceBuilder::new(CachedRows),
     )
     .register(&conn)?;
     let mut result = conn.query(
@@ -518,15 +491,24 @@ fn test_metrics_callback() -> Result<()> {
         type GlobalState = ScanCounters;
         type LocalState = ();
 
+        fn init_global(&self, _: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<ScanCounters> {
+            input.set_max_threads(NonZeroUsize::new(4).unwrap())?;
+            Ok(ScanCounters::default())
+        }
+
+        fn init_local(&self, _: &Context, _: DataSourceInitLocalInput<'_, Self>) -> Result<()> {
+            Ok(())
+        }
+
         fn exec(
             &self,
             _: &Context,
             input: DataSourceExecInput<'_, Self>,
-            _: Option<&mut ()>,
+            _: &mut (),
             output: &mut DataChunk<'_>,
         ) -> Result<DataSourceResult> {
             let rows = *input.bind_data()?;
-            let counters = input.global_state()?.unwrap();
+            let counters = input.global_state()?;
             let start = counters.next_row.fetch_add(ROW_GROUP_SIZE, Ordering::SeqCst);
             let count = rows.saturating_sub(start).min(ROW_GROUP_SIZE);
             let mut vector = output.get_vector_at_mut::<i64>(0)?;
@@ -542,13 +524,6 @@ fn test_metrics_callback() -> Result<()> {
                     .fetch_add((count * size_of::<i64>()) as u64, Ordering::SeqCst);
             }
             Ok(DataSourceResult::Implicit)
-        }
-    }
-
-    impl DataSourceInitGlobalCallbacks for MetricScan {
-        fn init_global(&self, _: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<ScanCounters> {
-            input.set_max_threads(NonZeroUsize::new(4).unwrap())?;
-            Ok(ScanCounters::default())
         }
     }
 
@@ -599,7 +574,6 @@ fn test_metrics_callback() -> Result<()> {
         DataSourceBuilder::new(MetricScan {
             reports: reports.clone(),
         })
-        .with_init_global()
         .with_metrics(),
     )
     .register(&conn)?;
@@ -670,14 +644,21 @@ impl DataSourceCallbacks for ProjectedTypes {
     type LocalState = usize;
     type GlobalState = ();
 
+    fn init_global(&self, _: &Context, _: DataSourceInitGlobalInput<'_, Self>) -> Result<()> {
+        Ok(())
+    }
+
+    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> Result<usize> {
+        Ok(0)
+    }
+
     fn exec(
         &self,
         _context: &Context,
         input: DataSourceExecInput<'_, Self>,
-        batches: Option<&mut usize>,
+        batches: &mut usize,
         output: &mut DataChunk<'_>,
     ) -> Result<DataSourceResult> {
-        let batches = batches.expect("local state must be set");
         let rows = if *batches < 3 { 1000 } else { 0 };
         *batches += 1;
         for index in 0..input.column_count()? {
@@ -703,12 +684,6 @@ impl DataSourceCallbacks for ProjectedTypes {
     }
 }
 
-impl DataSourceInitLocalCallbacks for ProjectedTypes {
-    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> Result<usize> {
-        Ok(0)
-    }
-}
-
 impl TableFunctionCallbacks for ProjectedTypes {
     fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<()> {
         input.add_result_column("i", &i32::logical_type(context)?)?;
@@ -723,7 +698,7 @@ fn test_cached_column_types_follow_the_projection() -> Result<()> {
     TableFunctionBuilder::new(
         "projected_types",
         SignatureBuilder::new(),
-        DataSourceBuilder::new(ProjectedTypes).with_init_local(),
+        DataSourceBuilder::new(ProjectedTypes),
     )
     .with_projection_pushdown(true)
     .register(&conn)?;
@@ -772,16 +747,24 @@ impl DataSourceCallbacks for TaskScan {
     type GlobalState = TaskScanState;
     type LocalState = ();
 
+    fn init_global(&self, _: &Context, _: DataSourceInitGlobalInput<'_, Self>) -> Result<TaskScanState> {
+        Ok(TaskScanState::default())
+    }
+
+    fn init_local(&self, _: &Context, _: DataSourceInitLocalInput<'_, Self>) -> Result<()> {
+        Ok(())
+    }
+
     fn exec(
         &self,
         _: &Context,
         input: DataSourceExecInput<'_, Self>,
-        _: Option<&mut ()>,
+        _: &mut (),
         output: &mut DataChunk<'_>,
     ) -> Result<DataSourceResult> {
         self.execs.fetch_add(1, Ordering::SeqCst);
         let rows = input.bind_data()?;
-        let state = input.global_state()?.unwrap();
+        let state = input.global_state()?;
         let row = state.next.load(Ordering::SeqCst);
         if row == *rows {
             return Ok(DataSourceResult::Finished);
@@ -822,12 +805,6 @@ impl DataSourceCallbacks for TaskScan {
     }
 }
 
-impl DataSourceInitGlobalCallbacks for TaskScan {
-    fn init_global(&self, _: &Context, _: DataSourceInitGlobalInput<'_, Self>) -> Result<TaskScanState> {
-        Ok(TaskScanState::default())
-    }
-}
-
 impl TableFunctionCallbacks for TaskScan {
     fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<usize> {
         input.add_result_column("i", &i64::logical_type(context)?)?;
@@ -853,12 +830,7 @@ fn test_blocks_on_tasks() -> Result<()> {
             execs: execs.clone(),
             token: token.clone(),
         };
-        TableFunctionBuilder::new(
-            name,
-            SignatureBuilder::new(),
-            DataSourceBuilder::new(scan).with_init_global(),
-        )
-        .register(&conn)?;
+        TableFunctionBuilder::new(name, SignatureBuilder::new(), DataSourceBuilder::new(scan)).register(&conn)?;
     }
     let live_tokens = Arc::strong_count(&token);
 
@@ -911,15 +883,23 @@ impl DataSourceCallbacks for OrderedBatches {
     type GlobalState = AtomicUsize;
     type LocalState = usize;
 
+    fn init_global(&self, _: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<AtomicUsize> {
+        input.set_max_threads(NonZeroUsize::new(4).unwrap())?;
+        Ok(AtomicUsize::new(0))
+    }
+
+    fn init_local(&self, _: &Context, _: DataSourceInitLocalInput<'_, Self>) -> Result<usize> {
+        Ok(0)
+    }
+
     fn exec(
         &self,
         _: &Context,
         input: DataSourceExecInput<'_, Self>,
-        batch: Option<&mut usize>,
+        batch: &mut usize,
         output: &mut DataChunk<'_>,
     ) -> Result<DataSourceResult> {
-        let batch = batch.unwrap();
-        *batch = input.global_state()?.unwrap().fetch_add(1, Ordering::SeqCst);
+        *batch = input.global_state()?.fetch_add(1, Ordering::SeqCst);
         if *batch >= Self::BATCHES {
             return Ok(DataSourceResult::Finished);
         }
@@ -931,30 +911,17 @@ impl DataSourceCallbacks for OrderedBatches {
     }
 }
 
-impl DataSourceInitGlobalCallbacks for OrderedBatches {
-    fn init_global(&self, _: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<AtomicUsize> {
-        input.set_max_threads(NonZeroUsize::new(4).unwrap())?;
-        Ok(AtomicUsize::new(0))
-    }
-}
-
-impl DataSourceInitLocalCallbacks for OrderedBatches {
-    fn init_local(&self, _: &Context, _: DataSourceInitLocalInput<'_, Self>) -> Result<usize> {
-        Ok(0)
-    }
-}
-
 impl DataSourcePartitionDataCallbacks for OrderedBatches {
     fn partition_data(
         &self,
         _: &Context,
         input: DataSourcePartitionDataInput<'_, Self>,
-        batch: Option<&mut usize>,
+        batch: &mut usize,
     ) -> Result<usize> {
         self.partition_data_calls.fetch_add(1, Ordering::SeqCst);
         assert!(input.requires_batch_index()?);
         assert!(!input.requires_partition_columns()?);
-        Ok(*batch.unwrap())
+        Ok(*batch)
     }
 }
 
@@ -971,10 +938,7 @@ fn test_partition_data_orders_a_parallel_scan() -> Result<()> {
     conn.config()?.set_text("threads", "4", SettingScope::Default)?;
     let batches = OrderedBatches::default();
     let partition_data_calls = batches.partition_data_calls.clone();
-    let data_source = DataSourceBuilder::new(batches)
-        .with_init_global()
-        .with_init_local()
-        .with_partition_data();
+    let data_source = DataSourceBuilder::new(batches).with_partition_data();
     TableFunctionBuilder::new("ordered_batches", SignatureBuilder::new(), data_source).register(&conn)?;
 
     let mut result = conn.query("SELECT i FROM ordered_batches()", Parameters::None)?;

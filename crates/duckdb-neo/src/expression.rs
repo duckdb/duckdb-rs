@@ -192,7 +192,10 @@ mod tests {
         DuckDBType, ToValue,
         connection::Context,
         data_chunk::DataChunk,
-        data_source::{DataSourceBuilder, DataSourceCallbacks, DataSourceExecInput, DataSourceResult},
+        data_source::{
+            DataSourceBuilder, DataSourceCallbacks, DataSourceExecInput, DataSourceInitGlobalInput,
+            DataSourceInitLocalInput, DataSourceResult,
+        },
         environment::{Environment, StorageLocation},
         expression::ExpressionType,
         signature::SignatureBuilder,
@@ -214,11 +217,19 @@ mod tests {
         type GlobalState = ();
         type LocalState = ();
 
+        fn init_global(&self, _: &Context, _: DataSourceInitGlobalInput<'_, Self>) -> crate::Result<()> {
+            Ok(())
+        }
+
+        fn init_local(&self, _: &Context, _: DataSourceInitLocalInput<'_, Self>) -> crate::Result<()> {
+            Ok(())
+        }
+
         fn exec(
             &self,
             _context: &Context,
             _input: DataSourceExecInput<'_, Self>,
-            _local_state: Option<&mut Self::LocalState>,
+            _local_state: &mut Self::LocalState,
             output: &mut DataChunk<'_>,
         ) -> crate::Result<DataSourceResult> {
             let mut vec = output.get_vector_at_mut::<i32>(0)?;
