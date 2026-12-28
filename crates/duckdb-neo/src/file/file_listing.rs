@@ -2,7 +2,7 @@ use std::marker::PhantomData;
 
 use duckdb_loadable_macros::{AsRaw, DropHandle};
 
-use super::{BorrowedPath, FilePath, FileStatsView};
+use super::{BorrowedPath, FileMetadataView, FilePath};
 use crate::{
     Result,
     enums::FileType,
@@ -62,7 +62,7 @@ impl FileListing {
         &mut self,
         path: &P,
         file_type: FileType,
-        metadata: Option<FileStatsView<'_>>,
+        metadata: Option<FileMetadataView<'_>>,
     ) -> Result<()> {
         let path = path.path_bytes()?;
 
@@ -101,7 +101,7 @@ impl FileListing {
     }
 
     /// What the file system already knew about the entry when it was listed.
-    pub fn entry_metadata(&self, index: usize) -> Result<FileStatsView<'_>> {
+    pub fn entry_metadata(&self, index: usize) -> Result<FileMetadataView<'_>> {
         self.as_view()?.entry_metadata(index)
     }
 }
@@ -122,14 +122,14 @@ impl<'a> FileListingView<'a> {
     }
 
     /// What the file system already knew about the entry when it was listed.
-    pub fn entry_metadata(&self, index: usize) -> Result<FileStatsView<'a>> {
+    pub fn entry_metadata(&self, index: usize) -> Result<FileMetadataView<'a>> {
         check_api_call!(
             ffi::duckdb_v2_file_listing_view_get_entry_metadata,
             self.raw(),
             index as ffi::idx_t,
             RET
         )
-        .map(|handle| FileStatsView {
+        .map(|handle| FileMetadataView {
             handle,
             _owner: PhantomData,
         })

@@ -4,7 +4,7 @@ use super::{
     VirtualFileSystemBuilder, VirtualFileSystemCallbacks, file_ref,
     info::{VFSInfo, vfs_input},
 };
-use crate::{Result, builder_helpers::callback_trampoline, ffi, file::FileStats};
+use crate::{Result, builder_helpers::callback_trampoline, ffi, file::FileMetadata};
 
 /// Describes open files. Enable it with [`VirtualFileSystemBuilder::with_file_stat`].
 ///
@@ -13,7 +13,7 @@ use crate::{Result, builder_helpers::callback_trampoline, ffi, file::FileStats};
 pub trait VirtualFileSystemFileStatCallback: VirtualFileSystemCallbacks {
     /// The file's current size and, when known, its modification time and version tag.
     /// DuckDB calls this whenever it needs the size, so it should be cheap.
-    fn file_stat(&self, input: VFSFileStatInput<'_>, file: &Self::File) -> Result<FileStats>;
+    fn file_stat(&self, input: VFSFileStatInput<'_>, file: &Self::File) -> Result<FileMetadata>;
 }
 
 vfs_input! {

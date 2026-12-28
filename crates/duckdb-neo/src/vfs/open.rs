@@ -10,7 +10,7 @@ use crate::{
     check_api_call,
     enums::{FileFlag, FileProperty},
     ffi,
-    file::{FileStats, FileStatsView},
+    file::{FileMetadata, FileMetadataView},
 };
 
 vfs_input! {
@@ -21,7 +21,7 @@ vfs_input! {
         /// Every flag the file is opened with, so an open with an unsupported one can be refused.
         flags: &'a [FileFlag],
         /// What a listing reported about the file, and the hints of the caller as named values.
-        metadata: FileStatsView<'a>,
+        metadata: FileMetadataView<'a>,
     }
 }
 
@@ -36,7 +36,7 @@ impl VFSFileOpenInput<'_> {
 #[derive(Debug)]
 pub struct OpenedFile<F> {
     file: F,
-    metadata: Option<FileStats>,
+    metadata: Option<FileMetadata>,
     seekable: bool,
     on_disk: bool,
 }
@@ -54,7 +54,7 @@ impl<F> OpenedFile<F> {
 
     /// Report what the open learned about the file, in place of [`VFSFileOpenInput::metadata`].
     /// Unused with a [`VirtualFileSystemFileStatCallback`](super::VirtualFileSystemFileStatCallback).
-    pub fn metadata(mut self, metadata: FileStats) -> Self {
+    pub fn metadata(mut self, metadata: FileMetadata) -> Self {
         self.metadata = Some(metadata);
         self
     }
@@ -98,7 +98,7 @@ pub(super) fn file_open_callback<T: VirtualFileSystemCallbacks>(
             info,
             path: path_str(path, path_length)?,
             flags: &flags,
-            metadata: FileStatsView::new(metadata),
+            metadata: FileMetadataView::new(metadata),
         },
     )?;
 

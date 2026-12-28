@@ -5,7 +5,7 @@ use crate::{
     enums::FileType,
     environment::{Environment, StorageLocation},
     error::DuckDBError,
-    file::{FileBuilder, FileListing, FileStats, FileSystem},
+    file::{File, FileBuilder, FileListing, FileMetadata, FileSystem},
 };
 
 #[test]
@@ -270,10 +270,10 @@ fn test_file_stat_and_truncate() -> crate::Result<()> {
     assert_eq!(file.stat()?.size()?, Some(0));
     file.write(b"DuckDB")?;
 
-    let stats = file.stat()?;
-    assert_eq!(stats.file_type()?, FileType::Regular);
-    assert_eq!(stats.size()?, Some(6));
-    assert!(stats.last_modified()?.is_some());
+    let metadata = file.stat()?;
+    assert_eq!(metadata.file_type()?, FileType::Regular);
+    assert_eq!(metadata.size()?, Some(6));
+    assert!(metadata.last_modified()?.is_some());
 
     file.truncate(4)?;
     assert_eq!(file.size()?, 4);
@@ -311,6 +311,56 @@ fn test_file_abort_removes_exclusively_created_file() -> crate::Result<()> {
 }
 
 #[test]
+fn test_file_abort_after_close() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let instance = env.open(StorageLocation::InMemory)?;
+    let fs = FileSystem::new(&instance)?;
+    let dir = tempfile::tempdir().unwrap();
+
+    let path = dir.path().join("exclusive.txt");
+    let file = FileBuilder::new(&fs, &path)?.write().exclusive_create().open()?;
+    file.close()?;
+    assert!(path.exists());
+    file.abort()?;
+    assert!(!path.exists());
+
+    let path = dir.path().join("created.txt");
+    let file = FileBuilder::new(&fs, &path)?.write().create().open()?;
+    file.write(b"DuckDB")?;
+    file.close()?;
+    file.abort()?;
+    assert_eq!(std::fs::read(&path).unwrap(), b"DuckDB");
+    Ok(())
+}
+
+#[test]
+fn test_file_operations_after_close() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let instance = env.open(StorageLocation::InMemory)?;
+    let fs = FileSystem::new(&instance)?;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("closed.txt");
+
+    for finish in [File::close, File::abort] {
+        let file = FileBuilder::new(&fs, &path)?.read().write().create().open()?;
+        finish(&file)?;
+
+        assert!(file.read(1).is_err());
+        assert!(file.read_at(0, 1).is_err());
+        assert!(file.write(b"x").is_err());
+        assert!(file.write_at(0, b"x").is_err());
+        // Windows only records the seek position, so it succeeds after close.
+        #[cfg(not(windows))]
+        assert!(file.seek(0).is_err());
+        #[cfg(windows)]
+        assert!(file.seek(0).is_ok());
+        assert!(file.sync().is_err());
+        file.close()?;
+    }
+    Ok(())
+}
+
+#[test]
 fn test_file_system_stat() -> crate::Result<()> {
     let env = Environment::new()?;
     let instance = env.open(StorageLocation::InMemory)?;
@@ -321,13 +371,13 @@ fn test_file_system_stat() -> crate::Result<()> {
     assert!(fs.stat(&path)?.is_none());
 
     std::fs::write(&path, b"DuckDB").unwrap();
-    let stats = fs.stat(&path)?.expect("file exists");
-    assert_eq!(stats.file_type()?, FileType::Regular);
-    assert_eq!(stats.size()?, Some(6));
-    assert!(stats.last_modified()?.is_some());
+    let metadata = fs.stat(&path)?.expect("file exists");
+    assert_eq!(metadata.file_type()?, FileType::Regular);
+    assert_eq!(metadata.size()?, Some(6));
+    assert!(metadata.last_modified()?.is_some());
 
-    let stats = fs.stat(dir.path())?.expect("directory exists");
-    assert_eq!(stats.file_type()?, FileType::Directory);
+    let metadata = fs.stat(dir.path())?.expect("directory exists");
+    assert_eq!(metadata.file_type()?, FileType::Directory);
     Ok(())
 }
 
@@ -340,9 +390,9 @@ fn test_file_system_directories() -> crate::Result<()> {
     let parent = dir.path().join("parent");
     let nested = parent.join("nested");
 
-    fs.mkdir(&nested)?;
+    fs.create_directory(&nested)?;
     assert!(nested.is_dir());
-    fs.mkdir(&nested)?;
+    fs.create_directory(&nested)?;
     std::fs::write(parent.join("a.txt"), b"a").unwrap();
     std::fs::write(nested.join("b.txt"), b"b").unwrap();
 
@@ -354,9 +404,12 @@ fn test_file_system_directories() -> crate::Result<()> {
     entries.sort_by_key(|(name, _)| *name);
     assert_eq!(entries, [("a.txt", FileType::Regular), ("nested", FileType::Directory)]);
 
-    fs.rmdir(&parent)?;
+    fs.remove_directory(&parent)?;
     assert!(!parent.exists());
-    assert_eq!(fs.rmdir(&parent).unwrap_err().code, DuckDBError::IoFileNotFound);
+    assert_eq!(
+        fs.remove_directory(&parent).unwrap_err().code,
+        DuckDBError::IoFileNotFound
+    );
     assert_eq!(
         fs.list_directory(&parent).unwrap_err().code,
         DuckDBError::IoFileNotFound
@@ -366,13 +419,13 @@ fn test_file_system_directories() -> crate::Result<()> {
 
 #[test]
 fn test_file_listing_entries() -> crate::Result<()> {
-    let mut stats = FileStats::new()?;
-    stats.set_size(6)?;
+    let mut metadata = FileMetadata::new()?;
+    metadata.set_size(6)?;
     let mut listing = FileListing::new()?;
     assert_eq!(listing.entry_count()?, 0);
-    listing.add_entry("s3://bucket/a.csv", FileType::Regular, Some(stats.as_view()?))?;
+    listing.add_entry("s3://bucket/a.csv", FileType::Regular, Some(metadata.as_view()?))?;
     listing.add_entry("nested", FileType::Directory, None)?;
-    drop(stats);
+    drop(metadata);
 
     let url: &str = listing.entry_path(0)?;
     let path: &Path = listing.entry_path(0)?;
@@ -424,26 +477,26 @@ fn test_list_directory_non_utf8_name() -> crate::Result<()> {
 }
 
 #[test]
-fn test_file_stats_fields() -> crate::Result<()> {
+fn test_file_metadata_fields() -> crate::Result<()> {
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
 
-    let mut stats = FileStats::new()?;
-    assert_eq!(stats.file_type()?, FileType::Regular);
-    assert_eq!(stats.size()?, None);
-    assert_eq!(stats.last_modified()?, None);
-    assert_eq!(stats.version_tag()?, None);
-    assert!(stats.value("generation")?.is_none());
+    let mut metadata = FileMetadata::new()?;
+    assert_eq!(metadata.file_type()?, FileType::Regular);
+    assert_eq!(metadata.size()?, None);
+    assert_eq!(metadata.last_modified()?, None);
+    assert_eq!(metadata.version_tag()?, None);
+    assert!(metadata.value("generation")?.is_none());
 
-    stats.set_type(FileType::Directory)?;
-    stats.set_size(6)?;
-    stats.set_last_modified(1_000_000)?;
-    stats.set_version_tag("v1")?;
-    stats.set_value("generation", &42_i32.value(&conn)?)?;
+    metadata.set_type(FileType::Directory)?;
+    metadata.set_size(6)?;
+    metadata.set_last_modified(1_000_000)?;
+    metadata.set_version_tag("v1")?;
+    metadata.set_value("generation", &42_i32.value(&conn)?)?;
 
-    let mut copy = FileStats::new()?;
-    copy.copy(&stats.as_view()?)?;
-    drop(stats);
+    let mut copy = FileMetadata::new()?;
+    copy.copy(&metadata.as_view()?)?;
+    drop(metadata);
     assert_eq!(copy.file_type()?, FileType::Directory);
     assert_eq!(copy.size()?, Some(6));
     assert_eq!(copy.last_modified()?, Some(1_000_000));

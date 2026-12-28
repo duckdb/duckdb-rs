@@ -8,39 +8,39 @@ use crate::{
 
 /// What is known about a file or directory: its type, size, modification time and version tag.
 ///
-/// [`FileSystem::stat`](super::FileSystem::stat) reports the stats of a path and
-/// [`File::stat`](super::File::stat) those of an open file. A
-/// [virtual file system](crate::vfs) creates its own with [`FileStats::new`] to tell DuckDB about its files.
+/// [`FileSystem::stat`](super::FileSystem::stat) reports the metadata of a path and
+/// [`File::stat`](super::File::stat) that of an open file. A
+/// [virtual file system](crate::vfs) creates its own with [`FileMetadata::new`] to tell DuckDB about its files.
 ///
 /// Not every file system knows every field, so a getter returns `None` for what is unknown. Only the
 /// type always has an answer: it is [`FileType::Regular`] unless set.
 ///
-/// Stats can also carry named values, set with [`set_value`](Self::set_value). DuckDB passes them on
+/// Metadata can also carry named values, set with [`set_value`](Self::set_value). DuckDB passes them on
 /// without interpreting them, so a file system can use them for details of its own.
 ///
 /// # Example
 /// ```
-/// use duckdb_neo::{enums::FileType, file::FileStats};
+/// use duckdb_neo::{enums::FileType, file::FileMetadata};
 ///
 /// # fn main() -> duckdb_neo::Result<()> {
-/// let mut stats = FileStats::new()?;
-/// stats.set_size(1024)?;
-/// stats.set_version_tag("v1")?;
+/// let mut metadata = FileMetadata::new()?;
+/// metadata.set_size(1024)?;
+/// metadata.set_version_tag("v1")?;
 ///
-/// assert_eq!(stats.file_type()?, FileType::Regular);
-/// assert_eq!(stats.size()?, Some(1024));
-/// assert_eq!(stats.version_tag()?, Some("v1"));
-/// assert_eq!(stats.last_modified()?, None);
+/// assert_eq!(metadata.file_type()?, FileType::Regular);
+/// assert_eq!(metadata.size()?, Some(1024));
+/// assert_eq!(metadata.version_tag()?, Some("v1"));
+/// assert_eq!(metadata.last_modified()?, None);
 /// # Ok(())
 /// # }
 /// ```
 #[derive(Debug, AsRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_file_metadata_destroy)]
-pub struct FileStats {
+pub struct FileMetadata {
     pub(super) handle: ffi::duckdb_v2_file_metadata_handle,
 }
 
-impl FileStats {
+impl FileMetadata {
     pub fn new() -> Result<Self> {
         check_api_call!(ffi::duckdb_v2_file_metadata_create, RET).map(|handle| Self { handle })
     }
@@ -51,8 +51,8 @@ impl FileStats {
     }
 
     /// A read-only view, e.g. to pass to [`FileListing::add_entry`](super::FileListing::add_entry).
-    pub fn as_view(&self) -> Result<FileStatsView<'_>> {
-        check_api_call!(ffi::duckdb_v2_file_metadata_as_view, self.raw(), RET).map(FileStatsView::new)
+    pub fn as_view(&self) -> Result<FileMetadataView<'_>> {
+        check_api_call!(ffi::duckdb_v2_file_metadata_as_view, self.raw(), RET).map(FileMetadataView::new)
     }
 
     /// Attach a named value, replacing any under that name; its meaning is up to the file system.
@@ -67,7 +67,7 @@ impl FileStats {
     }
 
     /// Replace everything this holds with a copy of `source`, named values included.
-    pub fn copy(&mut self, source: &FileStatsView<'_>) -> Result<()> {
+    pub fn copy(&mut self, source: &FileMetadataView<'_>) -> Result<()> {
         check_api_call!(ffi::duckdb_v2_file_metadata_copy, self.raw(), source.raw())
     }
 
@@ -119,12 +119,12 @@ impl FileStats {
 
 /// A read-only view of a file's metadata, borrowed from its owner for `'a`.
 #[derive(Debug, Clone, Copy, AsRaw)]
-pub struct FileStatsView<'a> {
+pub struct FileMetadataView<'a> {
     pub(crate) handle: ffi::duckdb_v2_file_metadata_view_handle,
     pub(crate) _owner: PhantomData<&'a ()>,
 }
 
-impl<'a> FileStatsView<'a> {
+impl<'a> FileMetadataView<'a> {
     /// `handle` must stay valid and its metadata unchanged for `'a`.
     pub(crate) fn new(handle: ffi::duckdb_v2_file_metadata_view_handle) -> Self {
         Self {

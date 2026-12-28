@@ -1,6 +1,6 @@
 use duckdb_loadable_macros::{AsRaw, DropHandle};
 
-use super::{FilePath, FileStats, FileSystem};
+use super::{FileMetadata, FilePath, FileSystem};
 use crate::{
     Result, check_api_call,
     error::{DuckDBError, Error},
@@ -155,25 +155,14 @@ unsafe impl Send for File {}
 
 impl File {
     /// Close the file, reporting errors that dropping it would ignore.
-    ///
-    /// A closed file cannot be used again:
-    ///
-    /// ```compile_fail,E0382
-    /// # fn example(file: duckdb_neo::file::File) -> duckdb_neo::Result<()> {
-    /// file.close()?;
-    /// file.read(1)?;
-    /// # Ok(())
-    /// # }
-    /// ```
-    pub fn close(self) -> Result<()> {
+    /// It cannot be read, written or synchronized afterwards; closing it again does nothing.
+    pub fn close(&self) -> Result<()> {
         check_api_call!(ffi::duckdb_v2_file_close, self.raw())
     }
 
-    /// Abandon a partly written file. Closing or dropping it instead would publish what was written.
-    ///
-    /// A local file created with [`exclusive_create`](FileBuilder::exclusive_create) is removed, and an object
-    /// store drops the upload. Other files are closed as usual and may be left partly written.
-    pub fn abort(self) -> Result<()> {
+    /// Close a partly written file without publishing it, where the file system supports that.
+    /// Removes a local file opened with [`exclusive_create`](FileBuilder::exclusive_create), even if already closed.
+    pub fn abort(&self) -> Result<()> {
         check_api_call!(ffi::duckdb_v2_file_abort, self.raw())
     }
 
@@ -243,8 +232,8 @@ impl File {
     }
 
     /// Return the file's current size and, when known, its modification time and version tag.
-    pub fn stat(&self) -> Result<FileStats> {
-        check_api_call!(ffi::duckdb_v2_file_stat, self.raw(), RET).map(|handle| FileStats { handle })
+    pub fn stat(&self) -> Result<FileMetadata> {
+        check_api_call!(ffi::duckdb_v2_file_stat, self.raw(), RET).map(|handle| FileMetadata { handle })
     }
 
     /// Shrink the file to `size` bytes, which must not exceed its current size.

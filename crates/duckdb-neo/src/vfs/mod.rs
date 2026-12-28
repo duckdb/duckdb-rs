@@ -18,7 +18,7 @@
 //!     Error, Parameters, Result,
 //!     environment::{Environment, StorageLocation},
 //!     error::DuckDBError,
-//!     file::FileStats,
+//!     file::FileMetadata,
 //!     vfs::*,
 //! };
 //!
@@ -37,7 +37,7 @@
 //!             });
 //!         }
 //!
-//!         let mut metadata = FileStats::new()?;
+//!         let mut metadata = FileMetadata::new()?;
 //!         metadata.set_size(CSV.len())?;
 //!         Ok(OpenedFile::new(()).metadata(metadata))
 //!     }

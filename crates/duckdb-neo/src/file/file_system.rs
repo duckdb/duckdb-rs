@@ -10,7 +10,7 @@ use crate::{
     error::Error,
     ffi,
     ffi_str::DuckDBStr,
-    file::{FileListing, FileStats},
+    file::{FileListing, FileMetadata},
     links::{FileSystemLink, InstanceKeepAlive, KeepAlive},
     raw::RawExt,
 };
@@ -175,7 +175,7 @@ impl<'link> FileSystem<'link> {
     }
 
     /// Create a directory and any missing parents; an existing directory is not an error.
-    pub fn mkdir<P: FilePath + ?Sized>(&self, path: &P) -> Result<()> {
+    pub fn create_directory<P: FilePath + ?Sized>(&self, path: &P) -> Result<()> {
         let path = path.path_bytes()?;
 
         check_api_call!(
@@ -203,7 +203,7 @@ impl<'link> FileSystem<'link> {
 
     /// Remove a directory and everything inside it.
     /// A missing directory is an error, except on file systems without directories.
-    pub fn rmdir<P: FilePath + ?Sized>(&self, path: &P) -> Result<()> {
+    pub fn remove_directory<P: FilePath + ?Sized>(&self, path: &P) -> Result<()> {
         let path = path.path_bytes()?;
 
         check_api_call!(
@@ -215,7 +215,7 @@ impl<'link> FileSystem<'link> {
     }
 
     /// Look up a file or directory without opening it, returning `None` if nothing exists at `path`.
-    pub fn stat<P: FilePath + ?Sized>(&self, path: &P) -> Result<Option<FileStats>> {
+    pub fn stat<P: FilePath + ?Sized>(&self, path: &P) -> Result<Option<FileMetadata>> {
         let path = path.path_bytes()?;
 
         check_api_call!(
@@ -226,6 +226,6 @@ impl<'link> FileSystem<'link> {
             RET,
             RET_2
         )
-        .map(|(handle, exists)| if exists { Some(FileStats { handle }) } else { None })
+        .map(|(handle, exists)| if exists { Some(FileMetadata { handle }) } else { None })
     }
 }

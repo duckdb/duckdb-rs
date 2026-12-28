@@ -13,7 +13,7 @@ use crate::{
     enums::{FileFlag, FileType},
     environment::{Environment, StorageLocation},
     error::DuckDBError,
-    file::{FileBuilder, FileListing, FileStats, FileSystem},
+    file::{FileBuilder, FileListing, FileMetadata, FileSystem},
     raw::RawExt,
 };
 
@@ -69,8 +69,8 @@ fn not_found(path: &str) -> Error {
     }
 }
 
-fn sized(size: usize) -> Result<FileStats> {
-    let mut metadata = FileStats::new()?;
+fn sized(size: usize) -> Result<FileMetadata> {
+    let mut metadata = FileMetadata::new()?;
     metadata.set_size(size)?;
     Ok(metadata)
 }
@@ -177,7 +177,7 @@ impl VirtualFileSystemAbortCallback for MemFs {
 }
 
 impl VirtualFileSystemFileStatCallback for MemFs {
-    fn file_stat(&self, _input: VFSFileStatInput<'_>, file: &MemFile) -> Result<FileStats> {
+    fn file_stat(&self, _input: VFSFileStatInput<'_>, file: &MemFile) -> Result<FileMetadata> {
         sized(self.0.files().contents[&file.path].len())
     }
 }
@@ -192,13 +192,13 @@ impl VirtualFileSystemTruncateCallback for MemFs {
 }
 
 impl VirtualFileSystemStatCallback for MemFs {
-    fn stat(&self, input: VFSStatInput<'_>) -> Result<Option<FileStats>> {
+    fn stat(&self, input: VFSStatInput<'_>) -> Result<Option<FileMetadata>> {
         let files = self.0.files();
         if let Some(data) = files.contents.get(input.path()) {
             return sized(data.len()).map(Some);
         }
         if files.directories.contains(input.path()) {
-            let mut metadata = FileStats::new()?;
+            let mut metadata = FileMetadata::new()?;
             metadata.set_type(FileType::Directory)?;
             return Ok(Some(metadata));
         }
@@ -334,6 +334,27 @@ fn reads_and_globs() -> Result<()> {
     assert_eq!(count(&store.opens_with_context), count(&store.opens));
     assert_eq!(count(&store.file_calls_with_context), 0);
     assert_eq!(count(&store.closes), count(&store.opens));
+    Ok(())
+}
+
+#[test]
+fn closed_file_reaches_no_callback() -> Result<()> {
+    let store = Store::with(&[("mem://a.txt", "duck")]);
+    let conn = connect()?;
+    mem(&store).register(&conn)?;
+
+    let file = FileBuilder::new(&FileSystem::new(&conn)?, "mem://a.txt")?
+        .read()
+        .open()?;
+    file.close()?;
+    file.close()?;
+    file.abort()?;
+    assert!(file.read(1).is_err());
+    assert!(file.stat().is_err());
+    drop(file);
+
+    assert_eq!(count(&store.closes), 1);
+    assert_eq!(count(&store.aborts), 0);
     Ok(())
 }
 
@@ -622,7 +643,7 @@ impl VirtualFileSystemCallbacks for Overlay {
     fn file_open(&self, input: VFSFileOpenInput<'_>) -> Result<OpenedFile<Self::File>> {
         let path = input.path().replace("over://", "mem://");
         let file = FileBuilder::new(&input.file_system()?, &path)?.read().open()?;
-        let mut metadata = FileStats::new()?;
+        let mut metadata = FileMetadata::new()?;
         metadata.copy(&input.metadata())?;
         metadata.set_size(file.size()? as usize)?;
         Ok(OpenedFile::new(Mutex::new(file)).metadata(metadata))
