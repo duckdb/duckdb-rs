@@ -34,7 +34,7 @@ struct RapidCopy {
 }
 
 struct RapidCopyFile {
-    file: Option<File>,
+    file: File,
     rows_written: usize,
     bytes_written: usize,
 }
@@ -67,7 +67,7 @@ impl CopyToFunctionCallbacks for RapidCopy {
         let file = FileBuilder::new(&fs, file_path)?.write().create().open()?;
 
         Ok(Mutex::new(RapidCopyFile {
-            file: Some(file),
+            file,
             rows_written: 0,
             bytes_written: 0,
         }))
@@ -120,27 +120,25 @@ impl CopyToFunctionCallbacks for RapidCopy {
         assert_eq!(batch_data.len(), 10 + 1, "Expected 11 rows in batch data");
 
         let mut state = init_data.lock().unwrap();
-        let state = &mut *state;
-        let file = state.file.as_ref().expect("file is open");
 
         for value in batch_data.drain(..) {
             let buffer = (value.to_string() + ",").into_bytes();
-            let written = file.write(&buffer)?;
+            let written = state.file.write(&buffer)?;
 
             assert_eq!(written, buffer.len(), "Failed to write all bytes to file");
             state.rows_written += 1;
             state.bytes_written += written;
         }
 
-        file.sync()?;
+        state.file.sync()?;
 
         Ok(())
     }
 
     fn finalize(&self, _context: &Context, input: CopyToFinalizeInput<'_, Self>) -> crate::Result<()> {
         let init_data = input.init_data()?;
-        let file = init_data.lock().unwrap().file.take().expect("file is open");
-        file.close()
+        init_data.lock().unwrap().file.close()?;
+        Ok(())
     }
 }
 
@@ -891,7 +889,7 @@ fn test_copy_from_cached_types_reject_other_casts() -> crate::Result<()> {
 struct EchoFormat;
 
 impl CopyToFunctionCallbacks for EchoFormat {
-    type InitData = Mutex<Option<File>>;
+    type InitData = Mutex<File>;
     type BindData = ();
     type BatchData = Vec<i64>;
 
@@ -919,8 +917,7 @@ impl CopyToFunctionCallbacks for EchoFormat {
     fn init(&self, context: &Context, input: CopyToInitInput<'_, Self>) -> crate::Result<Self::InitData> {
         let file_path = input.file_path()?;
         let fs = FileSystem::new(context)?;
-        let file = FileBuilder::new(&fs, file_path)?.write().create().open()?;
-        Ok(Mutex::new(Some(file)))
+        Ok(Mutex::new(FileBuilder::new(&fs, file_path)?.write().create().open()?))
     }
 
     fn batch(
@@ -947,7 +944,6 @@ impl CopyToFunctionCallbacks for EchoFormat {
     ) -> crate::Result<()> {
         let init_data = input.init_data()?;
         let file = init_data.lock().unwrap();
-        let file = file.as_ref().expect("file is open");
         for value in batch_data {
             let buffer = (value.to_string() + ",").into_bytes();
             file.write(&buffer)?;
@@ -957,15 +953,13 @@ impl CopyToFunctionCallbacks for EchoFormat {
 
     fn finalize(&self, _context: &Context, input: CopyToFinalizeInput<'_, Self>) -> crate::Result<()> {
         let init_data = input.init_data()?;
-        let file = init_data.lock().unwrap().take().expect("file is open");
-        file.close()
+        init_data.lock().unwrap().close()
     }
 }
 
 impl CopyToFileSizeCallbacks for EchoFormat {
     fn file_size(&self, input: CopyToFileSizeInput<'_, Self>) -> crate::Result<usize> {
-        let file = input.init_data()?.lock().unwrap();
-        Ok(file.as_ref().expect("file is open").tell()? as usize)
+        Ok(input.init_data()?.lock().unwrap().tell()? as usize)
     }
 }
 
