@@ -348,9 +348,8 @@ fn test_file_system_directories() -> crate::Result<()> {
 
     // Only direct children: `a.txt` and `nested`.
     let listing = fs.list_directory(&parent)?;
-    let view = listing.as_view()?;
-    let mut entries = (0..view.entry_count()?)
-        .map(|index| Ok((view.entry_path::<str>(index)?, view.entry_type(index)?)))
+    let mut entries = (0..listing.entry_count()?)
+        .map(|index| Ok((listing.entry_path::<str>(index)?, listing.entry_type(index)?)))
         .collect::<crate::Result<Vec<_>>>()?;
     entries.sort_by_key(|(name, _)| *name);
     assert_eq!(entries, [("a.txt", FileType::Regular), ("nested", FileType::Directory)]);
@@ -370,18 +369,21 @@ fn test_file_listing_entries() -> crate::Result<()> {
     let mut stats = FileStats::new()?;
     stats.set_size(6)?;
     let mut listing = FileListing::new()?;
-    assert_eq!(listing.as_view()?.entry_count()?, 0);
+    assert_eq!(listing.entry_count()?, 0);
     listing.add_entry("s3://bucket/a.csv", FileType::Regular, Some(stats.as_view()?))?;
     listing.add_entry("nested", FileType::Directory, None)?;
     drop(stats);
 
-    // What is read borrows from the listing, not from the temporary view.
-    let url: &str = listing.as_view()?.entry_path(0)?;
-    let path: &Path = listing.as_view()?.entry_path(0)?;
-    let known = listing.as_view()?.entry_metadata(0)?;
+    let url: &str = listing.entry_path(0)?;
+    let path: &Path = listing.entry_path(0)?;
+    let known = listing.entry_metadata(0)?;
     assert_eq!(url, "s3://bucket/a.csv");
     assert_eq!(path, Path::new("s3://bucket/a.csv"));
     assert_eq!(known.size()?, Some(6));
+
+    // What is read borrows from the listing, not from the temporary view.
+    let url: &str = listing.as_view()?.entry_path(0)?;
+    assert_eq!(url, "s3://bucket/a.csv");
 
     let view = listing.as_view()?;
     assert_eq!(view.entry_count()?, 2);
@@ -409,14 +411,13 @@ fn test_list_directory_non_utf8_name() -> crate::Result<()> {
     std::fs::write(dir.path().join(name), b"duck").unwrap();
 
     let listing = fs.list_directory(dir.path())?;
-    let view = listing.as_view()?;
-    assert_eq!(view.entry_path::<Path>(0)?, name);
+    assert_eq!(listing.entry_path::<Path>(0)?, name);
 
     let mut copy = FileListing::new()?;
-    copy.add_entry(name, view.entry_type(0)?, Some(view.entry_metadata(0)?))?;
-    assert_eq!(copy.as_view()?.entry_path::<Path>(0)?, name);
+    copy.add_entry(name, listing.entry_type(0)?, Some(listing.entry_metadata(0)?))?;
+    assert_eq!(copy.entry_path::<Path>(0)?, name);
 
-    let error = view.entry_path::<str>(0).unwrap_err();
+    let error = listing.entry_path::<str>(0).unwrap_err();
     assert_eq!(error.code, DuckDBError::InputInvalid);
     assert!(error.message.contains("not valid UTF-8"), "{}", error.message);
     Ok(())

@@ -13,6 +13,32 @@ use crate::{
 };
 
 /// The entries of a directory listing or a glob expansion, in the order they are added.
+///
+/// Entries are read by index, from 0 up to [`entry_count`](Self::entry_count); an index beyond that is an error.
+///
+/// # Example
+/// ```
+/// use std::path::Path;
+///
+/// use duckdb_neo::{
+///     environment::{Environment, StorageLocation},
+///     file::FileSystem,
+/// };
+///
+/// # fn main() -> duckdb_neo::Result<()> {
+/// let instance = Environment::new()?.open(StorageLocation::InMemory)?;
+/// let fs = FileSystem::new(&instance)?;
+/// let dir = tempfile::tempdir().expect("failed to create example directory");
+/// std::fs::write(dir.path().join("example.txt"), b"DuckDB").expect("failed to write file");
+///
+/// let listing = fs.list_directory(dir.path())?;
+/// assert_eq!(listing.entry_count()?, 1);
+///
+/// let name: &Path = listing.entry_path(0)?;
+/// assert_eq!(name, Path::new("example.txt"));
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, AsRaw, DropHandle)]
 #[drop_handle(ffi::duckdb_v2_file_listing_destroy)]
 pub struct FileListing {
@@ -57,36 +83,32 @@ impl FileListing {
             _marker: PhantomData,
         })
     }
+
+    /// The number of entries.
+    pub fn entry_count(&self) -> Result<usize> {
+        self.as_view()?.entry_count()
+    }
+
+    /// The entry's name or full path, as a [`str`] or a [`Path`](std::path::Path).
+    /// See [`FileListingView::entry_path`].
+    pub fn entry_path<P: BorrowedPath + ?Sized>(&self, index: usize) -> Result<&P> {
+        self.as_view()?.entry_path(index)
+    }
+
+    /// Whether the entry is a file, a directory or something else.
+    pub fn entry_type(&self, index: usize) -> Result<FileType> {
+        self.as_view()?.entry_type(index)
+    }
+
+    /// What the file system already knew about the entry when it was listed.
+    pub fn entry_metadata(&self, index: usize) -> Result<FileStatsView<'_>> {
+        self.as_view()?.entry_metadata(index)
+    }
 }
 
 /// A read-only view of the entries of a [`FileListing`], borrowed from it for `'a`.
 ///
 /// Entries are read by index, from 0 up to [`entry_count`](Self::entry_count); an index beyond that is an error.
-///
-/// # Example
-/// ```
-/// use std::path::Path;
-///
-/// use duckdb_neo::{
-///     environment::{Environment, StorageLocation},
-///     file::FileSystem,
-/// };
-///
-/// # fn main() -> duckdb_neo::Result<()> {
-/// let instance = Environment::new()?.open(StorageLocation::InMemory)?;
-/// let fs = FileSystem::new(&instance)?;
-/// let dir = tempfile::tempdir().expect("failed to create example directory");
-/// std::fs::write(dir.path().join("example.txt"), b"DuckDB").expect("failed to write file");
-///
-/// let listing = fs.list_directory(dir.path())?;
-/// let entries = listing.as_view()?;
-/// assert_eq!(entries.entry_count()?, 1);
-///
-/// let name: &Path = entries.entry_path(0)?;
-/// assert_eq!(name, Path::new("example.txt"));
-/// # Ok(())
-/// # }
-/// ```
 #[derive(Debug, AsRaw)]
 pub struct FileListingView<'a> {
     pub(crate) handle: ffi::duckdb_v2_file_listing_view_handle,
