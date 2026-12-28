@@ -6,11 +6,13 @@ use crate::{Result, error::Error};
 
 #[allow(clippy::module_inception)]
 mod file;
+mod file_listing;
 mod file_stats;
 mod file_system;
 
 pub use file::{File, FileBuilder};
-pub use file_stats::{FileListing, FileStats, FileStatsView};
+pub use file_listing::{FileListing, FileListingView};
+pub use file_stats::{FileStats, FileStatsView};
 pub use file_system::FileSystem;
 
 mod sealed {
@@ -20,12 +22,16 @@ mod sealed {
         fn path_bytes(&self) -> Result<&[u8]>;
     }
 
+    pub trait BorrowPathBytes {
+        fn borrow_path_bytes(bytes: &[u8]) -> Result<&Self>;
+    }
+
     pub trait FromPathBytes: Sized {
         fn from_path_bytes(bytes: Vec<u8>) -> Result<Self>;
     }
 }
 
-use sealed::{FromPathBytes, PathBytes};
+use sealed::{BorrowPathBytes, FromPathBytes, PathBytes};
 
 /// A path accepted by [`FileSystem`]: a string or a [`Path`].
 ///
@@ -55,6 +61,16 @@ impl FilePath for PathBuf {
 impl<P: FilePath + ?Sized> FilePath for &P {
     type Owned = P::Owned;
 }
+
+/// A path borrowed from DuckDB: [`str`] or [`Path`].
+///
+/// The caller picks which one to read. As with [`FilePath`], use strings for URLs and [`Path`] for local files,
+/// whose names need not be valid UTF-8.
+pub trait BorrowedPath: BorrowPathBytes {}
+
+impl BorrowedPath for str {}
+
+impl BorrowedPath for Path {}
 
 impl PathBytes for str {
     fn path_bytes(&self) -> Result<&[u8]> {
@@ -93,6 +109,33 @@ impl PathBytes for PathBuf {
 impl<P: PathBytes + ?Sized> PathBytes for &P {
     fn path_bytes(&self) -> Result<&[u8]> {
         (**self).path_bytes()
+    }
+}
+
+impl BorrowPathBytes for str {
+    fn borrow_path_bytes(bytes: &[u8]) -> Result<&Self> {
+        std::str::from_utf8(bytes).map_err(|_| {
+            Error::invalid_input(format!(
+                "path is not valid UTF-8: {}; read it as a `Path` instead of a string to get its exact name",
+                String::from_utf8_lossy(bytes)
+            ))
+        })
+    }
+}
+
+impl BorrowPathBytes for Path {
+    #[cfg(unix)]
+    fn borrow_path_bytes(bytes: &[u8]) -> Result<&Self> {
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+        Ok(Path::new(OsStr::from_bytes(bytes)))
+    }
+
+    #[cfg(not(unix))]
+    fn borrow_path_bytes(bytes: &[u8]) -> Result<&Self> {
+        std::str::from_utf8(bytes)
+            .map(Path::new)
+            .map_err(|_| Error::invalid_input(format!("path is not valid UTF-8: {}", String::from_utf8_lossy(bytes))))
     }
 }
 

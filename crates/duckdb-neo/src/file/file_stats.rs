@@ -50,7 +50,7 @@ impl FileStats {
         std::mem::ManuallyDrop::new(self).handle
     }
 
-    /// A read-only view, e.g. to pass to [`FileListing::add_entry`].
+    /// A read-only view, e.g. to pass to [`FileListing::add_entry`](super::FileListing::add_entry).
     pub fn as_view(&self) -> Result<FileStatsView<'_>> {
         check_api_call!(ffi::duckdb_v2_file_metadata_as_view, self.raw(), RET).map(FileStatsView::new)
     }
@@ -120,9 +120,8 @@ impl FileStats {
 /// A read-only view of a file's metadata, borrowed from its owner for `'a`.
 #[derive(Debug, Clone, Copy, AsRaw)]
 pub struct FileStatsView<'a> {
-    #[raw]
-    handle: ffi::duckdb_v2_file_metadata_view_handle,
-    _owner: PhantomData<&'a ()>,
+    pub(crate) handle: ffi::duckdb_v2_file_metadata_view_handle,
+    pub(crate) _owner: PhantomData<&'a ()>,
 }
 
 impl<'a> FileStatsView<'a> {
@@ -180,37 +179,5 @@ impl<'a> FileStatsView<'a> {
             RET
         )
         .map(|handle| if handle.is_null() { None } else { Some(Value { handle }) })
-    }
-}
-
-/// The entries of a directory listing or a glob expansion, in the order they are added.
-#[derive(Debug, AsRaw, DropHandle)]
-#[drop_handle(ffi::duckdb_v2_file_listing_destroy)]
-pub struct FileListing {
-    pub(crate) handle: ffi::duckdb_v2_file_listing_handle,
-}
-
-impl FileListing {
-    /// Create an empty listing.
-    pub fn new() -> Result<Self> {
-        check_api_call!(ffi::duckdb_v2_file_listing_create, RET).map(|handle| Self { handle })
-    }
-
-    /// Give up ownership, for a callback that hands the listing to DuckDB.
-    pub(crate) fn into_handle(self) -> ffi::duckdb_v2_file_listing_handle {
-        std::mem::ManuallyDrop::new(self).handle
-    }
-
-    /// Add an entry: a name relative to the directory for a listing, a full path for a glob.
-    /// DuckDB copies `metadata` and hands it back when it opens the entry.
-    pub fn add_entry(&mut self, path: &str, file_type: FileType, metadata: Option<FileStatsView<'_>>) -> Result<()> {
-        check_api_call!(
-            ffi::duckdb_v2_file_listing_add_entry,
-            self.raw(),
-            path.as_ptr().cast(),
-            path.len() as u64,
-            file_type.into(),
-            metadata.map_or(std::ptr::null_mut(), |view| view.raw())
-        )
     }
 }

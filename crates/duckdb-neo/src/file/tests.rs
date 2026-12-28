@@ -1,13 +1,11 @@
 use std::path::{Path, PathBuf};
 
 use crate::{
-    Parameters, ToValue, check_api_call,
+    Parameters, ToValue,
     enums::FileType,
     environment::{Environment, StorageLocation},
     error::DuckDBError,
-    ffi,
-    file::{FileBuilder, FileStats, FileSystem},
-    raw::RawExt,
+    file::{FileBuilder, FileListing, FileStats, FileSystem},
 };
 
 #[test]
@@ -350,9 +348,12 @@ fn test_file_system_directories() -> crate::Result<()> {
 
     // Only direct children: `a.txt` and `nested`.
     let listing = fs.list_directory(&parent)?;
-    let view = check_api_call!(ffi::duckdb_v2_file_listing_as_view, listing.raw(), RET)?;
-    let count = check_api_call!(ffi::duckdb_v2_file_listing_view_get_entry_count, view, RET)?;
-    assert_eq!(count, 2);
+    let view = listing.as_view()?;
+    let mut entries = (0..view.entry_count()?)
+        .map(|index| Ok((view.entry_path::<str>(index)?, view.entry_type(index)?)))
+        .collect::<crate::Result<Vec<_>>>()?;
+    entries.sort_by_key(|(name, _)| *name);
+    assert_eq!(entries, [("a.txt", FileType::Regular), ("nested", FileType::Directory)]);
 
     fs.rmdir(&parent)?;
     assert!(!parent.exists());
@@ -361,6 +362,63 @@ fn test_file_system_directories() -> crate::Result<()> {
         fs.list_directory(&parent).unwrap_err().code,
         DuckDBError::IoFileNotFound
     );
+    Ok(())
+}
+
+#[test]
+fn test_file_listing_entries() -> crate::Result<()> {
+    let mut stats = FileStats::new()?;
+    stats.set_size(6)?;
+    let mut listing = FileListing::new()?;
+    assert_eq!(listing.as_view()?.entry_count()?, 0);
+    listing.add_entry("s3://bucket/a.csv", FileType::Regular, Some(stats.as_view()?))?;
+    listing.add_entry("nested", FileType::Directory, None)?;
+    drop(stats);
+
+    // What is read borrows from the listing, not from the temporary view.
+    let url: &str = listing.as_view()?.entry_path(0)?;
+    let path: &Path = listing.as_view()?.entry_path(0)?;
+    let known = listing.as_view()?.entry_metadata(0)?;
+    assert_eq!(url, "s3://bucket/a.csv");
+    assert_eq!(path, Path::new("s3://bucket/a.csv"));
+    assert_eq!(known.size()?, Some(6));
+
+    let view = listing.as_view()?;
+    assert_eq!(view.entry_count()?, 2);
+    assert_eq!(view.entry_type(0)?, FileType::Regular);
+    assert_eq!(view.entry_type(1)?, FileType::Directory);
+    assert_eq!(view.entry_metadata(1)?.size()?, None);
+
+    assert!(view.entry_path::<str>(2).is_err());
+    assert!(view.entry_type(2).is_err());
+    assert!(view.entry_metadata(2).is_err());
+    Ok(())
+}
+
+// macOS file systems reject names that are not valid UTF-8.
+#[cfg(target_os = "linux")]
+#[test]
+fn test_list_directory_non_utf8_name() -> crate::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let env = Environment::new()?;
+    let instance = env.open(StorageLocation::InMemory)?;
+    let fs = FileSystem::new(&instance)?;
+    let dir = tempfile::tempdir().unwrap();
+    let name = Path::new(std::ffi::OsStr::from_bytes(b"\xff.txt"));
+    std::fs::write(dir.path().join(name), b"duck").unwrap();
+
+    let listing = fs.list_directory(dir.path())?;
+    let view = listing.as_view()?;
+    assert_eq!(view.entry_path::<Path>(0)?, name);
+
+    let mut copy = FileListing::new()?;
+    copy.add_entry(name, view.entry_type(0)?, Some(view.entry_metadata(0)?))?;
+    assert_eq!(copy.as_view()?.entry_path::<Path>(0)?, name);
+
+    let error = view.entry_path::<str>(0).unwrap_err();
+    assert_eq!(error.code, DuckDBError::InputInvalid);
+    assert!(error.message.contains("not valid UTF-8"), "{}", error.message);
     Ok(())
 }
 
