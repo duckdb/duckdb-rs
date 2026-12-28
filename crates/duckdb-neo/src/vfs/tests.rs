@@ -338,6 +338,27 @@ fn reads_and_globs() -> Result<()> {
 }
 
 #[test]
+fn closed_file_reaches_no_callback() -> Result<()> {
+    let store = Store::with(&[("mem://a.txt", "duck")]);
+    let conn = connect()?;
+    mem(&store).register(&conn)?;
+
+    let file = FileBuilder::new(&FileSystem::new(&conn)?, "mem://a.txt")?
+        .read()
+        .open()?;
+    file.close()?;
+    file.close()?;
+    file.abort()?;
+    assert!(file.read(1).is_err());
+    assert!(file.stat().is_err());
+    drop(file);
+
+    assert_eq!(count(&store.closes), 1);
+    assert_eq!(count(&store.aborts), 0);
+    Ok(())
+}
+
+#[test]
 fn copies_and_manages_files() -> Result<()> {
     let store = Store::with(&[]);
     let conn = connect()?;
