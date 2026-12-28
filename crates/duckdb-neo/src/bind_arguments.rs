@@ -190,7 +190,9 @@ mod tests {
         pragma_function::{PragmaFunctionBuilder, PragmaQueryCallbacks, PragmaQueryInput},
         scalar::{ScalarBindCallbacks, ScalarBindInput, ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
         signature::{FunctionParameter, FunctionParameterKind, SignatureBuilder},
-        table_function::{TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks},
+        table_function::{
+            DataSourceResult, TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks,
+        },
         vector::{Unknown, Vector},
     };
 
@@ -336,8 +338,8 @@ mod tests {
             _input: TableExecInput<'_, Self>,
             _: Option<&mut ()>,
             _: &mut DataChunk<'_>,
-        ) -> Result<()> {
-            Ok(())
+        ) -> Result<DataSourceResult> {
+            Ok(DataSourceResult::Implicit)
         }
     }
 

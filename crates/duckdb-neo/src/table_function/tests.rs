@@ -19,12 +19,12 @@ use crate::{
     signature::{FunctionParameter, SignatureBuilder},
     stats::Stats,
     table_function::{
-        ColumnIndex, OrderPreservation, ScanMetric, TableBindInput, TableClaimBatchCallbacks, TableClaimBatchInput,
-        TableExecInput, TableFilterPushdownCallbacks, TableFilterPushdownInput, TableFunctionBuilder,
-        TableFunctionCallbacks, TableInitGlobalInput, TableInitLocalInput, TableMetricsCallbacks, TableMetricsInput,
-        TablePartitionDataInput, TablePartitionInfo, TablePartitioningCallbacks, TablePartitioningInput,
-        TableProgressInput, TableStatsCallbacks, TableStatsInput, TableToStringCallbacks, TableToStringInput,
-        TableVirtualColumn,
+        ColumnIndex, DataSourceResult, OrderPreservation, ScanMetric, TableBindInput, TableClaimBatchCallbacks,
+        TableClaimBatchInput, TableExecInput, TableFilterPushdownCallbacks, TableFilterPushdownInput,
+        TableFunctionBuilder, TableFunctionCallbacks, TableInitGlobalInput, TableInitLocalInput, TableMetricsCallbacks,
+        TableMetricsInput, TablePartitionDataInput, TablePartitionInfo, TablePartitioningCallbacks,
+        TablePartitioningInput, TableProgressInput, TableStatsCallbacks, TableStatsInput, TableToStringCallbacks,
+        TableToStringInput, TableVirtualColumn,
     },
     types::HugeInt,
     value::{Value, ValueInput},
@@ -133,7 +133,7 @@ fn test_table_function() -> Result<()> {
             input: TableExecInput<'_, Self>,
             local_state: Option<&mut Self::LocalState>,
             output: &mut DataChunk<'_>,
-        ) -> Result<()> {
+        ) -> Result<DataSourceResult> {
             let bind_data = input.bind_data()?;
             let global_state = input.global_state()?;
             let mut output_vector = output.get_vector_at_mut::<i32>(0)?;
@@ -143,7 +143,7 @@ fn test_table_function() -> Result<()> {
 
             if *count >= global_state.max_rounds {
                 output_vector.set_size(0)?;
-                return Ok(());
+                return Ok(DataSourceResult::Implicit);
             }
 
             output_vector.set_size(bind_data.size)?;
@@ -165,7 +165,7 @@ fn test_table_function() -> Result<()> {
 
             *count += 1;
 
-            Ok(())
+            Ok(DataSourceResult::Implicit)
         }
     }
 
@@ -322,7 +322,7 @@ fn test_table_function_partitioning() -> Result<()> {
             input: TableExecInput<'_, Self>,
             local_state: Option<&mut Self::LocalState>,
             output: &mut DataChunk<'_>,
-        ) -> Result<()> {
+        ) -> Result<DataSourceResult> {
             let global_state = input.global_state()?;
             let batch_index = global_state.unwrap().fetch_add(1, Ordering::SeqCst);
 
@@ -331,7 +331,7 @@ fn test_table_function_partitioning() -> Result<()> {
 
             if batch_index >= BATCH_COUNT {
                 parts.set_size(0)?;
-                return Ok(());
+                return Ok(DataSourceResult::Implicit);
             }
 
             let part = batch_index as i32;
@@ -347,7 +347,7 @@ fn test_table_function_partitioning() -> Result<()> {
             // `partition_data` runs on this thread, right after this batch.
             *local_state.unwrap() = Some(ProducedBatch { batch_index, part });
 
-            Ok(())
+            Ok(DataSourceResult::Implicit)
         }
     }
 
@@ -598,7 +598,7 @@ impl TableFunctionCallbacks for ProjectionScan {
         input: TableExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
         output: &mut DataChunk<'_>,
-    ) -> Result<()> {
+    ) -> Result<DataSourceResult> {
         let bind_data = input.bind_data()?;
         let global_state = input.global_state()?;
         assert_eq!(global_state.is_some(), self.states);
@@ -614,7 +614,7 @@ impl TableFunctionCallbacks for ProjectionScan {
             }
         }
         assert!(input.column_index(input.column_count()?).is_err());
-        Ok(())
+        Ok(DataSourceResult::Implicit)
     }
 }
 
@@ -759,11 +759,11 @@ impl TableFunctionCallbacks for BatchedRange {
         _input: TableExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
         output: &mut DataChunk<'_>,
-    ) -> Result<()> {
+    ) -> Result<DataSourceResult> {
         self.exec_calls.fetch_add(1, Ordering::SeqCst);
         // An empty output chunk signals that the next batch can be claimed.
         let Some(batch) = local_state.unwrap().take() else {
-            return Ok(());
+            return Ok(DataSourceResult::Implicit);
         };
         assert!(batch.len() <= output.capacity()?);
 
@@ -772,7 +772,7 @@ impl TableFunctionCallbacks for BatchedRange {
         for (row, value) in batch.enumerate() {
             vector.writer()?.set(row, &(value as i64))?;
         }
-        Ok(())
+        Ok(DataSourceResult::Implicit)
     }
 }
 
@@ -887,7 +887,7 @@ fn test_table_function_list_output_child_starts_empty() -> Result<()> {
             input: TableExecInput<'_, Self>,
             _: Option<&mut ()>,
             output: &mut DataChunk<'_>,
-        ) -> Result<()> {
+        ) -> Result<DataSourceResult> {
             let global_state = input.global_state()?;
             let call = global_state.unwrap().fetch_add(1, Ordering::SeqCst);
             let mut vector = output.get_vector_at_mut::<List<i32>>(0)?;
@@ -901,7 +901,7 @@ fn test_table_function_list_output_child_starts_empty() -> Result<()> {
                 let value = (call * 2048 + row) as i32;
                 writer.set_elements(row, [Some(&value), Some(&value)])?;
             }
-            Ok(())
+            Ok(DataSourceResult::Implicit)
         }
     }
 
@@ -958,11 +958,11 @@ fn test_table_function_bind_data_chunk_and_swapped_output() -> Result<()> {
             input: TableExecInput<'_, Self>,
             _: Option<&mut ()>,
             output: &mut DataChunk<'_>,
-        ) -> Result<()> {
+        ) -> Result<DataSourceResult> {
             let bind_data = input.bind_data()?;
             let global_state = input.global_state()?;
             if global_state.unwrap().swap(true, Ordering::SeqCst) {
-                return Ok(());
+                return Ok(DataSourceResult::Implicit);
             }
             // DuckDB keeps reading the chunk it lent, wherever its view was swapped to.
             let mut lent = DataChunk::create(context, [i32::logical_type(context)?], true)?;
@@ -976,7 +976,7 @@ fn test_table_function_bind_data_chunk_and_swapped_output() -> Result<()> {
             for row in 0..source.len() {
                 target.writer()?.set_option(row, source.get(row)?)?;
             }
-            Ok(())
+            Ok(DataSourceResult::Implicit)
         }
     }
 
@@ -1022,7 +1022,7 @@ fn test_table_function_stats_callback() -> Result<()> {
             input: TableExecInput<'_, Self>,
             _: Option<&mut ()>,
             output: &mut DataChunk<'_>,
-        ) -> Result<()> {
+        ) -> Result<DataSourceResult> {
             let global_state = input.global_state()?;
             let rows = if global_state.unwrap().swap(true, Ordering::SeqCst) {
                 0
@@ -1034,7 +1034,7 @@ fn test_table_function_stats_callback() -> Result<()> {
                 vector.set_size(rows)?;
                 vector.writer()?.fill_null()?;
             }
-            Ok(())
+            Ok(DataSourceResult::Implicit)
         }
     }
 
@@ -1139,7 +1139,7 @@ fn test_table_function_metrics_callback() -> Result<()> {
             input: TableExecInput<'_, Self>,
             _: Option<&mut ()>,
             output: &mut DataChunk<'_>,
-        ) -> Result<()> {
+        ) -> Result<DataSourceResult> {
             let rows = *input.bind_data()?;
             let counters = input.global_state()?.unwrap();
             let start = counters.next_row.fetch_add(ROW_GROUP_SIZE, Ordering::SeqCst);
@@ -1156,7 +1156,7 @@ fn test_table_function_metrics_callback() -> Result<()> {
                     .bytes
                     .fetch_add((count * size_of::<i64>()) as u64, Ordering::SeqCst);
             }
-            Ok(())
+            Ok(DataSourceResult::Implicit)
         }
     }
 
@@ -1305,7 +1305,7 @@ impl TableFunctionCallbacks for PlanFunction {
         input: TableExecInput<'_, Self>,
         _local_state: Option<&mut Self::LocalState>,
         output: &mut DataChunk<'_>,
-    ) -> Result<()> {
+    ) -> Result<DataSourceResult> {
         let done = input.global_state()?.unwrap().swap(true, Ordering::SeqCst);
         let rows = if done { 0 } else { input.bind_data()?.rows };
         for position in 0..input.column_count()? {
@@ -1324,7 +1324,7 @@ impl TableFunctionCallbacks for PlanFunction {
                 vector.writer()?.set(row, &(row as i64 * scale))?;
             }
         }
-        Ok(())
+        Ok(DataSourceResult::Implicit)
     }
 }
 
@@ -1669,7 +1669,7 @@ impl TableFunctionCallbacks for ProjectedTypes {
         input: TableExecInput<'_, Self>,
         batches: Option<&mut usize>,
         output: &mut DataChunk<'_>,
-    ) -> Result<()> {
+    ) -> Result<DataSourceResult> {
         let batches = batches.expect("local state must be set");
         let rows = if *batches < 3 { 1000 } else { 0 };
         *batches += 1;
@@ -1692,7 +1692,7 @@ impl TableFunctionCallbacks for ProjectedTypes {
                 }
             }
         }
-        Ok(())
+        Ok(DataSourceResult::Implicit)
     }
 }
 
@@ -1716,5 +1716,149 @@ fn test_cached_column_types_follow_the_projection() -> Result<()> {
         .map(|column| Ok(*chunk.get_vector_at::<i64>(column)?.reader()?.get(0)?.unwrap()))
         .collect::<Result<Vec<_>>>()?;
     assert_eq!(values, [3 * 999 * 1000 / 2, 3000, 3000, 3000]);
+    Ok(())
+}
+
+/// What a [`TaskScan`] blocks on before each row.
+#[derive(Clone, Copy)]
+enum ScanTask {
+    Nothing,
+    ComputeRow,
+    Fail,
+    /// Added without returning [`DataSourceResult::Blocked`].
+    Undeclared,
+}
+
+struct TaskScan {
+    task: ScanTask,
+    execs: Arc<AtomicUsize>,
+    /// Cloned into every task, to tell whether DuckDB dropped them.
+    token: Arc<()>,
+}
+
+#[derive(Default)]
+struct TaskScanState {
+    next: AtomicUsize,
+    blocked: AtomicBool,
+    computed: AtomicUsize,
+}
+
+impl TableFunctionCallbacks for TaskScan {
+    type BindData = usize;
+    type GlobalState = TaskScanState;
+    type LocalState = ();
+
+    fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<usize> {
+        input.add_result_column("i", &i64::logical_type(context)?)?;
+        Ok(3)
+    }
+
+    fn init_global_state(&self, _: &Context, _: TableInitGlobalInput<'_, Self>) -> Result<Option<TaskScanState>> {
+        Ok(Some(TaskScanState::default()))
+    }
+
+    fn exec(
+        &self,
+        _: &Context,
+        input: TableExecInput<'_, Self>,
+        _: Option<&mut ()>,
+        output: &mut DataChunk<'_>,
+    ) -> Result<DataSourceResult> {
+        self.execs.fetch_add(1, Ordering::SeqCst);
+        let rows = input.bind_data()?;
+        let state = input.global_state()?.unwrap();
+        let row = state.next.load(Ordering::SeqCst);
+        if row == *rows {
+            return Ok(DataSourceResult::Finished);
+        }
+
+        if !state.blocked.fetch_xor(true, Ordering::SeqCst) {
+            let token = self.token.clone();
+            match self.task {
+                ScanTask::Nothing | ScanTask::Undeclared => input.add_task(move || {
+                    drop(token);
+                    Ok(())
+                })?,
+                ScanTask::ComputeRow => input.add_task(move || {
+                    let _token = token;
+                    state.computed.store(row * 10 + rows, Ordering::SeqCst);
+                    Ok(())
+                })?,
+                ScanTask::Fail => input.add_task(move || {
+                    let _token = token;
+                    Err(Error::invalid_input("the task failed"))
+                })?,
+            }
+            return Ok(match self.task {
+                ScanTask::Undeclared => DataSourceResult::Implicit,
+                _ => DataSourceResult::Blocked,
+            });
+        }
+
+        let value = match self.task {
+            ScanTask::ComputeRow => state.computed.swap(0, Ordering::SeqCst),
+            _ => row,
+        };
+        state.next.store(row + 1, Ordering::SeqCst);
+        let mut vector = output.get_vector_at_mut::<i64>(0)?;
+        vector.set_size(1)?;
+        vector.writer()?.set(0, &(value as i64))?;
+        Ok(DataSourceResult::More)
+    }
+}
+
+#[test]
+fn test_table_function_blocks_on_tasks() -> Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    let execs = Arc::new(AtomicUsize::new(0));
+    let token = Arc::new(());
+    let tasks = [
+        ("scan_nothing", ScanTask::Nothing),
+        ("scan_compute", ScanTask::ComputeRow),
+        ("scan_fail", ScanTask::Fail),
+        ("scan_undeclared", ScanTask::Undeclared),
+    ];
+    for (name, task) in tasks {
+        let scan = TaskScan {
+            task,
+            execs: execs.clone(),
+            token: token.clone(),
+        };
+        TableFunctionBuilder::new(name, SignatureBuilder::new(), scan).register(&conn)?;
+    }
+    let live_tokens = Arc::strong_count(&token);
+
+    let scan = |name: &str| -> Result<Vec<i64>> {
+        let mut result = conn.query(format!("SELECT i FROM {name}()").as_str(), Parameters::None)?;
+        let mut values = Vec::new();
+        while let Some(chunk) = result.next_chunk()? {
+            values.extend(chunk.get_vector_at::<i64>(0)?.reader()?.iter().flatten().copied());
+        }
+        Ok(values)
+    };
+
+    // A synchronous scan runs its tasks on the calling thread instead of DuckDB's scheduler.
+    for strategy in ["DEFAULT", "SYNCHRONOUS"] {
+        conn.execute(
+            format!("SET debug_physical_table_scan_execution_strategy = '{strategy}'").as_str(),
+            Parameters::None,
+        )?;
+
+        execs.store(0, Ordering::SeqCst);
+        assert_eq!(scan("scan_nothing")?, [0, 1, 2], "{strategy}");
+        // Each row takes a blocked call and one producing it; the last call finishes the scan.
+        assert_eq!(execs.load(Ordering::SeqCst), 7, "{strategy}");
+
+        assert_eq!(scan("scan_compute")?, [3, 13, 23], "{strategy}");
+
+        let error = scan("scan_fail").unwrap_err();
+        assert!(error.message.contains("the task failed"), "{strategy}: {error}");
+
+        let error = scan("scan_undeclared").unwrap_err();
+        assert!(error.message.contains("not blocked"), "{strategy}: {error}");
+
+        assert_eq!(Arc::strong_count(&token), live_tokens, "{strategy}");
+    }
     Ok(())
 }

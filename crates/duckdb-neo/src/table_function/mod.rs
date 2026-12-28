@@ -50,7 +50,24 @@ pub use stats::{TableStatsCallbacks, TableStatsInput};
 pub use to_string::{TableToStringCallbacks, TableToStringInput};
 pub use virtual_columns::{ColumnIndex, TableVirtualColumn};
 
-use crate::{Result, connection::Context, data_chunk::DataChunk};
+use crate::{Result, builder_helpers::ffi_enum_redeclaration, connection::Context, data_chunk::DataChunk};
+
+ffi_enum_redeclaration! {
+    /// What a [`TableFunctionCallbacks::exec`] call leaves the scan in on its thread.
+    ///
+    /// DuckDB fails the query when the result does not fit the output chunk.
+    pub enum DataSourceResult <- crate::ffi::DUCKDB_V2_DATA_SOURCE_RESULT {
+        /// The scan goes on after a chunk with rows, and is finished after an empty one.
+        Implicit = DUCKDB_V2_DATA_SOURCE_RESULT_IMPLICIT,
+        /// The scan goes on. The chunk must have rows.
+        More = DUCKDB_V2_DATA_SOURCE_RESULT_HAVE_MORE_OUTPUT,
+        /// The scan is finished on this thread. The chunk must be empty.
+        Finished = DUCKDB_V2_DATA_SOURCE_RESULT_FINISHED,
+        /// The scan goes on once the tasks from [`TableExecInput::add_task`] have run.
+        /// The chunk must be empty, and at least one task added.
+        Blocked = DUCKDB_V2_DATA_SOURCE_RESULT_BLOCKED,
+    }
+}
 
 /// Binds the schema, initializes shared and worker-local state, then produces chunks.
 /// Progress is optional; filter pushdown and partitioning use separate callback traits.
@@ -62,15 +79,15 @@ pub trait TableFunctionCallbacks: Send + Sync + 'static {
     /// State shared by all workers scanning one function instance.
     type GlobalState: Any + Send + Sync;
 
-    /// Produce one output chunk, one vector per [`TableExecInput::column_count`] column;
-    /// call `set_size(0)` on vector 0 or leave it empty when exhausted.
+    /// Produce one output chunk, one vector per [`TableExecInput::column_count`] column.
+    /// With [`DataSourceResult::Implicit`], leaving it empty or calling `set_size(0)` on vector 0 ends the scan.
     fn exec(
         &self,
         context: &Context,
         input: TableExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
         output: &mut DataChunk<'_>,
-    ) -> Result<()>;
+    ) -> Result<DataSourceResult>;
 
     /// **Bind:** validate arguments, declare columns, and create shared data.
     fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData>;

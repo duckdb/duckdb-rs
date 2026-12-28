@@ -21,8 +21,8 @@ use crate::{
     query_result::QueryResult,
     signature::{FunctionParameter, SignatureBuilder},
     table_function::{
-        TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks, TableInitGlobalInput,
-        TableInitLocalInput,
+        DataSourceResult, TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks,
+        TableInitGlobalInput, TableInitLocalInput,
     },
     types::{FromValue, Map},
     vector::Unknown,
@@ -492,7 +492,7 @@ impl TableFunctionCallbacks for RangeSource {
         _input: TableExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
         output: &mut DataChunk<'_>,
-    ) -> crate::Result<()> {
+    ) -> crate::Result<DataSourceResult> {
         let produced = local_state.expect("local state must be set");
         let remaining = self.total_rows.saturating_sub(*produced);
         let batch = remaining.min(3);
@@ -505,7 +505,7 @@ impl TableFunctionCallbacks for RangeSource {
 
         *produced += batch;
 
-        Ok(())
+        Ok(DataSourceResult::Implicit)
     }
 }
 
@@ -687,7 +687,7 @@ impl TableFunctionCallbacks for MemoryFormat {
         _input: TableExecInput<'_, Self>,
         done: Option<&mut bool>,
         output: &mut DataChunk<'_>,
-    ) -> crate::Result<()> {
+    ) -> crate::Result<DataSourceResult> {
         let rows = self.rows.lock().unwrap();
         let done = done.expect("local state must be set");
         let count = if *done { 0 } else { rows.len() };
@@ -699,7 +699,7 @@ impl TableFunctionCallbacks for MemoryFormat {
         for (row, value) in rows.iter().enumerate().take(count) {
             writer.set(row, value)?;
         }
-        Ok(())
+        Ok(DataSourceResult::Implicit)
     }
 }
 
@@ -821,7 +821,7 @@ impl TableFunctionCallbacks for TypeProbeSource {
         _input: TableExecInput<'_, Self>,
         local_state: Option<&mut usize>,
         output: &mut DataChunk<'_>,
-    ) -> crate::Result<()> {
+    ) -> crate::Result<DataSourceResult> {
         let batches = local_state.expect("local state must be set");
         let rows = if *batches < 3 { 1000 } else { 0 };
         *batches += 1;
@@ -854,7 +854,7 @@ impl TableFunctionCallbacks for TypeProbeSource {
                 }
             }
         }
-        Ok(())
+        Ok(DataSourceResult::Implicit)
     }
 }
 
@@ -1009,7 +1009,7 @@ impl TableFunctionCallbacks for EchoFormat {
         _input: TableExecInput<'_, Self>,
         local_state: Option<&mut Self::LocalState>,
         output: &mut DataChunk<'_>,
-    ) -> crate::Result<()> {
+    ) -> crate::Result<DataSourceResult> {
         let produced = local_state.expect("local state must be set");
         let batch = if *produced == 0 { 2 } else { 0 };
 
@@ -1021,7 +1021,7 @@ impl TableFunctionCallbacks for EchoFormat {
 
         *produced += batch;
 
-        Ok(())
+        Ok(DataSourceResult::Implicit)
     }
 }
 

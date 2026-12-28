@@ -15,7 +15,7 @@ use duckdb_neo::{
     extension::{Extension, register_static_extension},
     scalar::MicroScalar,
     signature::{FunctionParameter, SignatureBuilder},
-    table_function::{TableBindInput, TableExecInput, TableFunctionCallbacks, TableInitGlobalInput},
+    table_function::{DataSourceResult, TableBindInput, TableExecInput, TableFunctionCallbacks, TableInitGlobalInput},
     vector::Vector,
 };
 
@@ -85,14 +85,16 @@ impl TableFunctionCallbacks for SingleRow {
         input: TableExecInput<'_, Self>,
         _local_state: Option<&mut ()>,
         output: &mut DataChunk<'_>,
-    ) -> duckdb_neo::Result<()> {
+    ) -> duckdb_neo::Result<DataSourceResult> {
         let done = input.global_state()?.expect("init_global_state sets it");
         let mut vector = output.get_vector_at_mut::<i32>(0)?;
         if done.swap(true, Ordering::Relaxed) {
-            return vector.set_size(0);
+            vector.set_size(0)?;
+            return Ok(DataSourceResult::Implicit);
         }
         vector.set_size(1)?;
-        vector.writer()?.set(0, &self.0)
+        vector.writer()?.set(0, &self.0)?;
+        Ok(DataSourceResult::Implicit)
     }
 }
 
