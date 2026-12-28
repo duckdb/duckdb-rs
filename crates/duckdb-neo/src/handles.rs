@@ -313,6 +313,20 @@ define_handle! {
     },
 }
 
+define_handle! {
+    name: IndexTypeBuilderHandle,
+    link: IndexTypeBuilderLink,
+    create: create_index_type_handle,
+    register: register_index_type_handle,
+    handle: ffi::duckdb_v2_index_type_handle,
+    destroy: ffi::duckdb_v2_index_type_destroy,
+    factory: ffi::duckdb_v2_index_type_create,
+    registerers: {
+        Extension => ffi::duckdb_v2_extension_register_index_type,
+        Instance => ffi::duckdb_v2_instance_register_index_type,
+    },
+}
+
 define_handle_column_data_collection! {
     name: ColumnDataCollectionAppendStateHandle,
     link: ColumnDataCollectionAppendLink,

@@ -65,6 +65,7 @@ pub mod error;
 pub mod expression;
 pub mod extension;
 pub mod file;
+pub mod index;
 pub mod instance;
 pub mod log;
 pub mod log_sink;
