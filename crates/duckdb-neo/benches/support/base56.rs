@@ -184,7 +184,7 @@ pub struct Base56;
 
 /// One output file of `COPY ... TO`.
 pub struct Base56Writer {
-    file: Mutex<File>,
+    file: Mutex<Option<File>>,
 }
 
 impl CopyToFunctionCallbacks for Base56 {
@@ -204,7 +204,9 @@ impl CopyToFunctionCallbacks for Base56 {
         let fs = FileSystem::new(context)?;
         let file = FileBuilder::new(&fs, file_path)?.write().create_new().open()?;
         write_all(&file, header(columns).as_bytes())?;
-        Ok(Base56Writer { file: Mutex::new(file) })
+        Ok(Base56Writer {
+            file: Mutex::new(Some(file)),
+        })
     }
 
     fn batch(
@@ -230,12 +232,14 @@ impl CopyToFunctionCallbacks for Base56 {
         encoded: &mut Self::BatchData,
     ) -> Result<()> {
         let writer = input.init_data()?;
-        write_all(&writer.file.lock().unwrap(), encoded)
+        let file = writer.file.lock().unwrap();
+        write_all(file.as_ref().expect("file is open"), encoded)
     }
 
     fn finalize(&self, _context: &Context, input: CopyToFinalizeInput<'_, Self>) -> Result<()> {
         let writer = input.init_data()?;
-        writer.file.lock().unwrap().close()
+        let file = writer.file.lock().unwrap().take().expect("file is open");
+        file.close()
     }
 }
 
