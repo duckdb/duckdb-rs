@@ -11,19 +11,20 @@ use crate::{
     copy_function::{
         CopyFromBuilder, CopyFunctionBuilder, CopyToBatchInput, CopyToBatchSizeInput, CopyToBindInput, CopyToBuilder,
         CopyToFileSizeCallbacks, CopyToFileSizeInput, CopyToFinalizeInput, CopyToFlushInput, CopyToFunctionCallbacks,
-        CopyToInitInput, CopyToStatistics, CopyToStatisticsCallbacks, CopyToStatisticsInput,
+        CopyToInitInput, CopyToStatisticsCallbacks, CopyToStatisticsInput, CopyToStatisticsOutput,
     },
     data_chunk::DataChunk,
     environment::{Environment, StorageLocation},
     file::{File, FileBuilder, FileSystem},
     logical_type::LogicalTypeID,
     multi_file::MultiFileFunctionBuilder,
+    query_result::QueryResult,
     signature::{FunctionParameter, SignatureBuilder},
     table_function::{
         TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks, TableInitGlobalInput,
         TableInitLocalInput,
     },
-    types::FromValue,
+    types::{FromValue, Map},
     vector::Unknown,
 };
 
@@ -147,15 +148,54 @@ impl CopyToStatisticsCallbacks for RapidCopy {
         &self,
         _context: &Context,
         input: CopyToStatisticsInput<'_, Self>,
-    ) -> crate::Result<CopyToStatistics> {
+        output: CopyToStatisticsOutput<'_>,
+    ) -> crate::Result<()> {
         let init_data = input.init_data()?;
         let state = init_data.lock().unwrap();
 
-        Ok(CopyToStatistics {
-            row_count: Some(state.rows_written),
-            file_size: Some(state.bytes_written),
-        })
+        output.set_row_count(state.rows_written)?;
+        output.set_file_size(state.bytes_written)?;
+        output.set_footer_size(7)?;
+        output.set_extra_info("blocks", 1)?;
+        output.set_extra_info("peak", 41)?;
+        output.set_extra_info("peak", 42)
     }
+}
+
+/// One row of `RETURN_STATS`.
+#[derive(Debug, PartialEq)]
+struct FileStats {
+    filename: String,
+    row_count: u64,
+    file_size: u64,
+    footer_size: Option<u64>,
+    extra_info: Vec<(String, Option<u64>)>,
+}
+
+fn read_file_stats(conn: &Connection, result: &mut QueryResult<'_>) -> crate::Result<Vec<FileStats>> {
+    let extra_info_type = Map::<String, u64>::logical_type(conn)?;
+    let mut stats = Vec::new();
+    while let Some(chunk) = result.next_chunk()? {
+        let filenames = chunk.get_vector_at::<String>(0)?.reader()?;
+        let row_counts = chunk.get_vector_at::<u64>(1)?.reader()?;
+        let file_sizes = chunk.get_vector_at::<u64>(2)?.reader()?;
+        let footer_sizes = chunk.get_vector_at::<u64>(3)?.reader()?;
+        let extra_infos = chunk.get_vector_at::<Unknown>(6)?;
+        for row in 0..chunk.row_count()? {
+            // The map holds VARIANT values.
+            let extra_info = extra_infos.get_value_slow(row)?.cast(conn, &extra_info_type)?;
+            let mut extra_info = extra_info.get::<Map<String, u64>>()?.unwrap().0;
+            extra_info.sort();
+            stats.push(FileStats {
+                filename: filenames.get(row)?.unwrap().to_string(),
+                row_count: *row_counts.get(row)?.unwrap(),
+                file_size: *file_sizes.get(row)?.unwrap(),
+                footer_size: footer_sizes.get(row)?.copied(),
+                extra_info,
+            });
+        }
+    }
+    Ok(stats)
 }
 
 #[test]
@@ -184,27 +224,50 @@ pub fn test_copy_function() -> crate::Result<()> {
         )
         .expect("Failed to execute COPY query");
 
-    let mut stats = Vec::new();
-    while let Some(chunk) = result.next_chunk()? {
-        let filenames = chunk.get_vector_at::<String>(0)?.reader()?;
-        let counts = chunk.get_vector_at::<u64>(1)?.reader()?;
-        let file_sizes = chunk.get_vector_at::<u64>(2)?.reader()?;
-        for row in 0..chunk.row_count()? {
-            stats.push((
-                filenames.get(row)?.unwrap().to_string(),
-                *counts.get(row)?.unwrap(),
-                *file_sizes.get(row)?.unwrap(),
-            ));
-        }
-    }
+    let stats = read_file_stats(&conn, &mut result)?;
     drop(result);
 
     let output = fs::read_to_string("out.txt").expect("Failed to read COPY output");
     assert_eq!(output, "0,1,3,4,6,7,9,10,12,13,15,");
     // The batch callback appends one row to the ten it receives.
-    assert_eq!(stats, [("out.txt".to_string(), 11, output.len() as u64)]);
+    assert_eq!(
+        stats,
+        [FileStats {
+            filename: "out.txt".to_string(),
+            row_count: 11,
+            file_size: output.len() as u64,
+            footer_size: Some(7),
+            extra_info: vec![("blocks".to_string(), Some(1)), ("peak".to_string(), Some(42))],
+        }]
+    );
     fs::remove_file("out.txt").expect("Failed to remove COPY output");
 
+    Ok(())
+}
+
+#[test]
+fn test_copy_statistics_default_when_not_set() -> crate::Result<()> {
+    let env = Environment::new()?;
+    let conn = env.open(StorageLocation::InMemory)?.connect()?;
+    CopyFunctionBuilder::with_to("echo_no_stats", CopyToBuilder::new().with_statistics(), EchoFormat)
+        .register(&conn)?;
+
+    let dir = TempDir::new("copy_statistics_default");
+    let filename = dir.join("out");
+    let sql = format!(
+        "COPY (SELECT i FROM range(4) t(i)) TO '{filename}' (FORMAT echo_no_stats, USE_TMP_FILE FALSE, RETURN_STATS)"
+    );
+    let mut result = conn.query(sql.as_str(), Parameters::None)?;
+    assert_eq!(
+        read_file_stats(&conn, &mut result)?,
+        [FileStats {
+            filename,
+            row_count: 0,
+            file_size: 0,
+            footer_size: None,
+            extra_info: vec![],
+        }]
+    );
     Ok(())
 }
 
@@ -897,6 +960,17 @@ impl CopyToFunctionCallbacks for EchoFormat {
 impl CopyToFileSizeCallbacks for EchoFormat {
     fn file_size(&self, input: CopyToFileSizeInput<'_, Self>) -> crate::Result<usize> {
         Ok(input.init_data()?.lock().unwrap().tell()? as usize)
+    }
+}
+
+impl CopyToStatisticsCallbacks for EchoFormat {
+    fn statistics(
+        &self,
+        _context: &Context,
+        _input: CopyToStatisticsInput<'_, Self>,
+        _output: CopyToStatisticsOutput<'_>,
+    ) -> crate::Result<()> {
+        Ok(())
     }
 }
 
