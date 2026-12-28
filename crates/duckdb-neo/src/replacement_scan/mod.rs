@@ -146,32 +146,6 @@ impl ReplacementScanInput<'_> {
     }
 }
 
-/// What the registration owns: the callback and the collections it can claim references with.
-#[derive(Debug)]
-struct ReplacementScanData<'conn, T> {
-    implementation: T,
-    collections: HashMap<String, ColumnDataCollection<'conn>>,
-}
-
-fn replacement_callback<T: ReplacementScanCallbacks>(
-    context: &Context,
-    info: ffi::duckdb_v2_replacement_scan_info_handle,
-) -> Result<()> {
-    let data = get_callback_data!(
-        &ReplacementScanData<'_, T>,
-        ffi::duckdb_v2_replacement_scan_get_user_data,
-        info
-    )?;
-
-    let input = ReplacementScanInput {
-        info,
-        collections: &data.collections,
-        name: OnceCell::new(),
-    };
-
-    data.implementation.scan(context, input)
-}
-
 /// Registers a replacement scan callback.
 ///
 /// Callbacks are consulted when binding cannot resolve a table name, in
@@ -255,6 +229,32 @@ where
 
         link.register_replacement_scan_handle(handle)
     }
+}
+
+/// What the registration owns: the callback and the collections it can claim references with.
+#[derive(Debug)]
+struct ReplacementScanData<'conn, T> {
+    implementation: T,
+    collections: HashMap<String, ColumnDataCollection<'conn>>,
+}
+
+fn replacement_callback<T: ReplacementScanCallbacks>(
+    context: &Context,
+    info: ffi::duckdb_v2_replacement_scan_info_handle,
+) -> Result<()> {
+    let data = get_callback_data!(
+        &ReplacementScanData<'_, T>,
+        ffi::duckdb_v2_replacement_scan_get_user_data,
+        info
+    )?;
+
+    let input = ReplacementScanInput {
+        info,
+        collections: &data.collections,
+        name: OnceCell::new(),
+    };
+
+    data.implementation.scan(context, input)
 }
 
 #[cfg(test)]

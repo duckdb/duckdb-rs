@@ -31,24 +31,6 @@ impl<'a> SecretCreateInput<'a> {
     }
 }
 
-fn create_callback<T: SecretFunctionCallbacks>(
-    context: &Context,
-    input: ffi::duckdb_v2_secret_handle,
-    output: ffi::duckdb_v2_secret_handle,
-    user_data: *mut std::ffi::c_void,
-) -> Result<()> {
-    // SAFETY: the user data is the `T` set in `build`, alive while the function is registered.
-    let user_data = unsafe { <&T>::from_ptr(user_data, "user_data") }?;
-
-    // SAFETY: both handles are borrowed for the duration of the callback; `from_raw` does not own them.
-    let input = SecretCreateInput {
-        statement: unsafe { Secret::from_raw(input) },
-    };
-    let mut output = unsafe { Secret::from_raw(output) };
-
-    T::create(user_data, context, input, &mut output)
-}
-
 /// Builds and registers a secret function: the provider of a secret type that `CREATE SECRET` creates
 /// secrets through.
 #[derive(Debug)]
@@ -151,4 +133,22 @@ impl<T: SecretFunctionCallbacks> SecretFunctionBuilder<T> {
         self.build(&handle)?;
         link.register_secret_function_handle(handle)
     }
+}
+
+fn create_callback<T: SecretFunctionCallbacks>(
+    context: &Context,
+    input: ffi::duckdb_v2_secret_handle,
+    output: ffi::duckdb_v2_secret_handle,
+    user_data: *mut std::ffi::c_void,
+) -> Result<()> {
+    // SAFETY: the user data is the `T` set in `build`, alive while the function is registered.
+    let user_data = unsafe { <&T>::from_ptr(user_data, "user_data") }?;
+
+    // SAFETY: both handles are borrowed for the duration of the callback; `from_raw` does not own them.
+    let input = SecretCreateInput {
+        statement: unsafe { Secret::from_raw(input) },
+    };
+    let mut output = unsafe { Secret::from_raw(output) };
+
+    T::create(user_data, context, input, &mut output)
 }

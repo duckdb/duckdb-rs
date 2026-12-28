@@ -1,7 +1,7 @@
 use crate::{
     DuckDBType, Parameters, ToValue,
     connection::{Connection, Context},
-    enums::FunctionPropertyStability,
+    enums::{FunctionMonotonicity, FunctionPropertyStability},
     environment::{Environment, StorageLocation},
     error::DuckDBError,
     instance::{AttachBuilder, InstanceBuilder},

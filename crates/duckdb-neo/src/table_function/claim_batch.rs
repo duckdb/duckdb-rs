@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use super::{TableFunctionBuilder, TableFunctionCallbacks};
+use super::{TableFunctionBuilder, TableFunctionCallbacks, info::table_input_accessors};
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
@@ -44,6 +44,18 @@ table_input_accessors!(
     global_state = ffi::duckdb_v2_data_source_claim_batch_get_global_state,
 );
 
+impl<T: TableClaimBatchCallbacks> TableFunctionBuilder<T> {
+    /// Enable batch-based scanning through [`TableClaimBatchCallbacks`].
+    pub fn with_claim_batch(mut self) -> Self {
+        self.callbacks.claim_batch = callback_trampoline! {
+            T = TableClaimBatchCallbacks,
+            args = (info: ffi::duckdb_v2_data_source_claim_batch_info_handle),
+            exec = claim_batch_callback,
+        };
+        self
+    }
+}
+
 fn claim_batch_callback<T: TableClaimBatchCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_data_source_claim_batch_info_handle,
@@ -63,16 +75,4 @@ fn claim_batch_callback<T: TableClaimBatchCallbacks>(
     let result = T::claim_batch(user_data, context, input, local_state)?;
 
     check_api_call!(ffi::duckdb_v2_data_source_claim_batch_set_claimed, info, result)
-}
-
-impl<T: TableClaimBatchCallbacks> TableFunctionBuilder<T> {
-    /// Enable batch-based scanning through [`TableClaimBatchCallbacks`].
-    pub fn with_claim_batch(mut self) -> Self {
-        self.claim_batch_callback = callback_trampoline! {
-            T = TableClaimBatchCallbacks,
-            args = (info: ffi::duckdb_v2_data_source_claim_batch_info_handle),
-            exec = claim_batch_callback,
-        };
-        self
-    }
 }

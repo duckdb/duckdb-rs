@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use super::{TableFunctionBuilder, TableFunctionCallbacks};
+use super::{TableFunctionBuilder, TableFunctionCallbacks, info::table_input_accessors};
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
@@ -44,6 +44,18 @@ impl<'a, T: ?Sized> TableStatsInput<'a, T> {
     }
 }
 
+impl<T: TableStatsCallbacks> TableFunctionBuilder<T> {
+    /// Enable [`TableStatsCallbacks::stats`] during query optimization.
+    pub fn with_stats(mut self) -> Self {
+        self.callbacks.stats = callback_trampoline! {
+            T = TableStatsCallbacks,
+            args = (info: ffi::duckdb_v2_table_function_stats_info_handle),
+            exec = stats_callback,
+        };
+        self
+    }
+}
+
 fn stats_callback<T: TableStatsCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_table_function_stats_info_handle,
@@ -60,16 +72,4 @@ fn stats_callback<T: TableStatsCallbacks>(
         callbacks: PhantomData,
     };
     T::stats(user_data, context, input, &mut stats)
-}
-
-impl<T: TableStatsCallbacks> TableFunctionBuilder<T> {
-    /// Enable [`TableStatsCallbacks::stats`] during query optimization.
-    pub fn with_stats(mut self) -> Self {
-        self.stats_callback = callback_trampoline! {
-            T = TableStatsCallbacks,
-            args = (info: ffi::duckdb_v2_table_function_stats_info_handle),
-            exec = stats_callback,
-        };
-        self
-    }
 }

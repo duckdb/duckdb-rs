@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use super::{TableFunctionBuilder, TableFunctionCallbacks};
+use super::{TableFunctionBuilder, TableFunctionCallbacks, info::table_input_accessors};
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
@@ -68,6 +68,19 @@ impl<'a, T: ?Sized> TableGetBindInfoInput<'a, T> {
     }
 }
 
+impl<T: TableGetBindInfoCallbacks> TableFunctionBuilder<T> {
+    /// Enable column identifiers and reader metadata through [`TableGetBindInfoCallbacks`].
+    /// Without this callback, multi-file readers match columns by name only.
+    pub fn with_get_bind_info(mut self) -> Self {
+        self.callbacks.get_bind_info = callback_trampoline! {
+            T = TableGetBindInfoCallbacks,
+            args = (info: ffi::duckdb_v2_table_function_get_bind_info_info_handle),
+            exec = get_bind_info_callback,
+        };
+        self
+    }
+}
+
 fn get_bind_info_callback<T: TableGetBindInfoCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_table_function_get_bind_info_info_handle,
@@ -80,17 +93,4 @@ fn get_bind_info_callback<T: TableGetBindInfoCallbacks>(
     };
 
     T::bind_info(user_data, context, input)
-}
-
-impl<T: TableGetBindInfoCallbacks> TableFunctionBuilder<T> {
-    /// Enable column identifiers and reader metadata through [`TableGetBindInfoCallbacks`].
-    /// Without this callback, multi-file readers match columns by name only.
-    pub fn with_get_bind_info(mut self) -> Self {
-        self.get_bind_info_callback = callback_trampoline! {
-            T = TableGetBindInfoCallbacks,
-            args = (info: ffi::duckdb_v2_table_function_get_bind_info_info_handle),
-            exec = get_bind_info_callback,
-        };
-        self
-    }
 }

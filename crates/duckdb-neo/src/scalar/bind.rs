@@ -65,6 +65,21 @@ impl<'a> ScalarBindInput<'a> {
     }
 }
 
+impl<T: ScalarBindCallbacks> ScalarFunctionBuilder<T> {
+    /// Enable [`ScalarBindCallbacks::bind`] for each call site.
+    pub fn with_bind(mut self) -> Self {
+        self.callbacks.bind = callback_trampoline! {
+            T = ScalarBindCallbacks,
+            args = (
+                info: ffi::duckdb_v2_function_bind_info_handle,
+                result: ffi::duckdb_v2_scalar_function_bind_info_handle,
+            ),
+            exec = bind_callback,
+        };
+        self
+    }
+}
+
 fn bind_callback<T: ScalarBindCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_function_bind_info_handle,
@@ -80,19 +95,4 @@ fn bind_callback<T: ScalarBindCallbacks>(
         result,
         &mut into_opaque_eq(Bound::new(data, arg_count))
     )
-}
-
-impl<T: ScalarBindCallbacks> ScalarFunctionBuilder<T> {
-    /// Enable [`ScalarBindCallbacks::bind`] for each call site.
-    pub fn with_bind(mut self) -> Self {
-        self.bind_callback = callback_trampoline! {
-            T = ScalarBindCallbacks,
-            args = (
-                info: ffi::duckdb_v2_function_bind_info_handle,
-                result: ffi::duckdb_v2_scalar_function_bind_info_handle,
-            ),
-            exec = bind_callback,
-        };
-        self
-    }
 }

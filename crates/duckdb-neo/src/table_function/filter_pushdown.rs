@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use super::{TableFunctionBuilder, TableFunctionCallbacks};
+use super::{TableFunctionBuilder, TableFunctionCallbacks, info::table_input_accessors};
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
@@ -78,6 +78,21 @@ impl<'a, T: ?Sized> TableFilterPushdownInput<'a, T> {
     }
 }
 
+impl<T: TableFilterPushdownCallbacks> TableFunctionBuilder<T> {
+    /// Claim filters in the scan, enabling [`TableFilterPushdownCallbacks`].
+    ///
+    /// Without this DuckDB never offers the function its filters and applies
+    /// all of them itself.
+    pub fn with_filter_pushdown(mut self) -> Self {
+        self.callbacks.filter_pushdown = callback_trampoline! {
+            T = TableFilterPushdownCallbacks,
+            args = (info: ffi::duckdb_v2_table_function_filter_pushdown_info_handle),
+            exec = filter_pushdown_callback,
+        };
+        self
+    }
+}
+
 fn filter_pushdown_callback<T: TableFilterPushdownCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_table_function_filter_pushdown_info_handle,
@@ -90,19 +105,4 @@ fn filter_pushdown_callback<T: TableFilterPushdownCallbacks>(
     };
 
     T::pushdown_filter(user_data, context, input)
-}
-
-impl<T: TableFilterPushdownCallbacks> TableFunctionBuilder<T> {
-    /// Claim filters in the scan, enabling [`TableFilterPushdownCallbacks`].
-    ///
-    /// Without this DuckDB never offers the function its filters and applies
-    /// all of them itself.
-    pub fn with_filter_pushdown(mut self) -> Self {
-        self.filter_pushdown_callback = callback_trampoline! {
-            T = TableFilterPushdownCallbacks,
-            args = (info: ffi::duckdb_v2_table_function_filter_pushdown_info_handle),
-            exec = filter_pushdown_callback,
-        };
-        self
-    }
 }

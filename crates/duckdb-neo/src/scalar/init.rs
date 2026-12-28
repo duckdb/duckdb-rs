@@ -36,6 +36,18 @@ impl<'a, T: ScalarCallbacks + ?Sized> ScalarInitInput<'a, T> {
     }
 }
 
+impl<T: ScalarInitCallbacks> ScalarFunctionBuilder<T> {
+    /// Enable [`ScalarInitCallbacks::init`] for each executing worker.
+    pub fn with_init(mut self) -> Self {
+        self.callbacks.init = callback_trampoline! {
+            T = ScalarInitCallbacks,
+            args = (info: ffi::duckdb_v2_scalar_function_init_info_handle),
+            exec = init_callback,
+        };
+        self
+    }
+}
+
 fn init_callback<T: ScalarInitCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_scalar_function_init_info_handle,
@@ -53,16 +65,4 @@ fn init_callback<T: ScalarInitCallbacks>(
         info,
         &mut into_opaque(result)
     )
-}
-
-impl<T: ScalarInitCallbacks> ScalarFunctionBuilder<T> {
-    /// Enable [`ScalarInitCallbacks::init`] for each executing worker.
-    pub fn with_init(mut self) -> Self {
-        self.init_callback = callback_trampoline! {
-            T = ScalarInitCallbacks,
-            args = (info: ffi::duckdb_v2_scalar_function_init_info_handle),
-            exec = init_callback,
-        };
-        self
-    }
 }

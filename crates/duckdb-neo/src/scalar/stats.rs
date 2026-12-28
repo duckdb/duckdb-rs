@@ -83,6 +83,18 @@ impl<'a, T: ScalarCallbacks + ?Sized> ScalarStatsInput<'a, T> {
     }
 }
 
+impl<T: ScalarStatsCallbacks> ScalarFunctionBuilder<T> {
+    /// Enable [`ScalarStatsCallbacks::stats`] during query optimization.
+    pub fn with_stats(mut self) -> Self {
+        self.callbacks.stats = callback_trampoline! {
+            T = ScalarStatsCallbacks,
+            args = (info: ffi::duckdb_v2_scalar_function_stats_info_handle),
+            exec = stats_callback,
+        };
+        self
+    }
+}
+
 fn stats_callback<T: ScalarStatsCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_scalar_function_stats_info_handle,
@@ -99,16 +111,4 @@ fn stats_callback<T: ScalarStatsCallbacks>(
         callbacks: PhantomData,
     };
     T::stats(user_data, context, input, &mut stats)
-}
-
-impl<T: ScalarStatsCallbacks> ScalarFunctionBuilder<T> {
-    /// Enable [`ScalarStatsCallbacks::stats`] during query optimization.
-    pub fn with_stats(mut self) -> Self {
-        self.stats_callback = callback_trampoline! {
-            T = ScalarStatsCallbacks,
-            args = (info: ffi::duckdb_v2_scalar_function_stats_info_handle),
-            exec = stats_callback,
-        };
-        self
-    }
 }

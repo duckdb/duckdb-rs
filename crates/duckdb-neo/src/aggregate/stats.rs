@@ -72,6 +72,18 @@ impl<'a, T: AggregateCallbacks + ?Sized> AggregateStatsInput<'a, T> {
     }
 }
 
+impl<T: AggregateStatsCallbacks> AggregateFunctionBuilder<T> {
+    /// Enable [`AggregateStatsCallbacks::stats`] during query optimization.
+    pub fn with_stats(mut self) -> Self {
+        self.stats_callback = callback_trampoline! {
+            T = AggregateStatsCallbacks,
+            args = (info: ffi::duckdb_v2_aggregate_function_stats_info_handle),
+            exec = stats_callback,
+        };
+        self
+    }
+}
+
 fn stats_callback<T: AggregateStatsCallbacks>(
     context: &Context,
     info: ffi::duckdb_v2_aggregate_function_stats_info_handle,
@@ -88,16 +100,4 @@ fn stats_callback<T: AggregateStatsCallbacks>(
         callbacks: PhantomData,
     };
     T::stats(user_data, context, input, &mut stats)
-}
-
-impl<T: AggregateStatsCallbacks> AggregateFunctionBuilder<T> {
-    /// Enable [`AggregateStatsCallbacks::stats`] during query optimization.
-    pub fn with_stats(mut self) -> Self {
-        self.stats_callback = callback_trampoline! {
-            T = AggregateStatsCallbacks,
-            args = (info: ffi::duckdb_v2_aggregate_function_stats_info_handle),
-            exec = stats_callback,
-        };
-        self
-    }
 }

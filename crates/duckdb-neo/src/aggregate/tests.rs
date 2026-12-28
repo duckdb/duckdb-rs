@@ -29,10 +29,10 @@ fn aggregate_state_slice_handles_empty_arrays() {
     let items = [std::ptr::null_mut::<u64>()];
     // SAFETY: null inputs are supported, and items is live for every borrowed slice.
     unsafe {
-        assert!(super::state_slice::<*mut u64>(std::ptr::null(), 0).is_empty());
-        assert!(super::state_slice::<*mut u64>(std::ptr::null(), 1).is_empty());
-        assert!(super::state_slice(items.as_ptr(), 0).is_empty());
-        assert_eq!(super::state_slice(items.as_ptr(), items.len()), &items);
+        assert!(super::states::state_slice::<*mut u64>(std::ptr::null(), 0).is_empty());
+        assert!(super::states::state_slice::<*mut u64>(std::ptr::null(), 1).is_empty());
+        assert!(super::states::state_slice(items.as_ptr(), 0).is_empty());
+        assert_eq!(super::states::state_slice(items.as_ptr(), items.len()), &items);
     }
 }
 
