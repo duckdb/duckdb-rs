@@ -9,12 +9,12 @@ use crate::{Result, data_chunk::DataChunk, logical_type::LogicalTypeID};
 /// scans that share their bind data. The first execution fetches the types.
 #[derive(Debug)]
 pub(super) struct ScanState<G> {
-    pub(super) data: Option<G>,
+    pub(super) data: G,
     column_type_ids: OnceLock<Box<[LogicalTypeID]>>,
 }
 
 impl<G> ScanState<G> {
-    pub(super) fn new(data: Option<G>) -> Self {
+    pub(super) fn new(data: G) -> Self {
         Self {
             data,
             column_type_ids: OnceLock::new(),

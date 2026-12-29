@@ -9,21 +9,23 @@ use crate::{
     column_data_collection::ColumnDataCollection,
     connection::{Connection, Context},
     copy_function::{
-        CopyFromBuilder, CopyFunctionBuilder, CopyToBatchInput, CopyToBatchSizeInput, CopyToBindInput, CopyToBuilder,
-        CopyToFileSizeCallbacks, CopyToFileSizeInput, CopyToFinalizeInput, CopyToFlushInput, CopyToFunctionCallbacks,
-        CopyToInitInput, CopyToStatisticsCallbacks, CopyToStatisticsInput, CopyToStatisticsOutput,
+        CopyDataSourceBuilder, CopyFromBuilder, CopyFunctionBuilder, CopyToBatchInput, CopyToBatchSizeInput,
+        CopyToBindInput, CopyToBuilder, CopyToFileSizeCallbacks, CopyToFileSizeInput, CopyToFinalizeInput,
+        CopyToFlushInput, CopyToFunctionCallbacks, CopyToInitInput, CopyToStatisticsCallbacks, CopyToStatisticsInput,
+        CopyToStatisticsOutput,
     },
     data_chunk::DataChunk,
+    data_source::{
+        DataSourceBuilder, DataSourceCallbacks, DataSourceExecInput, DataSourceInitGlobalInput,
+        DataSourceInitLocalInput, DataSourceResult,
+    },
     environment::{Environment, StorageLocation},
     file::{File, FileBuilder, FileSystem},
     logical_type::LogicalTypeID,
     multi_file::MultiFileFunctionBuilder,
     query_result::QueryResult,
     signature::{FunctionParameter, SignatureBuilder},
-    table_function::{
-        DataSourceResult, TableBindInput, TableExecInput, TableFunctionBuilder, TableFunctionCallbacks,
-        TableInitGlobalInput, TableInitLocalInput,
-    },
+    table_function::{TableBindInput, TableFunctionBuilder, TableFunctionCallbacks},
     types::{FromValue, Map},
     vector::Unknown,
 };
@@ -415,7 +417,7 @@ fn test_copy_to_errors() -> crate::Result<()> {
 struct RangeSource {
     total_rows: usize,
     bind_error: bool,
-    max_threads: crate::Result<Option<NonZeroUsize>>,
+    max_threads: crate::Result<NonZeroUsize>,
 }
 
 impl RangeSource {
@@ -423,77 +425,60 @@ impl RangeSource {
         Self {
             total_rows,
             bind_error: false,
-            max_threads: Ok(NonZeroUsize::new(1)),
+            max_threads: Ok(NonZeroUsize::MIN),
         }
     }
 }
 
 /// A reader that takes just the file path.
-fn path_reader<T: TableFunctionCallbacks>(name: &str) -> CopyFromBuilder<T> {
-    CopyFromBuilder::for_copy(name, path_signature::<String>())
+fn path_reader<T: TableFunctionCallbacks>(name: &str, data_source: CopyDataSourceBuilder<T>) -> CopyFromBuilder<T> {
+    CopyFromBuilder::new(name, path_signature::<String>(), data_source)
 }
 
 fn path_signature<P: DuckDBType>() -> SignatureBuilder {
     SignatureBuilder::new().param(FunctionParameter::new::<P>("path"))
 }
 
-impl TableFunctionCallbacks for RangeSource {
+impl DataSourceCallbacks for RangeSource {
     type BindData = usize;
     type LocalState = usize;
     type GlobalState = usize;
 
-    fn bind(&self, _context: &Context, input: TableBindInput<'_>) -> crate::Result<Self::BindData> {
-        if self.bind_error {
-            return Err(crate::Error::invalid_input("bind unavailable"));
-        }
-        assert_eq!(input.input_column_count()?, 0);
-        let expected = input.expected_columns()?;
-        assert_eq!(expected.len(), 1);
-        assert_eq!(expected[0].0, "i");
-        assert_eq!(expected[0].1.id()?, LogicalTypeID::BigInt);
-        input.add_result_column("i", &expected[0].1)?;
-        input.set_cardinality(self.total_rows, true)?;
-        Ok(self.total_rows)
-    }
-
-    fn init_global_state(
+    fn init_global(
         &self,
         context: &Context,
-        _input: TableInitGlobalInput<'_, Self>,
-    ) -> crate::Result<Option<Self::GlobalState>> {
+        _input: DataSourceInitGlobalInput<'_, Self>,
+    ) -> crate::Result<Self::GlobalState> {
         context.config()?;
-        Ok(Some(self.total_rows))
+        Ok(self.total_rows)
     }
 
     fn max_threads(
         &self,
-        context: &Context,
-        _input: TableInitGlobalInput<'_, Self>,
-        global_state: Option<&Self::GlobalState>,
-    ) -> crate::Result<Option<NonZeroUsize>> {
-        context.config()?;
-        assert_eq!(global_state, Some(&self.total_rows));
+        _: &Context,
+        _: DataSourceInitGlobalInput<'_, Self>,
+        _: &Self::GlobalState,
+    ) -> crate::Result<NonZeroUsize> {
         self.max_threads.clone()
     }
 
-    fn init_local_state(
+    fn init_local(
         &self,
         _context: &Context,
-        input: TableInitLocalInput<'_, Self>,
-    ) -> crate::Result<Option<Self::LocalState>> {
+        input: DataSourceInitLocalInput<'_, Self>,
+    ) -> crate::Result<Self::LocalState> {
         let global_state = input.global_state()?;
-        assert_eq!(global_state, Some(&self.total_rows));
-        Ok(Some(0))
+        assert_eq!(global_state, &self.total_rows);
+        Ok(0)
     }
 
     fn exec(
         &self,
         _context: &Context,
-        _input: TableExecInput<'_, Self>,
-        local_state: Option<&mut Self::LocalState>,
+        _input: DataSourceExecInput<'_, Self>,
+        produced: &mut Self::LocalState,
         output: &mut DataChunk<'_>,
     ) -> crate::Result<DataSourceResult> {
-        let produced = local_state.expect("local state must be set");
         let remaining = self.total_rows.saturating_sub(*produced);
         let batch = remaining.min(3);
 
@@ -509,6 +494,22 @@ impl TableFunctionCallbacks for RangeSource {
     }
 }
 
+impl TableFunctionCallbacks for RangeSource {
+    fn bind(&self, _context: &Context, input: TableBindInput<'_>) -> crate::Result<Self::BindData> {
+        if self.bind_error {
+            return Err(crate::Error::invalid_input("bind unavailable"));
+        }
+        assert_eq!(input.input_column_count()?, 0);
+        let expected = input.expected_columns()?;
+        assert_eq!(expected.len(), 1);
+        assert_eq!(expected[0].0, "i");
+        assert_eq!(expected[0].1.id()?, LogicalTypeID::BigInt);
+        input.add_result_column("i", &expected[0].1)?;
+        input.set_cardinality(self.total_rows, true)?;
+        Ok(self.total_rows)
+    }
+}
+
 #[test]
 pub fn test_copy_from_function() -> crate::Result<()> {
     let env = Environment::new().expect("Failed to create environment");
@@ -517,9 +518,13 @@ pub fn test_copy_from_function() -> crate::Result<()> {
         .expect("Failed to open in-memory database");
     let conn = instance.connect().expect("Failed to connect to database");
 
-    CopyFunctionBuilder::with_from("rangesource", path_reader("read_rangesource"), RangeSource::new(7))
-        .register(&conn)
-        .expect("Failed to register copy-from function");
+    CopyFunctionBuilder::with_from(
+        "rangesource",
+        path_reader("read_rangesource", CopyDataSourceBuilder::default()),
+        RangeSource::new(7),
+    )
+    .register(&conn)
+    .expect("Failed to register copy-from function");
 
     conn.execute("CREATE TABLE t(i BIGINT)", Parameters::None)
         .expect("Failed to create table");
@@ -554,7 +559,7 @@ fn test_copy_from_callback_errors() -> crate::Result<()> {
         let conn = env.open(StorageLocation::InMemory)?.connect()?;
         CopyFunctionBuilder::with_from(
             "callback_error",
-            path_reader("read_callback_error"),
+            path_reader("read_callback_error", CopyDataSourceBuilder::default()),
             RangeSource {
                 total_rows: 7,
                 bind_error,
@@ -586,7 +591,12 @@ fn test_copy_from_existing_table_function() -> crate::Result<()> {
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
     // Every worker of a multi-file scan would produce the rows RangeSource counts in its local state.
     conn.execute("SET threads = 1", Parameters::None)?;
-    TableFunctionBuilder::new("read_range", path_signature::<String>(), RangeSource::new(7)).register(&conn)?;
+    TableFunctionBuilder::new(
+        "read_range",
+        path_signature::<String>(),
+        DataSourceBuilder::new(RangeSource::new(7)),
+    )
+    .register(&conn)?;
     MultiFileFunctionBuilder::new("read_ranges", "read_range").register(&conn)?;
 
     CopyFunctionBuilder::with_from_existing("from_only", "read_range").register(&conn)?;
@@ -663,33 +673,27 @@ impl CopyToFunctionCallbacks for MemoryFormat {
     }
 }
 
-impl TableFunctionCallbacks for MemoryFormat {
+impl DataSourceCallbacks for MemoryFormat {
     type BindData = ();
     type LocalState = bool;
     type GlobalState = ();
 
-    fn bind(&self, context: &Context, input: TableBindInput<'_>) -> crate::Result<()> {
-        // A direct call has no target table.
-        input.add_result_column("i", &i64::logical_type(context)?)
+    fn init_global(&self, _: &Context, _: DataSourceInitGlobalInput<'_, Self>) -> crate::Result<()> {
+        Ok(())
     }
 
-    fn init_local_state(
-        &self,
-        _context: &Context,
-        _input: TableInitLocalInput<'_, Self>,
-    ) -> crate::Result<Option<bool>> {
-        Ok(Some(false))
+    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> crate::Result<bool> {
+        Ok(false)
     }
 
     fn exec(
         &self,
         _context: &Context,
-        _input: TableExecInput<'_, Self>,
-        done: Option<&mut bool>,
+        _input: DataSourceExecInput<'_, Self>,
+        done: &mut bool,
         output: &mut DataChunk<'_>,
     ) -> crate::Result<DataSourceResult> {
         let rows = self.rows.lock().unwrap();
-        let done = done.expect("local state must be set");
         let count = if *done { 0 } else { rows.len() };
         *done = true;
 
@@ -703,6 +707,13 @@ impl TableFunctionCallbacks for MemoryFormat {
     }
 }
 
+impl TableFunctionCallbacks for MemoryFormat {
+    fn bind(&self, context: &Context, input: TableBindInput<'_>) -> crate::Result<()> {
+        // A direct call has no target table.
+        input.add_result_column("i", &i64::logical_type(context)?)
+    }
+}
+
 #[test]
 fn test_copy_to_and_from_share_implementation() -> crate::Result<()> {
     let rows = Arc::new(Mutex::new(Vec::new()));
@@ -711,7 +722,7 @@ fn test_copy_to_and_from_share_implementation() -> crate::Result<()> {
     CopyFunctionBuilder::with_to_and_from(
         "memory",
         CopyToBuilder::new(),
-        path_reader("read_memory"),
+        path_reader("read_memory", CopyDataSourceBuilder::default()),
         MemoryFormat { rows: rows.clone() },
     )
     .register(&conn)?;
@@ -751,7 +762,11 @@ fn test_copy_from_rejects_reader_without_path() -> crate::Result<()> {
         let error = CopyFunctionBuilder::with_to_and_from(
             "no_path",
             CopyToBuilder::new(),
-            CopyFromBuilder::for_copy("read_no_path", path_signature::<i64>()),
+            CopyFromBuilder::new(
+                "read_no_path",
+                path_signature::<i64>(),
+                CopyDataSourceBuilder::default(),
+            ),
             MemoryFormat { rows: rows.clone() },
         )
         .register(&conn)
@@ -771,58 +786,29 @@ fn test_copy_from_rejects_reader_without_path() -> crate::Result<()> {
     Ok(())
 }
 
-#[test]
-fn test_copy_from_reader_implementation_is_supplied_once() -> crate::Result<()> {
-    let env = Environment::new()?;
-    let conn = env.open(StorageLocation::InMemory)?.connect()?;
-
-    let error = path_reader::<RangeSource>("read_unsupplied")
-        .register(&conn)
-        .unwrap_err();
-    assert!(error.message.contains("has no implementation"), "{error}");
-
-    let reader = TableFunctionBuilder::new("read_twice", path_signature::<String>(), RangeSource::new(1));
-    let error = CopyFunctionBuilder::with_from("twice", reader, RangeSource::new(2))
-        .register(&conn)
-        .unwrap_err();
-    assert!(error.message.contains("supplies the implementation"), "{error}");
-    let count =
-        "SELECT count(*)::BIGINT FROM duckdb_functions() WHERE function_name IN ('read_unsupplied', 'read_twice')";
-    assert_eq!(query_i64(&conn, count)?, 0);
-    Ok(())
-}
-
 /// Writes three batches into its target columns, failing when a column is cast to another type.
 struct TypeProbeSource;
 
-impl TableFunctionCallbacks for TypeProbeSource {
+impl DataSourceCallbacks for TypeProbeSource {
     type BindData = ();
     type LocalState = usize;
     type GlobalState = ();
 
-    fn bind(&self, _context: &Context, input: TableBindInput<'_>) -> crate::Result<()> {
-        for (name, logical_type) in input.expected_columns()? {
-            input.add_result_column(name, &logical_type)?;
-        }
+    fn init_global(&self, _: &Context, _: DataSourceInitGlobalInput<'_, Self>) -> crate::Result<()> {
         Ok(())
     }
 
-    fn init_local_state(
-        &self,
-        _context: &Context,
-        _input: TableInitLocalInput<'_, Self>,
-    ) -> crate::Result<Option<usize>> {
-        Ok(Some(0))
+    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> crate::Result<usize> {
+        Ok(0)
     }
 
     fn exec(
         &self,
         _context: &Context,
-        _input: TableExecInput<'_, Self>,
-        local_state: Option<&mut usize>,
+        _input: DataSourceExecInput<'_, Self>,
+        batches: &mut usize,
         output: &mut DataChunk<'_>,
     ) -> crate::Result<DataSourceResult> {
-        let batches = local_state.expect("local state must be set");
         let rows = if *batches < 3 { 1000 } else { 0 };
         *batches += 1;
         for column in 0..output.col_count() {
@@ -858,11 +844,25 @@ impl TableFunctionCallbacks for TypeProbeSource {
     }
 }
 
+impl TableFunctionCallbacks for TypeProbeSource {
+    fn bind(&self, _context: &Context, input: TableBindInput<'_>) -> crate::Result<()> {
+        for (name, logical_type) in input.expected_columns()? {
+            input.add_result_column(name, &logical_type)?;
+        }
+        Ok(())
+    }
+}
+
 #[test]
 fn test_copy_from_cached_types_reject_other_casts() -> crate::Result<()> {
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    CopyFunctionBuilder::with_from("type_probe", path_reader("read_type_probe"), TypeProbeSource).register(&conn)?;
+    CopyFunctionBuilder::with_from(
+        "type_probe",
+        path_reader("read_type_probe", CopyDataSourceBuilder::default()),
+        TypeProbeSource,
+    )
+    .register(&conn)?;
     conn.execute("CREATE TABLE t(i INTEGER, s VARCHAR)", Parameters::None)?;
 
     // The target columns, and so the output chunk, follow the column list.
@@ -974,11 +974,45 @@ impl CopyToStatisticsCallbacks for EchoFormat {
     }
 }
 
-impl TableFunctionCallbacks for EchoFormat {
+impl DataSourceCallbacks for EchoFormat {
     type BindData = ();
     type LocalState = usize;
     type GlobalState = ();
 
+    fn init_global(&self, _: &Context, _: DataSourceInitGlobalInput<'_, Self>) -> crate::Result<()> {
+        Ok(())
+    }
+
+    fn init_local(
+        &self,
+        _context: &Context,
+        _input: DataSourceInitLocalInput<'_, Self>,
+    ) -> crate::Result<Self::LocalState> {
+        Ok(0)
+    }
+
+    fn exec(
+        &self,
+        _context: &Context,
+        _input: DataSourceExecInput<'_, Self>,
+        produced: &mut Self::LocalState,
+        output: &mut DataChunk<'_>,
+    ) -> crate::Result<DataSourceResult> {
+        let batch = if *produced == 0 { 2 } else { 0 };
+
+        let mut vec = output.get_vector_at_mut::<i64>(0)?;
+        vec.set_size(batch)?;
+        for row in 0..batch {
+            vec.writer()?.set(row, &((*produced + row) as i64))?;
+        }
+
+        *produced += batch;
+
+        Ok(DataSourceResult::Implicit)
+    }
+}
+
+impl TableFunctionCallbacks for EchoFormat {
     fn bind(&self, _context: &Context, input: TableBindInput<'_>) -> crate::Result<Self::BindData> {
         let arguments = input.arguments();
         let path = arguments.arg(0)?.resolved_value::<String>()?.flatten();
@@ -993,35 +1027,6 @@ impl TableFunctionCallbacks for EchoFormat {
         assert_eq!(expected.len(), 1);
         assert_eq!(expected[0].0, "i");
         input.add_result_column("i", &expected[0].1)
-    }
-
-    fn init_local_state(
-        &self,
-        _context: &Context,
-        _input: TableInitLocalInput<'_, Self>,
-    ) -> crate::Result<Option<Self::LocalState>> {
-        Ok(Some(0))
-    }
-
-    fn exec(
-        &self,
-        _context: &Context,
-        _input: TableExecInput<'_, Self>,
-        local_state: Option<&mut Self::LocalState>,
-        output: &mut DataChunk<'_>,
-    ) -> crate::Result<DataSourceResult> {
-        let produced = local_state.expect("local state must be set");
-        let batch = if *produced == 0 { 2 } else { 0 };
-
-        let mut vec = output.get_vector_at_mut::<i64>(0)?;
-        vec.set_size(batch)?;
-        for row in 0..batch {
-            vec.writer()?.set(row, &((*produced + row) as i64))?;
-        }
-
-        *produced += batch;
-
-        Ok(DataSourceResult::Implicit)
     }
 }
 
@@ -1039,7 +1044,7 @@ pub fn test_copy_to_and_from_function() -> crate::Result<()> {
     CopyFunctionBuilder::with_to_and_from(
         "echoformat",
         CopyToBuilder::new(),
-        CopyFromBuilder::for_copy("read_echoformat", signature),
+        CopyFromBuilder::new("read_echoformat", signature, CopyDataSourceBuilder::default()),
         EchoFormat,
     )
     .register(&conn)

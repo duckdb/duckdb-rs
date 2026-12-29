@@ -1,11 +1,10 @@
-use std::marker::PhantomData;
-
-use super::{TableFunctionBuilder, TableFunctionCallbacks, info::table_input_accessors};
+use super::{TableFunctionBuilder, TableFunctionCallbacks};
 use crate::{
     Result,
     builder_helpers::{callback_trampoline, get_callback_data},
     check_api_call,
     connection::Context,
+    data_source::info::scan_input,
     ffi,
     raw::FromRaw,
     stats::Stats,
@@ -24,18 +23,12 @@ pub trait TableStatsCallbacks: TableFunctionCallbacks {
     fn stats(&self, context: &Context, input: TableStatsInput<'_, Self>, stats: &mut Stats<'_>) -> Result<()>;
 }
 
-/// What [`TableStatsCallbacks::stats`] works with, valid for the callback.
-#[derive(Debug)]
-pub struct TableStatsInput<'a, T: ?Sized> {
-    info: ffi::duckdb_v2_table_function_stats_info_handle,
-    lifetime: PhantomData<&'a ()>,
-    callbacks: PhantomData<fn(&T)>,
+scan_input! {
+    /// What [`TableStatsCallbacks::stats`] works with, valid for the callback.
+    pub struct TableStatsInput<'a, T>(ffi::duckdb_v2_table_function_stats_info_handle) {
+        bind_data = ffi::duckdb_v2_table_function_stats_get_bind_data,
+    }
 }
-
-table_input_accessors!(
-    TableStatsInput,
-    bind_data = ffi::duckdb_v2_table_function_stats_get_bind_data,
-);
 
 impl<'a, T: ?Sized> TableStatsInput<'a, T> {
     /// The index of the column the statistics describe, in declaration order.
@@ -44,7 +37,7 @@ impl<'a, T: ?Sized> TableStatsInput<'a, T> {
     }
 }
 
-impl<T: TableStatsCallbacks> TableFunctionBuilder<T> {
+impl<T: TableStatsCallbacks, I> TableFunctionBuilder<T, I> {
     /// Enable [`TableStatsCallbacks::stats`] during query optimization.
     pub fn with_stats(mut self) -> Self {
         self.callbacks.stats = callback_trampoline! {
@@ -66,10 +59,6 @@ fn stats_callback<T: TableStatsCallbacks>(
         // SAFETY: DuckDB keeps the result statistics alive until this callback returns.
         .map(|handle| unsafe { Stats::from_raw(handle) })?;
 
-    let input = TableStatsInput {
-        info,
-        lifetime: PhantomData,
-        callbacks: PhantomData,
-    };
+    let input = TableStatsInput::new(info);
     T::stats(user_data, context, input, &mut stats)
 }

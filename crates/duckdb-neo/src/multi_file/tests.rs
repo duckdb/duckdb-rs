@@ -12,15 +12,17 @@ use crate::{
     DuckDBType, Parameters, Result, ToValue,
     connection::{Connection, Context, SettingScope},
     data_chunk::DataChunk,
+    data_source::{
+        DataSourceBuilder, DataSourceCallbacks, DataSourceClaimBatchCallbacks, DataSourceClaimBatchInput,
+        DataSourceExecInput, DataSourceInitGlobalInput, DataSourceInitLocalInput, DataSourceResult,
+    },
     environment::{Environment, StorageLocation},
     error::Error,
     file::{FileBuilder, FileSystem},
     multi_file::MultiFileFunctionBuilder,
     signature::{FunctionParameter, SignatureBuilder},
     table_function::{
-        DataSourceResult, TableBindInput, TableClaimBatchCallbacks, TableClaimBatchInput, TableExecInput,
-        TableFunctionBuilder, TableFunctionCallbacks, TableGetBindInfoCallbacks, TableGetBindInfoInput,
-        TableInitGlobalInput, TableInitLocalInput,
+        TableBindInput, TableFunctionBuilder, TableFunctionCallbacks, TableGetBindInfoCallbacks, TableGetBindInfoInput,
     },
 };
 
@@ -46,13 +48,55 @@ impl KvFile {
     }
 }
 
-impl TableFunctionCallbacks for KvReader {
+impl DataSourceCallbacks for KvReader {
     type BindData = KvFile;
     /// The next batch to hand out.
     type GlobalState = AtomicUsize;
     /// The rows of the batch this thread claimed, until exec produced them.
     type LocalState = Option<Range<usize>>;
 
+    fn init_global(
+        &self,
+        _context: &Context,
+        _input: DataSourceInitGlobalInput<'_, Self>,
+    ) -> Result<Self::GlobalState> {
+        Ok(AtomicUsize::new(0))
+    }
+
+    fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> Result<Self::LocalState> {
+        Ok(None)
+    }
+
+    fn exec(
+        &self,
+        _context: &Context,
+        input: DataSourceExecInput<'_, Self>,
+        local_state: &mut Self::LocalState,
+        output: &mut DataChunk<'_>,
+    ) -> Result<DataSourceResult> {
+        let bind_data = input.bind_data()?;
+        // A batch is produced in one go; the empty chunk after it ends the batch.
+        let Some(batch) = local_state.take() else {
+            return Ok(DataSourceResult::Implicit);
+        };
+
+        for index in 0..input.column_count()? {
+            let column = input
+                .column_index(index)?
+                .declared()
+                .ok_or_else(|| Error::invalid_input("no virtual columns"))?;
+            let mut vector = output.get_vector_at_mut::<i64>(index)?;
+            vector.set_size(batch.len())?;
+            for (row, values) in bind_data.rows[batch.clone()].iter().enumerate() {
+                vector.writer()?.set(row, &values[column])?;
+            }
+        }
+
+        Ok(DataSourceResult::Implicit)
+    }
+}
+
+impl TableFunctionCallbacks for KvReader {
     fn bind(&self, context: &Context, input: TableBindInput<'_>) -> Result<Self::BindData> {
         let arguments = input.arguments();
         let path = arguments
@@ -86,50 +130,6 @@ impl TableFunctionCallbacks for KvReader {
 
         Ok(KvFile { columns, rows })
     }
-
-    fn init_global_state(
-        &self,
-        _context: &Context,
-        _input: TableInitGlobalInput<'_, Self>,
-    ) -> Result<Option<Self::GlobalState>> {
-        Ok(Some(AtomicUsize::new(0)))
-    }
-
-    fn init_local_state(
-        &self,
-        _context: &Context,
-        _input: TableInitLocalInput<'_, Self>,
-    ) -> Result<Option<Self::LocalState>> {
-        Ok(Some(None))
-    }
-
-    fn exec(
-        &self,
-        _context: &Context,
-        input: TableExecInput<'_, Self>,
-        local_state: Option<&mut Self::LocalState>,
-        output: &mut DataChunk<'_>,
-    ) -> Result<DataSourceResult> {
-        let bind_data = input.bind_data()?;
-        // A batch is produced in one go; the empty chunk after it ends the batch.
-        let Some(batch) = local_state.unwrap().take() else {
-            return Ok(DataSourceResult::Implicit);
-        };
-
-        for index in 0..input.column_count()? {
-            let column = input
-                .column_index(index)?
-                .declared()
-                .ok_or_else(|| Error::invalid_input("no virtual columns"))?;
-            let mut vector = output.get_vector_at_mut::<i64>(index)?;
-            vector.set_size(batch.len())?;
-            for (row, values) in bind_data.rows[batch.clone()].iter().enumerate() {
-                vector.writer()?.set(row, &values[column])?;
-            }
-        }
-
-        Ok(DataSourceResult::Implicit)
-    }
 }
 
 impl TableGetBindInfoCallbacks for KvReader {
@@ -147,23 +147,22 @@ impl TableGetBindInfoCallbacks for KvReader {
     }
 }
 
-impl TableClaimBatchCallbacks for KvReader {
+impl DataSourceClaimBatchCallbacks for KvReader {
     fn claim_batch(
         &self,
         _context: &Context,
-        input: TableClaimBatchInput<'_, Self>,
-        local_state: Option<&mut Self::LocalState>,
+        input: DataSourceClaimBatchInput<'_, Self>,
+        local_state: &mut Self::LocalState,
     ) -> Result<bool> {
         let bind_data = input.bind_data()?;
-        let global_state = input.global_state()?;
-        let batch = global_state.unwrap().fetch_add(1, Ordering::SeqCst);
+        let batch = input.global_state()?.fetch_add(1, Ordering::SeqCst);
         if batch >= bind_data.batch_count() {
             return Ok(false);
         }
 
         self.claimed_batches.fetch_add(1, Ordering::SeqCst);
         let start = batch * ROWS_PER_BATCH;
-        *local_state.unwrap() = Some(start..(start + ROWS_PER_BATCH).min(bind_data.rows.len()));
+        *local_state = Some(start..(start + ROWS_PER_BATCH).min(bind_data.rows.len()));
         Ok(true)
     }
 }
@@ -223,12 +222,11 @@ fn register_kv(conn: &Connection, reader: KvReader) -> Result<()> {
     TableFunctionBuilder::new(
         "read_kv_file",
         SignatureBuilder::new().param(FunctionParameter::new::<String>("file")),
-        reader,
+        DataSourceBuilder::new(reader).with_claim_batch(),
     )
     // The multi-file scan asks each file for its columns in the order it maps them.
     .with_projection_pushdown(true)
     .with_get_bind_info()
-    .with_claim_batch()
     .register(conn)?;
 
     MultiFileFunctionBuilder::new("read_kv", "read_kv_file")
@@ -350,7 +348,7 @@ fn test_multi_file_function_errors() -> Result<()> {
     TableFunctionBuilder::new(
         "read_kv_count",
         SignatureBuilder::new().param(FunctionParameter::new::<i32>("count")),
-        KvReader::default(),
+        DataSourceBuilder::new(KvReader::default()),
     )
     .register(&conn)?;
     let error = MultiFileFunctionBuilder::new("read_kv_counts", "read_kv_count")
@@ -368,10 +366,10 @@ fn test_multi_file_function_errors() -> Result<()> {
         TableFunctionBuilder::new(
             format!("{name}_file"),
             SignatureBuilder::new().param(FunctionParameter::new::<String>("file")),
-            KvReader {
+            DataSourceBuilder::new(KvReader {
                 extra_identifier: Some(extra_identifier),
                 ..KvReader::default()
-            },
+            }),
         )
         .with_get_bind_info()
         .register(&conn)?;

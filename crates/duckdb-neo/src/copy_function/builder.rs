@@ -83,7 +83,7 @@ impl<T> CopyFunctionBuilder<T> {
                 CopyFromSource::Existing(name) => name,
                 CopyFromSource::Reader(reader) => {
                     let name = reader.name.clone();
-                    reader.register_reader(link, &self.user_data)?;
+                    reader.register_with(link, &self.user_data)?;
                     name
                 }
             };

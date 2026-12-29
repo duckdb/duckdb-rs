@@ -436,8 +436,8 @@ macro_rules! register_callback {
 ///
 /// # Usage
 /// ```ignore
-/// let bind_data = get_callback_data!(&T::BindData, ffi::duckdb_v2_table_function_exec_get_bind_data, info)?;
-/// let local = get_callback_data!(Option<&mut T::LocalState>, ffi::duckdb_v2_table_function_exec_get_local_state, info)?;
+/// let bind_data = get_callback_data!(&T::BindData, ffi::duckdb_v2_data_source_exec_get_bind_data, info)?;
+/// let local = get_callback_data!(Option<&mut T::LocalState>, ffi::duckdb_v2_data_source_exec_get_local_state, info)?;
 /// ```
 macro_rules! get_callback_data {
     ($ty:ty, $getter:expr, $handle:expr $(,)?) => {

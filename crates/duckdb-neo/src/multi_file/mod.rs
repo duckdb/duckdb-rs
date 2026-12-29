@@ -11,10 +11,10 @@ use crate::{
 /// parameter must accept a file as `ANY` (a path or file struct) or `VARCHAR` (a path).
 /// Named parameters are forwarded unchanged. The reader can report file metadata
 /// through [`TableGetBindInfoCallbacks`] and preserve per-file row order across
-/// threads through [`TableClaimBatchCallbacks`].
+/// threads through [`DataSourceClaimBatchCallbacks`].
 ///
 /// [`TableGetBindInfoCallbacks`]: crate::table_function::TableGetBindInfoCallbacks
-/// [`TableClaimBatchCallbacks`]: crate::table_function::TableClaimBatchCallbacks
+/// [`DataSourceClaimBatchCallbacks`]: crate::data_source::DataSourceClaimBatchCallbacks
 #[derive(Debug)]
 pub struct MultiFileFunctionBuilder {
     name: String,

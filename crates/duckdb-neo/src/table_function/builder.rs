@@ -1,17 +1,15 @@
 use std::{collections::HashMap, sync::Arc};
 
-use super::{
-    TableFunctionCallbacks, TableVirtualColumn, bind::bind_callback, exec::exec_callback,
-    init_global::init_global_callback, init_local::init_local_callback,
-};
+use super::{TableFunctionCallbacks, TableVirtualColumn, bind::bind_callback};
 use crate::{
-    Error, Result,
+    Result,
     builder_helpers::{callback_trampoline, share_opaque},
     check_api_call,
     connection::{FunctionRegistrar, HasFactory},
+    data_source::DataSourceBuilder,
     enums::TableFunctionProperty,
     ffi,
-    handles::{DataSourceHandle, TableFunctionBuilderHandle},
+    handles::TableFunctionBuilderHandle,
     raw::RawExt,
     signature::SignatureBuilder,
 };
@@ -19,50 +17,33 @@ use crate::{
 /// The callbacks the `with_*` methods enable; DuckDB treats an unset one as a missing capability.
 #[derive(Debug, Default)]
 pub(super) struct OptionalCallbacks {
-    pub(super) progress: ffi::duckdb_v2_data_source_progress_callback_fn,
-    pub(super) metrics: ffi::duckdb_v2_data_source_metrics_callback_fn,
     pub(super) to_string: ffi::duckdb_v2_table_function_to_string_callback_fn,
     pub(super) filter_pushdown: ffi::duckdb_v2_table_function_filter_pushdown_callback_fn,
-    pub(super) partition_data: ffi::duckdb_v2_data_source_partition_data_callback_fn,
     pub(super) partitioning: ffi::duckdb_v2_table_function_partitioning_callback_fn,
     pub(super) stats: ffi::duckdb_v2_table_function_stats_callback_fn,
-    pub(super) claim_batch: ffi::duckdb_v2_data_source_claim_batch_callback_fn,
     pub(super) get_bind_info: ffi::duckdb_v2_table_function_get_bind_info_callback_fn,
 }
 
 /// Builds and registers a user-defined table function.
 #[derive(Debug)]
-pub struct TableFunctionBuilder<T> {
+pub struct TableFunctionBuilder<T, I = Arc<T>> {
     pub(crate) name: String,
     signature: SignatureBuilder,
-    implementation: Option<Arc<T>>,
+    pub(super) data_source: DataSourceBuilder<T, I>,
     bind_callback: ffi::duckdb_v2_table_function_bind_callback_fn,
-    init_local_callback: ffi::duckdb_v2_data_source_init_local_callback_fn,
-    init_global_callback: ffi::duckdb_v2_data_source_init_global_callback_fn,
-    exec_callback: ffi::duckdb_v2_data_source_exec_callback_fn,
     properties: HashMap<ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY, ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE>,
     projection_pushdown: bool,
     pub(super) virtual_columns: Vec<TableVirtualColumn>,
     pub(super) callbacks: OptionalCallbacks,
 }
 
-impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
-    /// Create a builder from a name, signature, and callback implementation.
-    pub fn new(name: impl Into<String>, signature: SignatureBuilder, implementation: T) -> Self {
-        Self::with_implementation(name.into(), signature, Some(Arc::new(implementation)))
-    }
-
-    /// Create a `COPY FROM` reader; `signature` must require just the path, as `VARCHAR` or `ANY`.
-    /// SQL can also call the reader by `name`, for which `read_<format>` is recommended.
-    pub fn for_copy(name: impl Into<String>, signature: SignatureBuilder) -> Self {
-        Self::with_implementation(name.into(), signature, None)
-    }
-
-    fn with_implementation(name: String, signature: SignatureBuilder, implementation: Option<Arc<T>>) -> Self {
+impl<T: TableFunctionCallbacks, I> TableFunctionBuilder<T, I> {
+    /// Create a builder for a function that scans with `data_source`, whose implementation also binds it.
+    pub fn new(name: impl Into<String>, signature: SignatureBuilder, data_source: DataSourceBuilder<T, I>) -> Self {
         TableFunctionBuilder {
-            name,
+            name: name.into(),
             signature,
-            implementation,
+            data_source,
             bind_callback: callback_trampoline! {
                 T = TableFunctionCallbacks,
                 args = (
@@ -70,21 +51,6 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
                     result: ffi::duckdb_v2_table_function_bind_info_handle,
                 ),
                 exec = bind_callback,
-            },
-            init_local_callback: callback_trampoline! {
-                T = TableFunctionCallbacks,
-                args = (info: ffi::duckdb_v2_data_source_init_local_info_handle),
-                exec = init_local_callback,
-            },
-            init_global_callback: callback_trampoline! {
-                T = TableFunctionCallbacks,
-                args = (info: ffi::duckdb_v2_data_source_init_global_info_handle),
-                exec = init_global_callback,
-            },
-            exec_callback: callback_trampoline! {
-                T = TableFunctionCallbacks,
-                args = (info: ffi::duckdb_v2_data_source_exec_info_handle),
-                exec = exec_callback,
             },
             properties: HashMap::new(),
             projection_pushdown: false,
@@ -111,7 +77,7 @@ impl<T: TableFunctionCallbacks> TableFunctionBuilder<T> {
     }
 }
 
-impl<T> TableFunctionBuilder<T> {
+impl<T, I> TableFunctionBuilder<T, I> {
     fn build(
         &mut self,
         handle: &TableFunctionBuilderHandle,
@@ -155,7 +121,7 @@ impl<T> TableFunctionBuilder<T> {
             &mut share_opaque(implementation)
         )?;
 
-        let data_source = self.build_data_source(link)?;
+        let data_source = self.data_source.build(link, implementation)?;
         check_api_call!(
             ffi::duckdb_v2_table_function_set_data_source,
             handle.raw(),
@@ -169,66 +135,6 @@ impl<T> TableFunctionBuilder<T> {
         )?;
 
         self.register_optional_callbacks(handle)
-    }
-
-    fn build_data_source(&self, link: &dyn HasFactory) -> Result<DataSourceHandle> {
-        // Without user data of its own, the data source's callbacks read the table function's.
-        let data_source = DataSourceHandle::create(link)?;
-
-        check_api_call!(
-            ffi::duckdb_v2_data_source_set_init_local_callback,
-            data_source.raw(),
-            self.init_local_callback
-        )?;
-
-        check_api_call!(
-            ffi::duckdb_v2_data_source_set_init_global_callback,
-            data_source.raw(),
-            self.init_global_callback
-        )?;
-
-        check_api_call!(
-            ffi::duckdb_v2_data_source_set_exec_callback,
-            data_source.raw(),
-            self.exec_callback
-        )?;
-
-        // Only registered through `with_progress`: once a callback is set,
-        // DuckDB reports 0% instead of unknown progress when it sets no value.
-        if self.callbacks.progress.is_some() {
-            check_api_call!(
-                ffi::duckdb_v2_data_source_set_progress_callback,
-                data_source.raw(),
-                self.callbacks.progress
-            )?;
-        }
-
-        // Partitioning requires partition data, which also controls batch ordering.
-        if self.callbacks.partition_data.is_some() {
-            check_api_call!(
-                ffi::duckdb_v2_data_source_set_partition_data_callback,
-                data_source.raw(),
-                self.callbacks.partition_data
-            )?;
-        }
-
-        if self.callbacks.claim_batch.is_some() {
-            check_api_call!(
-                ffi::duckdb_v2_data_source_set_claim_batch_callback,
-                data_source.raw(),
-                self.callbacks.claim_batch
-            )?;
-        }
-
-        if self.callbacks.metrics.is_some() {
-            check_api_call!(
-                ffi::duckdb_v2_data_source_set_metrics_callback,
-                data_source.raw(),
-                self.callbacks.metrics
-            )?;
-        }
-
-        Ok(data_source)
     }
 
     fn register_optional_callbacks(&self, handle: &TableFunctionBuilderHandle) -> Result<()> {
@@ -277,32 +183,18 @@ impl<T> TableFunctionBuilder<T> {
         Ok(())
     }
 
-    fn register_as<C: FunctionRegistrar>(mut self, link: &C, implementation: &Arc<T>) -> Result<()> {
+    pub(crate) fn register_with<C: FunctionRegistrar>(mut self, link: &C, implementation: &Arc<T>) -> Result<()> {
         let handle = link.create_table_function_handle()?;
         self.build(&handle, link, implementation)?;
 
         link.register_table_function_handle(handle)
     }
+}
 
-    pub(crate) fn register_reader<C: FunctionRegistrar>(self, link: &C, implementation: &Arc<T>) -> Result<()> {
-        if self.implementation.is_some() {
-            return Err(Error::invalid_input(format!(
-                "the copy function supplies the implementation of its reader {:?}: create it with `for_copy`",
-                self.name
-            )));
-        }
-        self.register_as(link, implementation)
-    }
-
+impl<T> TableFunctionBuilder<T> {
     /// Register through a connection, consuming the builder.
-    /// Returns an error for a [`for_copy`](Self::for_copy) reader, which its copy function registers.
-    pub fn register<C: FunctionRegistrar>(mut self, link: &C) -> Result<()> {
-        let Some(implementation) = self.implementation.take() else {
-            return Err(Error::invalid_input(format!(
-                "table function {:?} has no implementation: register it through a `CopyFunctionBuilder`",
-                self.name
-            )));
-        };
-        self.register_as(link, &implementation)
+    pub fn register<C: FunctionRegistrar>(self, link: &C) -> Result<()> {
+        let implementation = Arc::clone(&self.data_source.implementation);
+        self.register_with(link, &implementation)
     }
 }
