@@ -61,7 +61,6 @@ fn test_table_function() -> Result<()> {
             input: DataSourceInitGlobalInput<'_, Self>,
         ) -> Result<Self::GlobalState> {
             context.config()?;
-            input.set_max_threads(NonZeroUsize::new(12).unwrap())?;
             let bind_data = input.bind_data()?;
             assert_eq!(bind_data.size, 10);
             assert_eq!(input.column_count()?, 1);
@@ -70,6 +69,15 @@ fn test_table_function() -> Result<()> {
                 max_rounds: 1_000,
                 count: Mutex::new(0),
             })
+        }
+
+        fn max_threads(
+            &self,
+            _: &Context,
+            _: DataSourceInitGlobalInput<'_, Self>,
+            _: &Self::GlobalState,
+        ) -> Result<NonZeroUsize> {
+            Ok(NonZeroUsize::new(12).unwrap())
         }
 
         fn init_local(
@@ -277,10 +285,18 @@ fn test_table_function_partitioning() -> Result<()> {
         fn init_global(
             &self,
             _context: &Context,
-            input: DataSourceInitGlobalInput<'_, Self>,
+            _input: DataSourceInitGlobalInput<'_, Self>,
         ) -> Result<Self::GlobalState> {
-            input.set_max_threads(NonZeroUsize::new(4).unwrap())?;
             Ok(AtomicUsize::new(0))
+        }
+
+        fn max_threads(
+            &self,
+            _: &Context,
+            _: DataSourceInitGlobalInput<'_, Self>,
+            _: &Self::GlobalState,
+        ) -> Result<NonZeroUsize> {
+            Ok(NonZeroUsize::new(4).unwrap())
         }
 
         fn init_local(

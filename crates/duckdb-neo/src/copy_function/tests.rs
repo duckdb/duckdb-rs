@@ -447,11 +447,19 @@ impl DataSourceCallbacks for RangeSource {
     fn init_global(
         &self,
         context: &Context,
-        input: DataSourceInitGlobalInput<'_, Self>,
+        _input: DataSourceInitGlobalInput<'_, Self>,
     ) -> crate::Result<Self::GlobalState> {
-        input.set_max_threads(self.max_threads.clone()?)?;
         context.config()?;
         Ok(self.total_rows)
+    }
+
+    fn max_threads(
+        &self,
+        _: &Context,
+        _: DataSourceInitGlobalInput<'_, Self>,
+        _: &Self::GlobalState,
+    ) -> crate::Result<NonZeroUsize> {
+        self.max_threads.clone()
     }
 
     fn init_local(

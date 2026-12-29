@@ -83,7 +83,7 @@ mod partition_data;
 mod progress;
 mod scan_state;
 
-use std::any::Any;
+use std::{any::Any, num::NonZeroUsize};
 
 pub use builder::DataSourceBuilder;
 pub use claim_batch::{DataSourceClaimBatchCallbacks, DataSourceClaimBatchInput};
@@ -107,8 +107,19 @@ pub trait DataSourceCallbacks: Send + Sync + 'static {
     type LocalState: Any + Send;
 
     /// **Initialize global:** create the shared state, once per scan and before any thread scans.
-    /// [`DataSourceInitGlobalInput::set_max_threads`] lets more than one thread scan.
     fn init_global(&self, context: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<Self::GlobalState>;
+
+    /// **Max threads:** choose how many threads may scan in parallel, once per scan after
+    /// [`Self::init_global`]. The default is 1.
+    #[allow(unused_variables)]
+    fn max_threads(
+        &self,
+        context: &Context,
+        input: DataSourceInitGlobalInput<'_, Self>,
+        global_state: &Self::GlobalState,
+    ) -> Result<NonZeroUsize> {
+        Ok(NonZeroUsize::MIN)
+    }
 
     /// **Initialize local:** create the state of the calling thread, once on every thread that scans.
     fn init_local(&self, context: &Context, input: DataSourceInitLocalInput<'_, Self>) -> Result<Self::LocalState>;

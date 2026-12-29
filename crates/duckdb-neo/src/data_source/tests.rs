@@ -65,9 +65,17 @@ impl DataSourceCallbacks for ProjectionScan {
 
     fn init_global(&self, _context: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<Self::GlobalState> {
         assert!(input.column_index(input.column_count()?).is_err());
-        let state = LifecycleToken::new(&self.counters[2]);
-        input.set_max_threads(self.max_threads.clone()?)?;
-        Ok(state)
+        Ok(LifecycleToken::new(&self.counters[2]))
+    }
+
+    fn max_threads(
+        &self,
+        _: &Context,
+        _: DataSourceInitGlobalInput<'_, Self>,
+        global_state: &Self::GlobalState,
+    ) -> Result<NonZeroUsize> {
+        assert!(Arc::ptr_eq(&global_state.0, &self.counters[2]));
+        self.max_threads.clone()
     }
 
     fn init_local(&self, _context: &Context, input: DataSourceInitLocalInput<'_, Self>) -> Result<Self::LocalState> {
@@ -172,7 +180,7 @@ fn test_projection_lifecycle() -> Result<()> {
 }
 
 #[test]
-fn test_init_global_error_drops_the_state() -> Result<()> {
+fn test_max_threads_error_drops_the_state() -> Result<()> {
     let counters = std::array::from_fn(|_| Arc::new(LifecycleCounter::default()));
     {
         let env = Environment::new()?;
@@ -218,9 +226,21 @@ impl DataSourceCallbacks for BatchedRange {
     type GlobalState = AtomicUsize;
     type LocalState = Option<std::ops::Range<usize>>;
 
-    fn init_global(&self, _context: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<Self::GlobalState> {
-        input.set_max_threads(NonZeroUsize::new(4).unwrap())?;
+    fn init_global(
+        &self,
+        _context: &Context,
+        _input: DataSourceInitGlobalInput<'_, Self>,
+    ) -> Result<Self::GlobalState> {
         Ok(AtomicUsize::new(0))
+    }
+
+    fn max_threads(
+        &self,
+        _: &Context,
+        _: DataSourceInitGlobalInput<'_, Self>,
+        _: &Self::GlobalState,
+    ) -> Result<NonZeroUsize> {
+        Ok(NonZeroUsize::new(4).unwrap())
     }
 
     fn init_local(&self, _context: &Context, _input: DataSourceInitLocalInput<'_, Self>) -> Result<Self::LocalState> {
@@ -491,9 +511,17 @@ fn test_metrics_callback() -> Result<()> {
         type GlobalState = ScanCounters;
         type LocalState = ();
 
-        fn init_global(&self, _: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<ScanCounters> {
-            input.set_max_threads(NonZeroUsize::new(4).unwrap())?;
+        fn init_global(&self, _: &Context, _: DataSourceInitGlobalInput<'_, Self>) -> Result<ScanCounters> {
             Ok(ScanCounters::default())
+        }
+
+        fn max_threads(
+            &self,
+            _: &Context,
+            _: DataSourceInitGlobalInput<'_, Self>,
+            _: &ScanCounters,
+        ) -> Result<NonZeroUsize> {
+            Ok(NonZeroUsize::new(4).unwrap())
         }
 
         fn init_local(&self, _: &Context, _: DataSourceInitLocalInput<'_, Self>) -> Result<()> {
@@ -883,9 +911,17 @@ impl DataSourceCallbacks for OrderedBatches {
     type GlobalState = AtomicUsize;
     type LocalState = usize;
 
-    fn init_global(&self, _: &Context, input: DataSourceInitGlobalInput<'_, Self>) -> Result<AtomicUsize> {
-        input.set_max_threads(NonZeroUsize::new(4).unwrap())?;
+    fn init_global(&self, _: &Context, _: DataSourceInitGlobalInput<'_, Self>) -> Result<AtomicUsize> {
         Ok(AtomicUsize::new(0))
+    }
+
+    fn max_threads(
+        &self,
+        _: &Context,
+        _: DataSourceInitGlobalInput<'_, Self>,
+        _: &AtomicUsize,
+    ) -> Result<NonZeroUsize> {
+        Ok(NonZeroUsize::new(4).unwrap())
     }
 
     fn init_local(&self, _: &Context, _: DataSourceInitLocalInput<'_, Self>) -> Result<usize> {
