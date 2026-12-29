@@ -34,6 +34,20 @@ mod from_duckdb_nested;
 mod nested;
 
 #[test]
+fn test_arrow_list_type_ids() -> Result<(), Box<dyn Error>> {
+    let item = Arc::new(Field::new("item", DataType::Int32, true));
+    for (data_type, expected) in [
+        (DataType::List(item.clone()), LogicalTypeId::List),
+        (DataType::LargeList(item.clone()), LogicalTypeId::List),
+        (DataType::FixedSizeList(item, 3), LogicalTypeId::Array),
+    ] {
+        assert_eq!(super::to_duckdb_type_id(&data_type)?, expected);
+        assert_eq!(to_duckdb_logical_type(&data_type)?.id(), expected);
+    }
+    Ok(())
+}
+
+#[test]
 fn test_field_aware_logical_type_preserves_nested_shape() -> Result<(), Box<dyn Error>> {
     let field = Field::new(
         "payload",
