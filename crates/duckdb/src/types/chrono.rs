@@ -1,6 +1,9 @@
 //! Convert most of the [Time Strings](https://duckdb.org/docs/stable/sql/functions/date) to chrono types.
 
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc};
+use chrono::{
+    DateTime, Datelike, Duration, FixedOffset, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc,
+    format::{Parsed, StrftimeItems, parse},
+};
 use num_integer::Integer;
 use std::fmt::Write;
 
@@ -50,6 +53,13 @@ impl ToSql for NaiveTime {
 /// "HH:MM"/"HH:MM:SS"/"HH:MM:SS.SSS" => ISO 8601 time without timezone.
 impl FromSql for NaiveTime {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        // A bare time has no date, so NaiveDateTime cannot parse it.
+        if let ValueRef::Text(_) = value {
+            let s = value.as_str()?;
+            if let Ok(time) = Self::parse_from_str(s, "%T%.f").or_else(|_| Self::parse_from_str(s, "%H:%M")) {
+                return Ok(time);
+            }
+        }
         Ok(NaiveDateTime::column_result(value)?.time())
     }
 }
@@ -78,7 +88,8 @@ impl ToSql for NaiveDateTime {
 
 /// "YYYY-MM-DD HH:MM:SS"/"YYYY-MM-DD HH:MM:SS.SSS" => ISO 8601 combined date
 /// and time without timezone. ("YYYY-MM-DDTHH:MM:SS"/"YYYY-MM-DDTHH:MM:SS.SSS"
-/// also supported)
+/// also supported). A UTC offset in text is ignored, keeping the wall time.
+/// "YYYY-MM-DD" is read as midnight.
 impl FromSql for NaiveDateTime {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
         match value {
@@ -106,32 +117,36 @@ impl FromSql for NaiveDateTime {
             )
             .unwrap()
             .naive_utc()),
-            ValueRef::Text(s) => {
-                let mut s = std::str::from_utf8(s).unwrap();
-                let format = match s.len() {
-                    //23:56:04
-                    8 => "%T",
-                    //2016-02-23
-                    10 => "%F",
-                    //13:38:47.144
-                    12 => "%T%.f",
-                    //2016-02-23 23:56:04
-                    19 => "%F %T",
-                    //2016-02-23 23:56:04.789
-                    23 => "%F %T%.f",
-                    //2016-02-23 23:56:04.789+00:00
-                    29 => "%F %T%.f%:z",
-                    _ => {
-                        //2016-02-23
-                        s = &s[..10];
-                        "%F"
-                    }
-                };
-                Self::parse_from_str(s, format).map_err(|err| FromSqlError::Other(Box::new(err)))
-            }
+            ValueRef::Text(_) => Ok(parse_timestamp(value.as_str()?)?.0),
             _ => Err(FromSqlError::InvalidType),
         }
     }
+}
+
+fn parse_error(err: chrono::ParseError) -> FromSqlError {
+    FromSqlError::Other(Box::new(err))
+}
+
+fn parse_timestamp(s: &str) -> FromSqlResult<(NaiveDateTime, Option<FixedOffset>)> {
+    let (date, rest) = NaiveDate::parse_and_remainder(s, "%F").map_err(parse_error)?;
+    if rest.is_empty() {
+        return Ok((date.and_time(NaiveTime::MIN), None));
+    }
+
+    // Chrono's format whitespace can match zero characters. Require an actual separator.
+    let time = rest
+        .strip_prefix(|c: char| c == 'T' || c.is_whitespace())
+        .ok_or_else(|| FromSqlError::Other("missing datetime separator".into()))?;
+    let (time, offset) = NaiveTime::parse_and_remainder(time, "%T%.f").map_err(parse_error)?;
+    let wall = date.and_time(time);
+    if offset.is_empty() {
+        return Ok((wall, None));
+    }
+
+    // DuckDB omits zero offset minutes, which only `%#z` accepts.
+    let mut parsed = Parsed::new();
+    parse(&mut parsed, offset, StrftimeItems::new("%#z")).map_err(parse_error)?;
+    Ok((wall, Some(parsed.to_fixed_offset().map_err(parse_error)?)))
 }
 
 /// Date and time with time zone => UTC RFC3339 timestamp
@@ -157,14 +172,26 @@ impl<Tz: TimeZone> ToSql for DateTime<Tz> {
     }
 }
 
-/// RFC3339 ("YYYY-MM-DD HH:MM:SS.SSS[+-]HH:MM") into `DateTime<Utc>`.
+/// RFC3339 ("YYYY-MM-DD HH:MM:SS.SSS[+-]HH[:MM]") into `DateTime<Utc>`.
+/// Text without an offset is read as UTC.
 impl FromSql for DateTime<Utc> {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        if let ValueRef::Text(_) = value {
+            let (wall, offset) = parse_timestamp(value.as_str()?)?;
+            let utc = match offset {
+                Some(offset) => wall
+                    .checked_sub_offset(offset)
+                    .ok_or_else(|| FromSqlError::Other("timestamp out of range".into()))?,
+                None => wall,
+            };
+            return Ok(utc.and_utc());
+        }
+
         NaiveDateTime::column_result(value).map(|dt| Utc.from_utc_datetime(&dt))
     }
 }
 
-/// RFC3339 ("YYYY-MM-DD HH:MM:SS.SSS[+-]HH:MM") into `DateTime<Local>`.
+/// RFC3339 ("YYYY-MM-DD HH:MM:SS.SSS[+-]HH[:MM]") into `DateTime<Local>`.
 impl FromSql for DateTime<Local> {
     #[inline]
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
@@ -275,6 +302,80 @@ mod test {
     }
 
     #[test]
+    fn test_naive_temporal_from_text() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        let date = NaiveDate::from_ymd_opt(2016, 2, 23).unwrap();
+        let time = NaiveTime::from_hms_micro_opt(12, 34, 56, 123_456).unwrap();
+        let sql = "SELECT ?::VARCHAR";
+
+        assert_eq!(date, db.query_row(sql, ["2016-02-23"], |r| r.get::<_, NaiveDate>(0))?);
+        for (text, expected) in [
+            ("12:34", NaiveTime::from_hms_opt(12, 34, 0).unwrap()),
+            ("12:34:56", NaiveTime::from_hms_opt(12, 34, 56).unwrap()),
+            ("12:34:56.123456", time),
+        ] {
+            assert_eq!(expected, db.query_row(sql, [text], |r| r.get::<_, NaiveTime>(0))?);
+        }
+
+        for text in ["2016-02-23 12:34:56.123456000", "2016-02-23T12:34:56.123456"] {
+            let value = ValueRef::Text(text.as_bytes());
+            assert_eq!(NaiveDate::column_result(value).unwrap(), date);
+            assert_eq!(NaiveTime::column_result(value).unwrap(), time);
+            assert_eq!(NaiveDateTime::column_result(value).unwrap(), date.and_time(time));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn test_date_text_matches_duckdb_timestamp_cast() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        let (text, native): (NaiveDateTime, NaiveDateTime) =
+            db.query_row("SELECT '2016-02-23', '2016-02-23'::TIMESTAMP", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
+        assert_eq!(text, native);
+        Ok(())
+    }
+
+    #[test]
+    fn test_naive_datetime_keeps_wall_time() {
+        let date = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
+        for text in [
+            "2024-01-01 12:00:00.100+02:00",
+            "2024-01-01 12:00:00.1000+0200",
+            "2024-01-01 12:00:00.1\u{2212}02:00",
+            "2024-01-01 12:00:00.1+02",
+            "2024-01-01T12:00:00.100000+02:00",
+            "2024-01-01 12:00:00.1Z",
+        ] {
+            let actual = NaiveDateTime::column_result(ValueRef::Text(text.as_bytes())).unwrap();
+            assert_eq!(actual, date.and_hms_milli_opt(12, 0, 0, 100).unwrap(), "{text}");
+        }
+    }
+
+    #[test]
+    fn test_malformed_chrono_text() {
+        for text in [
+            "",
+            "bad",
+            "123456789é",
+            "2016-02-2312:34:56",
+            "2016-02-23 12:34:56junk",
+            "2024-01-01 12:00:00.000+24:00",
+        ] {
+            let value = ValueRef::Text(text.as_bytes());
+            assert!(
+                matches!(NaiveDateTime::column_result(value), Err(FromSqlError::Other(_))),
+                "{text:?}"
+            );
+            assert!(NaiveDate::column_result(value).is_err());
+            assert!(NaiveTime::column_result(value).is_err());
+        }
+        let error = NaiveDateTime::column_result(ValueRef::Text(b"\xff")).unwrap_err();
+        assert!(matches!(error, FromSqlError::Other(err) if err.is::<std::str::Utf8Error>()));
+    }
+
+    #[test]
     fn test_naive_date_time_before_epoch() -> Result<()> {
         let db = Connection::open_in_memory()?;
         let expected = NaiveDateTime::parse_from_str("1969-12-31 23:59:59.5", "%F %T%.f").unwrap();
@@ -313,6 +414,59 @@ mod test {
 
         let v4: DateTime<Utc> = db.query_row("SELECT '2016-02-23 23:56:04.789+00:00'", [], |r| r.get(0))?;
         assert_eq!(utc, v4);
+        Ok(())
+    }
+
+    #[test]
+    fn test_date_time_text_offsets() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        for (text, expected) in [
+            ("2024-01-01 00:00:00.000+05:30", "2023-12-31T18:30:00Z"),
+            ("2024-01-01 23:59:59.999999-02:00", "2024-01-02T01:59:59.999999Z"),
+            ("2024-01-02T03:59:59+02:00", "2024-01-02T01:59:59Z"),
+            ("2024-01-01 12:00:00.0000+0200", "2024-01-01T10:00:00Z"),
+            ("2024-01-01 12:00:00.1\u{2212}02:00", "2024-01-01T14:00:00.1Z"),
+            ("2024-01-01", "2024-01-01T00:00:00Z"),
+            ("2024-01-01 12:00:00+00", "2024-01-01T12:00:00Z"),
+            ("2024-01-01 04:00:00.12-08", "2024-01-01T12:00:00.12Z"),
+            ("2024-01-01T12:00:00Z", "2024-01-01T12:00:00Z"),
+            ("2024-01-01\t12:00:00+02:00", "2024-01-01T10:00:00Z"),
+            ("2024- 1-01 12:00:00", "2024-01-01T12:00:00Z"),
+            ("2024-01-01 12:00:00.123456", "2024-01-01T12:00:00.123456Z"),
+            ("2024-01-01T12:00:00.123456789", "2024-01-01T12:00:00.123456789Z"),
+        ] {
+            let (utc, local): (DateTime<Utc>, DateTime<Local>) =
+                db.query_row("SELECT ?::VARCHAR", [text], |r| Ok((r.get(0)?, r.get(0)?)))?;
+            assert_eq!(utc, expected.parse::<DateTime<Utc>>().unwrap(), "{text}");
+            assert_eq!(local, utc, "{text}");
+            assert_eq!(local.offset(), utc.with_timezone(&Local).offset(), "{text}");
+        }
+
+        for text in [
+            "2024-01-01 12:00:00.000+24:00",
+            "2024-01-01 12:00:00.000+02:99",
+            "2024-01-01 12:00:00.1\u{2212}24:00",
+            "2024-01-0112:00:00.000+02:00",
+            "2024-01-01 12:00:00+02:00junk",
+            "+262142-12-31 23:59:59.9-0200",
+        ] {
+            assert!(
+                DateTime::<Utc>::column_result(ValueRef::Text(text.as_bytes())).is_err(),
+                "{text}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn test_timestamptz_cast_to_text() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        let (typed, text): (DateTime<Utc>, DateTime<Utc>) = db.query_row(
+            "SELECT t, t::VARCHAR FROM (SELECT TIMESTAMPTZ '2024-01-01 12:00:00.12+02:00' AS t)",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        assert_eq!(text, typed);
         Ok(())
     }
 
@@ -439,14 +593,9 @@ mod test {
 
     #[test]
     fn test_lenient_parse_timezone() {
-        // Not supported
-        assert!(matches!(
-            DateTime::<Utc>::column_result(ValueRef::Text(b"1970-01-01T00:00:00Z")),
-            Err(FromSqlError::Other(_))
-        ));
-        assert!(matches!(
-            DateTime::<Utc>::column_result(ValueRef::Text(b"1970-01-01T00:00:00+00")),
-            Err(FromSqlError::Other(_))
-        ));
+        for text in ["1970-01-01T00:00:00Z", "1970-01-01T00:00:00+00"] {
+            let actual = DateTime::<Utc>::column_result(ValueRef::Text(text.as_bytes())).unwrap();
+            assert_eq!(actual, DateTime::UNIX_EPOCH, "{text}");
+        }
     }
 }
