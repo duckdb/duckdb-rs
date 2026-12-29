@@ -160,6 +160,21 @@ impl<Tz: TimeZone> ToSql for DateTime<Tz> {
 /// RFC3339 ("YYYY-MM-DD HH:MM:SS.SSS[+-]HH:MM") into `DateTime<Utc>`.
 impl FromSql for DateTime<Utc> {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        if let ValueRef::Text(_) = value {
+            let s = value.as_str()?.trim_start();
+            let (date, time) = s
+                .split_once([' ', 'T'])
+                .ok_or_else(|| FromSqlError::Other("missing datetime separator".into()))?;
+            // Never retry an invalid numeric offset as a naive timestamp.
+            if time.contains(['+', '-', '\u{2212}']) {
+                return s.parse::<Self>().map_err(|err| FromSqlError::Other(Box::new(err)));
+            }
+
+            return NaiveDate::parse_from_str(date, "%F")
+                .and_then(|date| NaiveTime::parse_from_str(time, "%T%.f").map(|time| date.and_time(time).and_utc()))
+                .map_err(|err| FromSqlError::Other(Box::new(err)));
+        }
+
         NaiveDateTime::column_result(value).map(|dt| Utc.from_utc_datetime(&dt))
     }
 }
@@ -313,6 +328,39 @@ mod test {
 
         let v4: DateTime<Utc> = db.query_row("SELECT '2016-02-23 23:56:04.789+00:00'", [], |r| r.get(0))?;
         assert_eq!(utc, v4);
+        Ok(())
+    }
+
+    #[test]
+    fn test_date_time_text_offsets() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        for (text, expected) in [
+            ("2024-01-01 00:00:00.000+05:30", "2023-12-31T18:30:00Z"),
+            ("2024-01-01 23:59:59.999999-02:00", "2024-01-02T01:59:59.999999Z"),
+            ("2024-01-02T03:59:59+02:00", "2024-01-02T01:59:59Z"),
+            ("2024-01-01 12:00:00.0000+0200", "2024-01-01T10:00:00Z"),
+            ("2024-01-01 12:00:00.1\u{2212}02:00", "2024-01-01T14:00:00.1Z"),
+            ("2024-01-01 12:00:00.123456", "2024-01-01T12:00:00.123456Z"),
+            ("2024-01-01T12:00:00.123456789", "2024-01-01T12:00:00.123456789Z"),
+        ] {
+            let (utc, local): (DateTime<Utc>, DateTime<Local>) =
+                db.query_row("SELECT ?::VARCHAR", [text], |r| Ok((r.get(0)?, r.get(0)?)))?;
+            assert_eq!(utc, expected.parse::<DateTime<Utc>>().unwrap(), "{text}");
+            assert_eq!(local, utc, "{text}");
+            assert_eq!(local.offset(), utc.with_timezone(&Local).offset(), "{text}");
+        }
+
+        for text in [
+            "2024-01-01 12:00:00.000+24:00",
+            "2024-01-01 12:00:00.000+02:99",
+            "2024-01-01 12:00:00.1\u{2212}24:00",
+            "2024-01-0112:00:00.000+02:00",
+        ] {
+            assert!(
+                DateTime::<Utc>::column_result(ValueRef::Text(text.as_bytes())).is_err(),
+                "{text}"
+            );
+        }
         Ok(())
     }
 
