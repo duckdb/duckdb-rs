@@ -674,6 +674,64 @@ fn test_decimal64_roundtrip() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
+fn test_decimal_write_validates_destination() -> Result<(), Box<dyn Error>> {
+    let arrays: [ArrayRef; 3] = [
+        Arc::new(Decimal32Array::from(vec![1234]).with_precision_and_scale(8, 2)?),
+        Arc::new(Decimal64Array::from(vec![1234]).with_precision_and_scale(8, 2)?),
+        Arc::new(Decimal128Array::from(vec![1234]).with_precision_and_scale(8, 2)?),
+    ];
+
+    for array in arrays {
+        let source_type = array.data_type().to_string();
+        let batch = RecordBatch::try_from_iter([("d", array)])?;
+        for (target_type, expected) in [
+            (LogicalTypeHandle::decimal(8, 3), "DECIMAL(8, 3)"),
+            (LogicalTypeHandle::decimal(7, 2), "DECIMAL(7, 2)"),
+            (LogicalTypeId::Integer.into(), "Integer"),
+        ] {
+            let mut chunk = DataChunkHandle::new(&[target_type]);
+            let err = record_batch_to_duckdb_data_chunk(&batch, &mut chunk)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                err.contains(&source_type) && err.contains(expected),
+                "unexpected error: {err}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn test_decimal_write_widens_precision() -> Result<(), Box<dyn Error>> {
+    let values = Decimal32Array::from(vec![Some(1234), Some(-5678), None]).with_precision_and_scale(8, 2)?;
+    let batch = RecordBatch::try_from_iter([("d", Arc::new(values) as ArrayRef)])?;
+    let mut chunk = DataChunkHandle::new(&[LogicalTypeHandle::decimal(18, 2)]);
+    // SAFETY: DECIMAL(18, 2) uses i64 storage. Initialize both slots even if the writer uses the wrong stride.
+    unsafe { chunk.flat_vector(0).copy(&[0_i64; 2]) };
+    record_batch_to_duckdb_data_chunk(&batch, &mut chunk)?;
+    let vector = chunk.flat_vector(0);
+    // SAFETY: DECIMAL(18, 2) uses i64 storage. The first two rows were just written.
+    assert_eq!(unsafe { vector.as_slice_with_len::<i64>(2) }, &[1234, -5678]);
+    assert!(vector.row_is_null(2));
+    Ok(())
+}
+
+#[test]
+fn test_decimal_widening_checks_source_precision() -> Result<(), Box<dyn Error>> {
+    // 100.00 fits the destination but exceeds the four digits declared by the source.
+    let values = Decimal32Array::from(vec![10_000]).with_precision_and_scale(4, 2)?;
+    let batch = RecordBatch::try_from_iter([("d", Arc::new(values) as ArrayRef)])?;
+    let mut chunk = DataChunkHandle::new(&[LogicalTypeHandle::decimal(18, 2)]);
+    let err = record_batch_to_duckdb_data_chunk(&batch, &mut chunk).unwrap_err();
+    assert!(
+        err.to_string().contains("invalid Arrow decimal value at row 0"),
+        "{err}"
+    );
+    Ok(())
+}
+
+#[test]
 fn test_narrow_decimal_logical_type_rejects_invalid_width_and_scale() {
     fn logical_type_error(data_type: DataType) -> String {
         match to_duckdb_logical_type(&data_type) {

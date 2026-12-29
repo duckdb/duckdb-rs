@@ -103,6 +103,24 @@ impl<'a> ChildVector<'a> {
             _phantom: PhantomData,
         }
     }
+
+    fn write(&mut self, array: &dyn Array) -> Result<(), Box<dyn std::error::Error>> {
+        // The decimal writer checks the destination before accessing its data.
+        // Let it return a conversion error instead of asserting in flat_vector().
+        if matches!(
+            array.data_type(),
+            DataType::Decimal32(..) | DataType::Decimal64(..) | DataType::Decimal128(..)
+        ) {
+            return primitive_array_to_vector(array, &mut self.flat_view());
+        }
+        write_arrow_array_to_vector_ref(array, self)
+    }
+
+    fn flat_view(&mut self) -> FlatVector<'_> {
+        // SAFETY: the parent borrow keeps the child live and uniquely borrowed.
+        // `capacity` is the reserved row span for this child view.
+        unsafe { FlatVector::with_capacity(self.ptr, self.capacity) }
+    }
 }
 
 fn assert_child_type<F>(ptr: duckdb_vector, expected: &str, matches_expected: F)
@@ -126,12 +144,7 @@ impl WritableVector for ChildVector<'_> {
                 LogicalTypeId::List | LogicalTypeId::Array | LogicalTypeId::Struct | LogicalTypeId::Map
             )
         });
-        // SAFETY: ChildVector mutably borrows the parent while this wrapper
-        // exists, keeping `ptr` live and uniquely reached through this view.
-        // The recursive dispatcher calls this only for scalar logical
-        // children, and `capacity` is the reserved row span for this child
-        // view.
-        unsafe { FlatVector::with_capacity(self.ptr, self.capacity) }
+        self.flat_view()
     }
 
     fn list_vector(&mut self) -> ListVector<'_> {
@@ -284,6 +297,9 @@ impl WritableVector for duckdb_vector {
 
 /// Converts a `RecordBatch` to a `DataChunk` in the DuckDB format.
 ///
+/// Arrow decimals require a DuckDB `DECIMAL` with the same scale and at least
+/// the source precision. Each vector is checked before writing it.
+///
 /// # Arguments
 ///
 /// * `batch` - A reference to the `RecordBatch` to be converted to a `DataChunk`.
@@ -418,8 +434,26 @@ where
     assert!(array.len() <= out.capacity());
 
     let scale = validate_arrow_decimal_metadata::<T>(width, scale)?;
+    let target = out.logical_type();
+    let target_id = target.id();
+    if target_id != LogicalTypeId::Decimal {
+        return Err(format!(
+            "Cannot write Arrow {} to DuckDB {target_id:?} (expected DECIMAL)",
+            array.data_type()
+        )
+        .into());
+    }
+    let (target_width, target_scale) = (target.decimal_width(), target.decimal_scale());
+    if scale != target_scale || width > target_width {
+        return Err(format!(
+            "Cannot write Arrow {} to DuckDB DECIMAL({target_width}, {target_scale}): scale differs or precision is too small",
+            array.data_type()
+        )
+        .into());
+    }
 
-    match width {
+    // The destination determines the storage type, but values must still fit the source precision.
+    match target_width {
         1..=4 => {
             let out_data = unsafe { out.as_mut_slice() };
             for (i, slot) in out_data.iter_mut().enumerate().take(array.len()) {
@@ -448,8 +482,7 @@ where
                 *slot = value.to_i128().unwrap();
             }
         }
-        // This should never happen, arrow only supports 1-38 decimal digits
-        _ => return Err(format!("Invalid decimal width: {width}").into()),
+        _ => return Err(format!("Invalid DuckDB decimal width: {target_width}").into()),
     }
 
     set_flat_vector_validity(array, out);
@@ -599,7 +632,7 @@ fn list_like_array_to_vector<O: Copy + AsPrimitive<usize>>(
     }
 
     let mut child = ChildVector::of_list(out, values.len())?;
-    write_arrow_array_to_vector_ref(values, &mut child)?;
+    child.write(values)?;
 
     for (i, window) in offsets.windows(2).enumerate() {
         let offset = window[0].as_();
@@ -619,7 +652,7 @@ fn fixed_size_list_array_to_vector(
     // values array, so this is already the exact row count * fixed width span.
     debug_assert_eq!(value_array.len(), array.len() * array.value_length() as usize);
     let mut child = ChildVector::of_array(out, value_array.len());
-    write_arrow_array_to_vector_ref(value_array.as_ref(), &mut child)?;
+    child.write(value_array.as_ref())?;
 
     set_validity(out, array.len(), array.nulls());
 
@@ -643,9 +676,9 @@ fn struct_array_to_vector(array: &StructArray, out: &mut StructVector<'_>) -> Re
         let mut child = ChildVector::of_struct(out, i, array.len());
         if let Some(parent_is_null) = &parent_is_null {
             let masked = nullif(column.as_ref(), parent_is_null)?;
-            write_arrow_array_to_vector_ref(masked.as_ref(), &mut child)?;
+            child.write(masked.as_ref())?;
         } else {
-            write_arrow_array_to_vector_ref(column.as_ref(), &mut child)?;
+            child.write(column.as_ref())?;
         }
     }
     set_validity(out, array.len(), array.nulls());
