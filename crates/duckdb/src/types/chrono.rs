@@ -25,7 +25,11 @@ impl ToSql for NaiveDate {
 impl FromSql for NaiveDate {
     #[inline]
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        Ok(NaiveDateTime::column_result(value)?.date())
+        if let ValueRef::Text(_) = value {
+            let s = value.as_str()?;
+            return Self::parse_from_str(s, "%F").or_else(|_| parse_datetime(s).map(|dt| dt.date()));
+        }
+        NaiveDateTime::column_result(value).map(|dt| dt.date())
     }
 }
 
@@ -50,7 +54,13 @@ impl ToSql for NaiveTime {
 /// "HH:MM"/"HH:MM:SS"/"HH:MM:SS.SSS" => ISO 8601 time without timezone.
 impl FromSql for NaiveTime {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        Ok(NaiveDateTime::column_result(value)?.time())
+        if let ValueRef::Text(_) = value {
+            let s = value.as_str()?;
+            return Self::parse_from_str(s, "%T%.f")
+                .or_else(|_| Self::parse_from_str(s, "%H:%M"))
+                .or_else(|_| parse_datetime(s).map(|dt| dt.time()));
+        }
+        NaiveDateTime::column_result(value).map(|dt| dt.time())
     }
 }
 
@@ -106,32 +116,27 @@ impl FromSql for NaiveDateTime {
             )
             .unwrap()
             .naive_utc()),
-            ValueRef::Text(s) => {
-                let mut s = std::str::from_utf8(s).unwrap();
-                let format = match s.len() {
-                    //23:56:04
-                    8 => "%T",
-                    //2016-02-23
-                    10 => "%F",
-                    //13:38:47.144
-                    12 => "%T%.f",
-                    //2016-02-23 23:56:04
-                    19 => "%F %T",
-                    //2016-02-23 23:56:04.789
-                    23 => "%F %T%.f",
-                    //2016-02-23 23:56:04.789+00:00
-                    29 => "%F %T%.f%:z",
-                    _ => {
-                        //2016-02-23
-                        s = &s[..10];
-                        "%F"
-                    }
-                };
-                Self::parse_from_str(s, format).map_err(|err| FromSqlError::Other(Box::new(err)))
-            }
+            ValueRef::Text(_) => parse_datetime(value.as_str()?),
             _ => Err(FromSqlError::InvalidType),
         }
     }
+}
+
+fn parse_datetime(s: &str) -> FromSqlResult<NaiveDateTime> {
+    // Chrono's format whitespace can match zero characters. Require an actual separator.
+    let (date, rest) = NaiveDate::parse_and_remainder(s, "%F").map_err(|err| FromSqlError::Other(Box::new(err)))?;
+    let time = rest
+        .strip_prefix([' ', 'T'])
+        .ok_or_else(|| FromSqlError::Other("missing datetime separator".into()))?;
+    match NaiveTime::parse_from_str(time, "%T%.f") {
+        Ok(time) => Ok(date.and_time(time)),
+        // Preserve wall time for the legacy 29-byte format, including compact offsets.
+        Err(_) if s.len() == 29 && rest.starts_with(' ') => {
+            DateTime::parse_from_str(s, "%F %T%.f%:z").map(|dt| dt.naive_local())
+        }
+        Err(err) => Err(err),
+    }
+    .map_err(|err| FromSqlError::Other(Box::new(err)))
 }
 
 /// Date and time with time zone => UTC RFC3339 timestamp
@@ -272,6 +277,66 @@ mod test {
         let hms: NaiveDateTime = db.query_row("SELECT b FROM foo", [], |r| r.get(0))?;
         assert_eq!(dt, hms);
         Ok(())
+    }
+
+    #[test]
+    fn test_naive_temporal_from_text() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        let date = NaiveDate::from_ymd_opt(2016, 2, 23).unwrap();
+        let time = NaiveTime::from_hms_micro_opt(12, 34, 56, 123_456).unwrap();
+        let sql = "SELECT ?::VARCHAR";
+
+        assert_eq!(date, db.query_row(sql, ["2016-02-23"], |r| r.get::<_, NaiveDate>(0))?);
+        for (text, expected) in [
+            ("12:34", NaiveTime::from_hms_opt(12, 34, 0).unwrap()),
+            ("12:34:56", NaiveTime::from_hms_opt(12, 34, 56).unwrap()),
+            ("12:34:56.123456", time),
+        ] {
+            assert_eq!(expected, db.query_row(sql, [text], |r| r.get::<_, NaiveTime>(0))?);
+        }
+
+        for text in ["2016-02-23 12:34:56.123456000", "2016-02-23T12:34:56.123456"] {
+            let value = ValueRef::Text(text.as_bytes());
+            assert_eq!(NaiveDate::column_result(value).unwrap(), date);
+            assert_eq!(NaiveTime::column_result(value).unwrap(), time);
+            assert_eq!(NaiveDateTime::column_result(value).unwrap(), date.and_time(time));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn test_naive_datetime_keeps_wall_time() {
+        let date = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
+        for text in [
+            "2024-01-01 12:00:00.100+02:00",
+            "2024-01-01 12:00:00.1000+0200",
+            "2024-01-01 12:00:00.1\u{2212}02:00",
+        ] {
+            let actual = NaiveDateTime::column_result(ValueRef::Text(text.as_bytes())).unwrap();
+            assert_eq!(actual, date.and_hms_milli_opt(12, 0, 0, 100).unwrap(), "{text}");
+        }
+    }
+
+    #[test]
+    fn test_malformed_chrono_text() {
+        for text in [
+            "",
+            "bad",
+            "123456789é",
+            "2016-02-2312:34:56",
+            "2016-02-23 12:34:56junk",
+            "2024-01-01 12:00:00.000+24:00",
+        ] {
+            let value = ValueRef::Text(text.as_bytes());
+            assert!(
+                matches!(NaiveDateTime::column_result(value), Err(FromSqlError::Other(_))),
+                "{text:?}"
+            );
+            assert!(NaiveDate::column_result(value).is_err());
+            assert!(NaiveTime::column_result(value).is_err());
+        }
+        let error = NaiveDateTime::column_result(ValueRef::Text(b"\xff")).unwrap_err();
+        assert!(matches!(error, FromSqlError::Other(err) if err.is::<std::str::Utf8Error>()));
     }
 
     #[test]
