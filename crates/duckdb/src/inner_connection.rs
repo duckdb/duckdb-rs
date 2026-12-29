@@ -190,7 +190,8 @@ impl InnerConnection {
                 } else {
                     Some(CStr::from_ptr(c_err).to_string_lossy().to_string())
                 };
-                Some(Error::DuckDBFailure(ffi::Error::new(rc), msg))
+                let error_type = ffi::duckdb_result_error_type(&mut result);
+                Some(Error::DuckDBFailure(ffi::Error::from_error_type(error_type, rc), msg))
             }
         } else {
             None
