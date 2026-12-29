@@ -7,7 +7,7 @@ use arrow::{
     },
     buffer::{NullBuffer, OffsetBuffer, ScalarBuffer},
     datatypes::*,
-    record_batch::RecordBatch,
+    record_batch::{RecordBatch, RecordBatchOptions},
 };
 use libduckdb_sys::v1::{duckdb_date, duckdb_string_t, duckdb_time, duckdb_vector, duckdb_vector_get_column_type};
 
@@ -454,6 +454,10 @@ fn struct_vector_to_arrow_array(vector: &StructVector<'_>, rows: &SourceRows) ->
 /// emitted as UTC microseconds because a data chunk does not carry a session
 /// display timezone.
 pub fn data_chunk_to_arrow(chunk: &DataChunkHandle) -> Result<RecordBatch, Box<dyn Error>> {
+    if chunk.get_ptr().is_null() {
+        return Err("Cannot convert a null DuckDB data chunk to Arrow".into());
+    }
+
     let len = chunk.len();
 
     let columns = (0..chunk.num_columns())
@@ -464,6 +468,15 @@ pub fn data_chunk_to_arrow(chunk: &DataChunkHandle) -> Result<RecordBatch, Box<d
                 .map_err(|err| -> Box<dyn Error> { format!("DuckDB column {i}: {err}").into() })
         })
         .collect::<Result<Vec<_>, _>>()?;
+
+    if columns.is_empty() {
+        let options = RecordBatchOptions::new().with_row_count(Some(len));
+        return Ok(RecordBatch::try_new_with_options(
+            Arc::new(Schema::empty()),
+            vec![],
+            &options,
+        )?);
+    }
 
     Ok(RecordBatch::try_from_iter(columns)?)
 }

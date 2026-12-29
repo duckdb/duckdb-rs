@@ -317,7 +317,10 @@ mod test {
             }
 
             fn signatures() -> Vec<ArrowFunctionSignature> {
-                vec![ArrowFunctionSignature::exact(vec![DataType::Int32], DataType::Int64)]
+                vec![
+                    ArrowFunctionSignature::exact(vec![DataType::Int32], DataType::Int64),
+                    ArrowFunctionSignature::exact(vec![], DataType::Int64),
+                ]
             }
 
             fn volatile() -> bool {
@@ -328,10 +331,11 @@ mod test {
         let conn = Connection::open_in_memory()?;
         conn.register_scalar_function::<ArrowCounter>("arrow_counter")?;
 
-        let distinct_count: i64 = conn
-            .prepare("SELECT COUNT(DISTINCT arrow_counter(1)) FROM range(5)")?
-            .query_row([], |row| row.get(0))?;
-        assert_eq!(distinct_count, 5);
+        for call in ["arrow_counter(1)", "arrow_counter()"] {
+            let sql = format!("SELECT COUNT(DISTINCT {call}) FROM range(5)");
+            let distinct_count: i64 = conn.query_row(&sql, [], |row| row.get(0))?;
+            assert_eq!(distinct_count, 5, "{call}");
+        }
 
         Ok(())
     }
