@@ -172,7 +172,7 @@ impl<Tz: TimeZone> ToSql for DateTime<Tz> {
     }
 }
 
-/// RFC3339 ("YYYY-MM-DD HH:MM:SS.SSS[+-]HH[:MM]") into `DateTime<Utc>`.
+/// RFC3339 (`YYYY-MM-DD HH:MM:SS.SSS[+-]HH[:MM]`) into `DateTime<Utc>`.
 /// Text without an offset is read as UTC.
 impl FromSql for DateTime<Utc> {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
@@ -191,7 +191,7 @@ impl FromSql for DateTime<Utc> {
     }
 }
 
-/// RFC3339 ("YYYY-MM-DD HH:MM:SS.SSS[+-]HH[:MM]") into `DateTime<Local>`.
+/// RFC3339 (`YYYY-MM-DD HH:MM:SS.SSS[+-]HH[:MM]`) into `DateTime<Local>`.
 impl FromSql for DateTime<Local> {
     #[inline]
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
