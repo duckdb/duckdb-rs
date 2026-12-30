@@ -311,23 +311,36 @@ pub fn result_from_duckdb_appender(code: ffi::duckdb_state, appender: *mut ffi::
     }
 }
 
+fn prepare_error_message(prepare: ffi::duckdb_prepared_statement) -> Option<String> {
+    if prepare.is_null() {
+        return Some("prepare is null".to_string());
+    }
+    unsafe {
+        let c_err = ffi::duckdb_prepare_error(prepare);
+        Some(CStr::from_ptr(c_err).to_string_lossy().to_string())
+    }
+}
+
 #[cold]
 #[inline]
 pub fn result_from_duckdb_prepare(code: ffi::duckdb_state, mut prepare: ffi::duckdb_prepared_statement) -> Result<()> {
     if code == ffi::DuckDBSuccess {
         return Ok(());
     }
-    unsafe {
-        let message = if prepare.is_null() {
-            Some("prepare is null".to_string())
-        } else {
-            let c_err = ffi::duckdb_prepare_error(prepare);
-            let message = Some(CStr::from_ptr(c_err).to_string_lossy().to_string());
-            ffi::duckdb_destroy_prepare(&mut prepare);
-            message
-        };
-        result_from_duckdb_state(code, message)
+    let message = prepare_error_message(prepare);
+    if !prepare.is_null() {
+        unsafe { ffi::duckdb_destroy_prepare(&mut prepare) };
     }
+    result_from_duckdb_state(code, message)
+}
+
+#[cold]
+#[inline]
+pub fn result_from_duckdb_bind(code: ffi::duckdb_state, prepare: ffi::duckdb_prepared_statement) -> Result<()> {
+    if code == ffi::DuckDBSuccess {
+        return Ok(());
+    }
+    result_from_duckdb_state(code, prepare_error_message(prepare))
 }
 
 #[cold]
