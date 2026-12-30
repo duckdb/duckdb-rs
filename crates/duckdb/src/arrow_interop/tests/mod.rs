@@ -889,6 +889,30 @@ fn test_duration_roundtrip() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
+fn test_timestamp_tz_overflow() -> Result<(), Box<dyn Error>> {
+    use arrow::error::ArrowError;
+
+    let limit = i64::MAX / 1_000_000;
+    check_rust_primitive_array_roundtrip(
+        TimestampSecondArray::from(vec![Some(-limit), None, Some(limit)]).with_timezone_utc(),
+        TimestampMicrosecondArray::from(vec![Some(-limit * 1_000_000), None, Some(limit * 1_000_000)])
+            .with_timezone_utc(),
+    )?;
+
+    for seconds in [-limit - 1, limit + 1] {
+        let input = TimestampSecondArray::from(vec![seconds]).with_timezone_utc();
+        let err = single_array_data_chunk(Arc::new(input))
+            .err()
+            .expect("expected overflow");
+        assert!(matches!(
+            err.downcast_ref::<ArrowError>(),
+            Some(ArrowError::ArithmeticOverflow(_))
+        ));
+    }
+    Ok(())
+}
+
+#[test]
 fn test_timestamp_tz_insert() -> Result<(), Box<dyn Error>> {
     // TODO: This test should be reworked once we support TIMESTAMP_TZ properly
 
