@@ -1,3 +1,5 @@
+use alloc::vec::Vec;
+
 use super::TableFunctionCallbacks;
 use crate::{
     Result,

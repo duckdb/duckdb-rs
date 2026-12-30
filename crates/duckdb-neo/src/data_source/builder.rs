@@ -1,4 +1,5 @@
-use std::{marker::PhantomData, sync::Arc};
+use alloc::sync::Arc;
+use core::marker::PhantomData;
 
 use super::{
     DataSourceCallbacks, exec::exec_callback, init_global::init_global_callback, init_local::init_local_callback,

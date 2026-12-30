@@ -1,4 +1,5 @@
-use std::{ffi::c_void, fmt, ptr};
+use alloc::{boxed::Box, vec, vec::Vec};
+use core::{ffi::c_void, fmt, ptr};
 
 use crate::{
     Result,

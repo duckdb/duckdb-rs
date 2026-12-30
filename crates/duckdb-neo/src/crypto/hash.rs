@@ -1,4 +1,4 @@
-use std::{ffi::c_void, fmt};
+use core::{ffi::c_void, fmt};
 
 use super::{CryptoProviderBuilder, CryptoProviderCallbacks, HashFunction, crypto_builder::USER_DATA};
 use crate::{

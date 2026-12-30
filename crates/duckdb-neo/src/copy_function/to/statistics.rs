@@ -1,4 +1,4 @@
-use std::marker::PhantomData;
+use core::marker::PhantomData;
 
 use super::{CopyToBuilder, CopyToFunctionCallbacks, info::copy_input};
 use crate::{

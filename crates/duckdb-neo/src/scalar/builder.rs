@@ -1,9 +1,9 @@
-use std::collections::HashMap;
+use alloc::{collections::BTreeMap, string::String};
 
 use super::{ScalarCallbacks, exec::exec_callback};
 use crate::{
     Result,
-    builder_helpers::{OpaqueHandle, register_callback},
+    builder_helpers::{FunctionProperties, OpaqueHandle, register_callback},
     check_api_call,
     connection::{FunctionRegistrar, HasFactory},
     enums::{FunctionMonotonicity, FunctionProperty},
@@ -28,9 +28,9 @@ pub(super) struct OptionalCallbacks {
 pub struct ScalarFunctionBuilder<T: ScalarCallbacks> {
     name: String,
     signature: SignatureBuilder,
-    properties: HashMap<ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY, ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE>,
-    generic_properties: HashMap<String, Value>,
-    argument_monotonicity: HashMap<usize, FunctionMonotonicity>,
+    properties: FunctionProperties,
+    generic_properties: BTreeMap<String, Value>,
+    argument_monotonicity: BTreeMap<usize, FunctionMonotonicity>,
     schema: Option<String>,
     user_data: OpaqueHandle<T>,
     pub(super) callbacks: OptionalCallbacks,
@@ -42,9 +42,9 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
         Self {
             name: name.into(),
             signature,
-            properties: HashMap::new(),
-            generic_properties: HashMap::new(),
-            argument_monotonicity: HashMap::new(),
+            properties: FunctionProperties::default(),
+            generic_properties: BTreeMap::new(),
+            argument_monotonicity: BTreeMap::new(),
             schema: None,
             user_data: OpaqueHandle::new(implementation),
             callbacks: OptionalCallbacks::default(),
@@ -53,8 +53,7 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
 
     /// Set a DuckDB function property.
     pub fn set_property(mut self, item: FunctionProperty) -> Self {
-        let (key, value) = item.into();
-        self.properties.insert(key, value);
+        self.properties.insert(item.into());
         self
     }
 
@@ -83,7 +82,7 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
 
         let docs = check_api_call!(ffi::duckdb_v2_scalar_function_get_docs, handle.raw(), RET)?;
 
-        std::mem::take(&mut self.signature).build(link, &signature, &docs)?;
+        core::mem::take(&mut self.signature).build(link, &signature, &docs)?;
 
         check_api_call!(
             ffi::duckdb_v2_scalar_function_set_name,
@@ -101,7 +100,7 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
             )?;
         }
 
-        for (key, value) in &self.properties {
+        for (key, value) in self.properties.iter() {
             check_api_call!(ffi::duckdb_v2_scalar_function_set_property, handle.raw(), *key, *value)?;
         }
 

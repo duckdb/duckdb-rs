@@ -17,7 +17,7 @@ mod states;
 mod stats;
 mod update;
 
-use std::any::Any;
+use core::any::Any;
 
 pub use bind::AggregateBindInput;
 pub use builder::AggregateFunctionBuilder;

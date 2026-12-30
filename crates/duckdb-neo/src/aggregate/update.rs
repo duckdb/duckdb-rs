@@ -50,7 +50,8 @@ pub(super) fn update_callback<T: AggregateCallbacks>(
     })?;
     let type_ids = bound
         .map(|bound| bound.arg_type_ids(info.cast(), update_arg))
-        .transpose()?;
+        .transpose()?
+        .flatten();
 
     // SAFETY: DuckDB keeps the update info and its arguments alive until this callback returns,
     // and the call site's bind data keeps its argument types.
@@ -81,7 +82,7 @@ pub(super) fn update_callback<T: AggregateCallbacks>(
     )
 }
 
-fn update_arg(info: *mut std::ffi::c_void, index: usize) -> Result<ffi::duckdb_v2_vector_handle> {
+fn update_arg(info: *mut core::ffi::c_void, index: usize) -> Result<ffi::duckdb_v2_vector_handle> {
     check_api_call!(
         ffi::duckdb_v2_aggregate_function_update_get_arg,
         info.cast(),

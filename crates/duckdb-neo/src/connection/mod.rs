@@ -11,7 +11,8 @@
 //! interruption, and [`Context`], the non-owning connection-like handle passed
 //! to extension callbacks, which can run SQL on a connection in its transaction.
 
-use std::{cell::Cell, marker::PhantomData, sync::Weak};
+use alloc::{string::String, sync::Weak};
+use core::{cell::Cell, marker::PhantomData};
 
 use crate::{
     AsRaw, DropHandle, FromRaw, Result,
@@ -213,8 +214,8 @@ impl ProfilingFormat {
     }
 }
 
-impl std::fmt::Display for ProfilingFormat {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for ProfilingFormat {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(self.as_str())
     }
 }

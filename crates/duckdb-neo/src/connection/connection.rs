@@ -1,6 +1,6 @@
-use std::cell::{Cell, OnceCell};
-use std::marker::PhantomData;
-use std::sync::Arc;
+use alloc::{string::String, sync::Arc};
+use core::cell::{Cell, OnceCell};
+use core::marker::PhantomData;
 
 use crate::builder_helpers::copy_render_box;
 use crate::connection::{Config, InnerConnection, InterruptHandle, IntoStatement, ProfilingFormat};
@@ -152,7 +152,7 @@ impl Connection {
             format.as_ptr().cast(),
             format.len() as u64,
             Some(copy_render_box),
-            (&raw mut output).cast::<std::os::raw::c_void>(),
+            (&raw mut output).cast::<core::ffi::c_void>(),
         )?;
 
         Ok(output)

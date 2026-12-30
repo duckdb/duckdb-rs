@@ -9,7 +9,7 @@ mod info;
 mod init;
 mod statistics;
 
-use std::{any::Any, num::NonZeroUsize};
+use core::{any::Any, num::NonZeroUsize};
 
 pub use batch::CopyToBatchInput;
 pub use batch_size::CopyToBatchSizeInput;

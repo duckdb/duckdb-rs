@@ -1,4 +1,5 @@
-use std::marker::PhantomData;
+use alloc::vec::Vec;
+use core::marker::PhantomData;
 
 use duckdb_loadable_macros::{AsRaw, FromRaw};
 
@@ -16,9 +17,9 @@ use crate::{
 };
 
 pub(super) unsafe extern "C" fn copy_glob_callback(
-    text: *const std::os::raw::c_char,
+    text: *const core::ffi::c_char,
     text_length: ffi::idx_t,
-    user_data: *mut std::os::raw::c_void,
+    user_data: *mut core::ffi::c_void,
     err: *mut ffi::duckdb_v2_error_info_handle,
 ) {
     handle_unwind(
@@ -44,9 +45,9 @@ pub(super) unsafe extern "C" fn copy_glob_callback(
 }
 
 unsafe extern "C" fn copy_path_callback(
-    text: *const std::os::raw::c_char,
+    text: *const core::ffi::c_char,
     text_length: ffi::idx_t,
-    user_data: *mut std::os::raw::c_void,
+    user_data: *mut core::ffi::c_void,
     err: *mut ffi::duckdb_v2_error_info_handle,
 ) {
     handle_unwind(
@@ -150,7 +151,7 @@ impl<'link> FileSystem<'link> {
             path.as_ptr().cast(),
             path.len() as u64,
             Some(copy_path_callback),
-            (&raw mut expanded).cast::<std::os::raw::c_void>()
+            (&raw mut expanded).cast::<core::ffi::c_void>()
         )?;
 
         P::Owned::from_path_bytes(expanded)
@@ -168,7 +169,7 @@ impl<'link> FileSystem<'link> {
             pattern.as_ptr().cast(),
             pattern.len() as u64,
             Some(copy_glob_callback),
-            (&raw mut items).cast::<std::os::raw::c_void>()
+            (&raw mut items).cast::<core::ffi::c_void>()
         )?;
 
         items.into_iter().map(P::Owned::from_path_bytes).collect()

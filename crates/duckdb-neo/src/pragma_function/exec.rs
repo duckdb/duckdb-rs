@@ -1,3 +1,5 @@
+use alloc::string::String;
+
 use super::{PragmaCallback, PragmaFunctionBuilder};
 use crate::{
     Result,

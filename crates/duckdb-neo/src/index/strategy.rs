@@ -1,3 +1,5 @@
+use alloc::{string::String, vec, vec::Vec};
+
 use crate::{Result, check_api_call, ffi, handles::IndexTypeBuilderHandle, logical_type::LogicalType, raw::RawExt};
 
 /// A filter an index can scan for: a call of a scalar function with a key of the index as one
@@ -81,7 +83,7 @@ impl IndexFilterStrategy {
             check_api_call!(
                 ffi::duckdb_v2_index_strategy_add_argument_type,
                 strategy,
-                argument_type.as_ref().map_or(std::ptr::null_mut(), RawExt::raw)
+                argument_type.as_ref().map_or(core::ptr::null_mut(), RawExt::raw)
             )?;
         }
 

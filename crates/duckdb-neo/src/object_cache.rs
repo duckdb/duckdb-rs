@@ -8,10 +8,10 @@
 //! The type of an entry's data is only checked for entries this crate created. Reading an entry that other code
 //! created through the C API under the same type and key is undefined behavior.
 
-use std::ffi::c_void;
-use std::marker::PhantomData;
-use std::ops::Deref;
-use std::ptr::NonNull;
+use core::ffi::c_void;
+use core::marker::PhantomData;
+use core::ops::Deref;
+use core::ptr::NonNull;
 
 use crate::builder_helpers::{downcast_stored, handle_unwind, into_stored_opaque};
 use crate::error::check_api_call;

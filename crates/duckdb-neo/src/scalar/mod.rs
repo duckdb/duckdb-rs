@@ -15,7 +15,7 @@ mod micro;
 mod resolve_types;
 mod stats;
 
-use std::any::Any;
+use core::any::Any;
 
 pub use bind::{ScalarBindCallbacks, ScalarBindInput};
 pub use builder::ScalarFunctionBuilder;

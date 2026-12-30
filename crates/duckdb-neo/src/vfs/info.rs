@@ -1,4 +1,5 @@
-use std::{cell::OnceCell, marker::PhantomData, os::raw::c_char};
+use alloc::{format, string::String};
+use core::{cell::OnceCell, ffi::c_char, marker::PhantomData};
 
 use crate::{
     Error, Result, builder_helpers::get_callback_data, check_api_call, connection::Context, ffi, ffi_str::DuckDBStr,
@@ -93,6 +94,6 @@ pub(super) fn path_str<'a>(path: *const c_char, path_length: ffi::idx_t) -> Resu
         .as_bytes()
         .ok_or_else(|| Error::internal("path is NULL"))?;
 
-    std::str::from_utf8(bytes)
+    core::str::from_utf8(bytes)
         .map_err(|_| Error::invalid_input(format!("path is not valid UTF-8: {}", String::from_utf8_lossy(bytes))))
 }

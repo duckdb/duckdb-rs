@@ -6,9 +6,9 @@ use crate::{
 };
 
 pub(crate) unsafe extern "C" fn copy_render_box(
-    text: *const std::os::raw::c_char,
+    text: *const core::ffi::c_char,
     text_length: ffi::idx_t,
-    user_data: *mut std::os::raw::c_void,
+    user_data: *mut core::ffi::c_void,
     err: *mut ffi::duckdb_v2_error_info_handle,
 ) {
     handle_unwind(
@@ -166,14 +166,14 @@ pub(crate) fn into_stored_opaque<T: Send + Sync + 'static>(value: T) -> ffi::duc
 /// `ptr` must be NULL or point to a [`Stored`] that outlives `'a`.
 pub(crate) unsafe fn downcast_stored<'a, T: 'static>(
     ptr: *mut c_void,
-    source: impl std::fmt::Display,
+    source: impl core::fmt::Display,
 ) -> Result<&'a T> {
     let stored = unsafe { ptr.cast::<Stored>().as_ref() }
         .ok_or_else(|| Error::invalid_input(format!("{source} holds no data")))?;
     stored
         .0
         .downcast_ref::<T>()
-        .ok_or_else(|| Error::invalid_input(format!("{source} does not hold a `{}`", std::any::type_name::<T>())))
+        .ok_or_else(|| Error::invalid_input(format!("{source} does not hold a `{}`", core::any::type_name::<T>())))
 }
 
 pub(crate) fn into_opaque_eq<T: PartialEq>(value: T) -> ffi::duckdb_v2_opaque {
@@ -228,7 +228,7 @@ impl<T> CallbackData for &T {
     #[inline(always)]
     fn without_getter() -> Option<Self> {
         // SAFETY: a zero-sized value can be read through any aligned non-null pointer.
-        (size_of::<T>() == 0).then(|| unsafe { std::ptr::NonNull::<T>::dangling().as_ref() })
+        (size_of::<T>() == 0).then(|| unsafe { core::ptr::NonNull::<T>::dangling().as_ref() })
     }
 
     unsafe fn from_raw_parts(ptr: *mut c_void, len: usize, source: &'static str) -> Result<Self> {
@@ -241,7 +241,7 @@ impl<T> CallbackData for &mut T {
     fn without_getter() -> Option<Self> {
         // SAFETY: a zero-sized value can be accessed through any aligned non-null pointer, and
         // references to it cannot overlap.
-        (size_of::<T>() == 0).then(|| unsafe { std::ptr::NonNull::<T>::dangling().as_mut() })
+        (size_of::<T>() == 0).then(|| unsafe { core::ptr::NonNull::<T>::dangling().as_mut() })
     }
 
     unsafe fn from_raw_parts(ptr: *mut c_void, len: usize, source: &'static str) -> Result<Self> {
@@ -254,7 +254,7 @@ impl<T> CallbackData for &[T] {
         match len {
             0 => Ok(&[]),
             _ if ptr.is_null() => Err(null_callback_data(source)),
-            _ => Ok(unsafe { std::slice::from_raw_parts(ptr as *const T, len) }),
+            _ => Ok(unsafe { core::slice::from_raw_parts(ptr as *const T, len) }),
         }
     }
 }
@@ -264,7 +264,7 @@ impl<T> CallbackData for &mut [T] {
         match len {
             0 => Ok(&mut []),
             _ if ptr.is_null() => Err(null_callback_data(source)),
-            _ => Ok(unsafe { std::slice::from_raw_parts_mut(ptr as *mut T, len) }),
+            _ => Ok(unsafe { core::slice::from_raw_parts_mut(ptr as *mut T, len) }),
         }
     }
 }
@@ -285,6 +285,29 @@ fn null_callback_data(source: &str) -> Error {
     Error::internal(format!("{source} is NULL"))
 }
 
+type FunctionProperty = (
+    ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY,
+    ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE,
+);
+
+/// Function properties in insertion order; setting a key again replaces its value.
+#[derive(Debug, Default)]
+pub(crate) struct FunctionProperties(Vec<FunctionProperty>);
+
+impl FunctionProperties {
+    pub(crate) fn insert(&mut self, (key, value): FunctionProperty) {
+        match self.0.iter_mut().find(|(existing, _)| *existing == key) {
+            Some(entry) => entry.1 = value,
+            None => self.0.push((key, value)),
+        }
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &FunctionProperty> {
+        self.0.iter()
+    }
+}
+
+#[cfg(any(feature = "std", test))]
 fn panic_message(panic: &(dyn Any + Send)) -> &str {
     if let Some(text) = panic.downcast_ref::<String>() {
         text.as_str()
@@ -299,19 +322,20 @@ pub(crate) fn handle_unwind<T, F: FnOnce() -> Result<T>>(
     f: F,
     err: *mut ffi::duckdb_v2_error_info_handle,
 ) -> Option<T> {
-    let result = std::panic::catch_unwind(AssertUnwindSafe(f));
+    #[cfg(any(feature = "std", test))]
+    let result = std::panic::catch_unwind(core::panic::AssertUnwindSafe(f)).unwrap_or_else(|panic| {
+        let text = panic_message(panic.as_ref());
+        // INTERNAL intentionally invalidates the instance and is reported as an internal DuckDB failure.
+        Err(Error::internal(alloc::format!("Panic occurred: {text}")))
+    });
+    // Without std a panic cannot be caught; it aborts at the `extern "C"` callback boundary.
+    #[cfg(not(any(feature = "std", test)))]
+    let result = f();
 
     match result {
-        Ok(Ok(value)) => Some(value),
-        Ok(Err(e)) => {
+        Ok(value) => Some(value),
+        Err(e) => {
             set_error(err, &e);
-            None
-        }
-        Err(panic) => {
-            let text = panic_message(panic.as_ref());
-            // INTERNAL intentionally invalidates the instance and is reported as an internal DuckDB failure.
-            let error = Error::internal(format!("Panic occurred: {text}"));
-            set_error(err, &error);
             None
         }
     }
@@ -406,7 +430,7 @@ macro_rules! callback_trampoline {
                     let $context = unsafe { <$crate::connection::Context as $crate::raw::FromRaw>::from_raw($context) };
                     $exec::<$generic>($($calls)*)
                 },
-                ::std::ptr::null_mut(),
+                ::core::ptr::null_mut(),
             );
         }
 
@@ -453,7 +477,7 @@ macro_rules! get_callback_data {
 
 #[cold]
 #[inline(never)]
-pub(crate) fn unknown_enum_value(name: &str, value: &dyn std::fmt::Debug) -> Error {
+pub(crate) fn unknown_enum_value(name: &str, value: &dyn core::fmt::Debug) -> Error {
     Error::api_error(format!("Unknown {name}: {value:?}"))
 }
 
@@ -505,7 +529,8 @@ macro_rules! ffi_enum_redeclaration {
     };
 }
 
-use std::{any::Any, cell::RefCell, ffi::c_void, panic::AssertUnwindSafe, sync::Arc};
+use alloc::{boxed::Box, format, string::String, sync::Arc, vec::Vec};
+use core::{any::Any, cell::RefCell, ffi::c_void};
 
 pub(crate) use callback_trampoline;
 pub(crate) use ffi_enum_redeclaration;

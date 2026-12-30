@@ -1,3 +1,5 @@
+use alloc::{format, vec, vec::Vec};
+
 use duckdb_loadable_macros::{AsRaw, DropHandle};
 
 use super::{FileMetadata, FilePath, FileSystem};
@@ -203,7 +205,7 @@ impl File {
         check_api_call!(
             ffi::duckdb_v2_file_read,
             self.handle,
-            buffer.as_mut_ptr() as *mut std::ffi::c_void,
+            buffer.as_mut_ptr() as *mut core::ffi::c_void,
             buffer.len() as u64,
             &raw mut bytes_read,
         )?;
@@ -249,7 +251,7 @@ impl File {
         check_api_call!(
             ffi::duckdb_v2_file_write,
             self.handle,
-            buffer.as_ptr() as *const std::ffi::c_void,
+            buffer.as_ptr() as *const core::ffi::c_void,
             buffer.len() as u64,
             &raw mut bytes_written,
         )?;
@@ -270,7 +272,7 @@ impl File {
         let bytes_read = check_api_call!(
             ffi::duckdb_v2_file_read_at,
             self.handle,
-            buffer.as_mut_ptr() as *mut std::ffi::c_void,
+            buffer.as_mut_ptr() as *mut core::ffi::c_void,
             buffer.len() as u64,
             position as u64,
             RET
@@ -292,7 +294,7 @@ impl File {
         check_api_call!(
             ffi::duckdb_v2_file_write_at,
             self.handle,
-            buffer.as_ptr() as *const std::ffi::c_void,
+            buffer.as_ptr() as *const core::ffi::c_void,
             buffer.len() as u64,
             position as u64,
             RET

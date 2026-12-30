@@ -10,7 +10,7 @@
 //!
 //! A state may hook into the queries, transactions and profiles of its connection, see [`StateBuilder`].
 
-use std::{
+use core::{
     ffi::{c_char, c_void},
     fmt::Display,
     marker::PhantomData,
@@ -142,8 +142,8 @@ pub struct State<'conn> {
     handle: &'conn dyn HasState,
 }
 
-impl std::fmt::Debug for State<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Debug for State<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("State").finish_non_exhaustive()
     }
 }
@@ -257,8 +257,8 @@ pub struct StateBuilder<T, F = fn(&Context) -> Result<T>> {
     data: PhantomData<fn() -> T>,
 }
 
-impl<T, F> std::fmt::Debug for StateBuilder<T, F> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl<T, F> core::fmt::Debug for StateBuilder<T, F> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("StateBuilder").finish_non_exhaustive()
     }
 }

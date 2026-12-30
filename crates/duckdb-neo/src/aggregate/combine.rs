@@ -1,4 +1,4 @@
-use std::marker::PhantomData;
+use core::marker::PhantomData;
 
 use super::{AggregateCallbacks, States, bound_data, states::state_slice};
 use crate::{Result, bound::Bound, builder_helpers::get_callback_data, check_api_call, ffi};

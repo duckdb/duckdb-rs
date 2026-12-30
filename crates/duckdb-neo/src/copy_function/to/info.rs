@@ -8,16 +8,16 @@ macro_rules! copy_input {
         #[derive(Debug)]
         pub struct $name<'a, T: ?Sized> {
             info: $info,
-            lifetime: ::std::marker::PhantomData<&'a ()>,
-            callbacks: ::std::marker::PhantomData<fn(&T)>,
+            lifetime: ::core::marker::PhantomData<&'a ()>,
+            callbacks: ::core::marker::PhantomData<fn(&T)>,
         }
 
         impl<'a, T: ?Sized> $name<'a, T> {
             fn new(info: $info) -> Self {
                 Self {
                     info,
-                    lifetime: ::std::marker::PhantomData,
-                    callbacks: ::std::marker::PhantomData,
+                    lifetime: ::core::marker::PhantomData,
+                    callbacks: ::core::marker::PhantomData,
                 }
             }
         }

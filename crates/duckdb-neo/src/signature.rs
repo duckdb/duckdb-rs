@@ -31,7 +31,8 @@
 //! # }
 //! ```
 
-use std::fmt;
+use alloc::{boxed::Box, string::String, vec::Vec};
+use core::fmt;
 
 use crate::builder_helpers::ffi_enum_redeclaration;
 use crate::connection::HasFactory;
@@ -297,7 +298,7 @@ impl SignatureBuilder {
                 param.name.as_ptr().cast(),
                 param.name.len() as u64,
                 logical_type.raw(),
-                default_value.as_ref().map_or(std::ptr::null_mut(), |d| d.handle),
+                default_value.as_ref().map_or(core::ptr::null_mut(), |d| d.handle),
                 param.kind.into(),
             )?;
         }

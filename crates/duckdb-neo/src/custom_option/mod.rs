@@ -1,6 +1,7 @@
 //! Register instance-wide settings with typed defaults and update callbacks.
 
-use std::marker::PhantomData;
+use alloc::string::String;
+use core::marker::PhantomData;
 
 use crate::{
     Result,

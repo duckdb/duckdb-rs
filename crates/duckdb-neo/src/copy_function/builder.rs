@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use alloc::{boxed::Box, string::String, sync::Arc};
 
 use super::{CopyFromBuilder, CopyToBuilder, from::CopyFromSource};
 use crate::{Result, builder_helpers::share_opaque, check_api_call, connection::FunctionRegistrar, ffi, raw::RawExt};

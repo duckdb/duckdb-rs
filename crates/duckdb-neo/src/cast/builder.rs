@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use alloc::{format, sync::Arc};
 
 use super::{CastFunctionCallbacks, CastMode, exec::CastExec};
 use crate::{

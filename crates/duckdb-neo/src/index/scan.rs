@@ -1,4 +1,4 @@
-use std::{marker::PhantomData, mem::MaybeUninit};
+use core::{marker::PhantomData, mem::MaybeUninit};
 
 use super::{
     IndexFilterStrategy, IndexTypeBuilder, IndexTypeCallbacks,

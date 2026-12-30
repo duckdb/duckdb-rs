@@ -1,9 +1,9 @@
-use std::{collections::HashMap, sync::Arc};
+use alloc::{string::String, sync::Arc, vec::Vec};
 
 use super::{TableFunctionCallbacks, TableVirtualColumn, bind::bind_callback};
 use crate::{
     Result,
-    builder_helpers::{callback_trampoline, share_opaque},
+    builder_helpers::{FunctionProperties, callback_trampoline, share_opaque},
     check_api_call,
     connection::{FunctionRegistrar, HasFactory},
     data_source::DataSourceBuilder,
@@ -31,7 +31,7 @@ pub struct TableFunctionBuilder<T, I = Arc<T>> {
     signature: SignatureBuilder,
     pub(super) data_source: DataSourceBuilder<T, I>,
     bind_callback: ffi::duckdb_v2_table_function_bind_callback_fn,
-    properties: HashMap<ffi::DUCKDB_V2_FUNCTION_PROPERTY_KEY, ffi::DUCKDB_V2_FUNCTION_PROPERTY_VALUE>,
+    properties: FunctionProperties,
     projection_pushdown: bool,
     pub(super) virtual_columns: Vec<TableVirtualColumn>,
     pub(super) callbacks: OptionalCallbacks,
@@ -52,7 +52,7 @@ impl<T: TableFunctionCallbacks, I> TableFunctionBuilder<T, I> {
                 ),
                 exec = bind_callback,
             },
-            properties: HashMap::new(),
+            properties: FunctionProperties::default(),
             projection_pushdown: false,
             virtual_columns: Vec::new(),
             callbacks: OptionalCallbacks::default(),
@@ -61,8 +61,7 @@ impl<T: TableFunctionCallbacks, I> TableFunctionBuilder<T, I> {
 
     /// Set a DuckDB function property.
     pub fn set_property(mut self, item: TableFunctionProperty) -> Self {
-        let (key, value) = item.into();
-        self.properties.insert(key, value);
+        self.properties.insert(item.into());
         self
     }
 
@@ -95,9 +94,9 @@ impl<T, I> TableFunctionBuilder<T, I> {
 
         let docs = check_api_call!(ffi::duckdb_v2_table_function_get_docs, handle.raw(), RET)?;
 
-        std::mem::take(&mut self.signature).build(link, &signature, &docs)?;
+        core::mem::take(&mut self.signature).build(link, &signature, &docs)?;
 
-        for (key, value) in &self.properties {
+        for (key, value) in self.properties.iter() {
             check_api_call!(ffi::duckdb_v2_table_function_set_property, handle.raw(), *key, *value)?;
         }
 

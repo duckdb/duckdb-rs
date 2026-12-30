@@ -1,4 +1,5 @@
-use std::os::raw::{c_char, c_void};
+use alloc::{string::String, vec, vec::Vec};
+use core::ffi::{c_char, c_void};
 
 use super::{
     VirtualFileSystemCallbacks, file_close_callback, file_sync_callback, open::file_open_callback,

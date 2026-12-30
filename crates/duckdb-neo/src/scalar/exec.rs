@@ -23,7 +23,7 @@ impl<'a, T: ScalarCallbacks + ?Sized> ScalarExecInput<'a, T> {
     }
 }
 
-fn exec_arg(info: *mut std::ffi::c_void, index: usize) -> Result<ffi::duckdb_v2_vector_handle> {
+fn exec_arg(info: *mut core::ffi::c_void, index: usize) -> Result<ffi::duckdb_v2_vector_handle> {
     check_api_call!(
         ffi::duckdb_v2_scalar_function_exec_get_arg,
         info.cast(),
@@ -61,7 +61,8 @@ pub(super) fn exec_callback<T: ScalarCallbacks>(
     })?;
     let type_ids = bound
         .map(|bound| bound.arg_type_ids(info.cast(), exec_arg))
-        .transpose()?;
+        .transpose()?
+        .flatten();
     let row_count = check_api_call!(ffi::duckdb_v2_scalar_function_exec_get_row_count, info, RET)? as usize;
 
     // SAFETY: DuckDB keeps the exec info and its arguments alive until this callback returns,

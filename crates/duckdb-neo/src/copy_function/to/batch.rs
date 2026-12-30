@@ -1,4 +1,5 @@
-use std::{marker::PhantomData, sync::Arc};
+use alloc::sync::Arc;
+use core::marker::PhantomData;
 
 use super::{CopyToFunctionCallbacks, bind::CopyFunctionBindData, info::copy_input};
 use crate::{

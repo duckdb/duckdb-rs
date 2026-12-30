@@ -1,4 +1,4 @@
-use std::ffi::c_void;
+use core::ffi::c_void;
 
 use super::{DataSourceCallbacks, info::scan_input, scan_state::ScanState};
 use crate::{
@@ -91,8 +91,10 @@ pub(super) fn exec_callback<T: DataSourceCallbacks>(
         check_api_call!(ffi::duckdb_v2_data_source_exec_get_output_chunk, info, RET)?,
         true,
     )?;
-    // SAFETY: every output chunk of one scan has the same columns.
-    unsafe { output.set_type_ids(scan.column_type_ids(&output)?) };
+    if let Some(type_ids) = scan.column_type_ids(&output)? {
+        // SAFETY: every output chunk of one scan has the same columns.
+        unsafe { output.set_type_ids(type_ids) };
+    }
 
     let input = DataSourceExecInput::new(info);
     let result = T::exec(user_data, context, input, local_state, &mut output)?;
