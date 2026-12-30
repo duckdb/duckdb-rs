@@ -564,7 +564,7 @@ impl Connection {
     /// or if the underlying DuckDB call fails.
     #[inline]
     pub fn prepare(&self, sql: &str) -> Result<Statement<'_>> {
-        self.db.borrow_mut().prepare(self, sql)
+        self.db.borrow_mut().prepare(self, sql).map(|(stmt, _)| stmt)
     }
 
     /// Create an Appender for fast import data

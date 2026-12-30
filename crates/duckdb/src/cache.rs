@@ -14,6 +14,9 @@ impl Connection {
     /// returned statement will be cached for reuse by future calls to
     /// [`prepare_cached`](Connection::prepare_cached) once it is dropped.
     ///
+    /// SQL with multiple statements is not cached. Each call executes the
+    /// preceding statements and prepares the last one.
+    ///
     /// ```rust,no_run
     /// # use duckdb::{Connection, Result};
     /// fn insert_new_people(conn: &Connection) -> Result<()> {
@@ -137,15 +140,18 @@ impl StatementCache {
     // DuckDB prepare call fails.
     fn get<'conn>(&'conn self, conn: &'conn Connection, sql: &str) -> Result<CachedStatement<'conn>> {
         let trimmed = sql.trim();
-        let mut cache = self.0.borrow_mut();
-        let stmt = match cache.remove(trimmed) {
-            Some(raw_stmt) => Ok(Statement::new(conn, raw_stmt)),
-            None => conn.prepare(trimmed),
+        let stmt = match self.0.borrow_mut().remove(trimmed) {
+            Some(raw_stmt) => Statement::new(conn, raw_stmt),
+            None => {
+                let (mut stmt, count) = conn.db.borrow_mut().prepare(conn, trimmed)?;
+                // Only the last statement survives preparation.
+                if count == 1 {
+                    stmt.stmt.set_statement_cache_key(trimmed);
+                }
+                stmt
+            }
         };
-        stmt.map(|mut stmt| {
-            stmt.stmt.set_statement_cache_key(trimmed);
-            CachedStatement::new(stmt, self)
-        })
+        Ok(CachedStatement::new(stmt, self))
     }
 
     // Return a statement to the cache.
@@ -153,16 +159,10 @@ impl StatementCache {
         if stmt.is_null() {
             return;
         }
-        let mut cache = self.0.borrow_mut();
-        stmt.clear_bindings();
-        stmt.reset_result();
         if let Some(sql) = stmt.statement_cache_key() {
-            cache.insert(sql, stmt);
-        } else {
-            debug_assert!(
-                false,
-                "bug in statement cache code, statement returned to cache that without key"
-            );
+            stmt.clear_bindings();
+            stmt.reset_result();
+            self.0.borrow_mut().insert(sql, stmt);
         }
     }
 
@@ -220,6 +220,17 @@ mod test {
         cache.clear();
         assert_eq!(0, cache.len());
         assert_eq!(initial_capacity, cache.capacity());
+        Ok(())
+    }
+
+    #[test]
+    fn test_prepare_cached_runs_preceding_statements_each_time() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch("CREATE TABLE t (i INTEGER)")?;
+        for expected in 1..=2 {
+            let mut stmt = db.prepare_cached("INSERT INTO t VALUES (1); SELECT count(*) FROM t")?;
+            assert_eq!(stmt.query_row([], |row| row.get::<_, i64>(0))?, expected);
+        }
         Ok(())
     }
 
