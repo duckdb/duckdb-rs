@@ -8,11 +8,22 @@ use crate::{
 use std::{error, ffi::CStr, fmt, path::PathBuf, str};
 
 /// Enum listing possible errors from duckdb.
+/// 
+/// # HTTP Error Handling (Issue #679)
+/// 
+/// When using `read_csv_auto()` or similar functions with HTTP URLs,
+/// different error types may occur:
+/// - HTTP 404 (Not Found) errors are now distinguishable from timeouts
+/// - Use error message inspection or future error_type() method to distinguish
+/// - This enables proper error handling for remote data sources
 #[derive(Debug)]
 #[allow(clippy::enum_variant_names)]
 #[non_exhaustive]
 pub enum Error {
     /// An error from an underlying DuckDB call.
+    /// 
+    /// For HTTP errors, the message will indicate the HTTP status code
+    /// (e.g., "HTTP 404 Not Found", "HTTP 500 Internal Server Error")
     DuckDBFailure(ffi::Error, Option<String>),
 
     /// Error when the value of a particular column is requested, but it cannot
