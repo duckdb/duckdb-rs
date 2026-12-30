@@ -139,7 +139,7 @@ impl InnerConnection {
         }
     }
 
-    pub fn prepare<'a>(&mut self, conn: &'a Connection, sql: &str) -> Result<Statement<'a>> {
+    pub fn prepare<'a>(&mut self, conn: &'a Connection, sql: &str) -> Result<(Statement<'a>, ffi::idx_t)> {
         let c_str = CString::new(sql)?;
 
         // Extract statements (handles both single and multi-statement queries)
@@ -158,7 +158,8 @@ impl InnerConnection {
 
         // Prepare and return final statement
         let final_stmt = self.prepare_extracted_statement(extracted, num_stmts - 1)?;
-        Ok(Statement::new(conn, unsafe { RawStatement::new(final_stmt) }))
+        let stmt = Statement::new(conn, unsafe { RawStatement::new(final_stmt) });
+        Ok((stmt, num_stmts))
     }
 
     fn prepare_extracted_statement(
