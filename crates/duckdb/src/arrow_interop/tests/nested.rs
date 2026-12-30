@@ -287,6 +287,31 @@ fn test_struct_child_unsupported_type_returns_error() -> Result<(), Box<dyn Erro
 }
 
 #[test]
+fn test_struct_decimal_child_validates_destination() -> Result<(), Box<dyn Error>> {
+    let data_type = DataType::Decimal128(9, 2);
+    let amount = Decimal128Array::from(vec![1234, 5678]).with_data_type(data_type.clone());
+    let array = StructArray::new(
+        vec![Field::new("amount", data_type.clone(), true)].into(),
+        vec![Arc::new(amount)],
+        Some(vec![true, false].into()),
+    );
+    let batch = RecordBatch::try_from_iter([("a", Arc::new(array) as ArrayRef)])?;
+    let list_type = LogicalTypeHandle::list(&LogicalTypeId::Integer.into());
+    for (child_type, expected) in [(list_type, "List"), (LogicalTypeHandle::decimal(9, 3), "DECIMAL(9, 3)")] {
+        let mut chunk = DataChunkHandle::new(&[LogicalTypeHandle::struct_type(&[("amount", child_type)])]);
+        let err = record_batch_to_duckdb_data_chunk(&batch, &mut chunk)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains(&data_type.to_string()) && err.contains(expected),
+            "unexpected error: {err}"
+        );
+    }
+
+    Ok(())
+}
+
+#[test]
 fn test_fixed_size_list_recurses_for_struct_children() -> Result<(), Box<dyn Error>> {
     let int_values = Int32Array::from(vec![Some(1), Some(2), Some(3), Some(4), None, Some(6)]);
     let string_values = StringArray::from(vec![
