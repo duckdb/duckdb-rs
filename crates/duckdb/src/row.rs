@@ -414,12 +414,20 @@ impl<'stmt> Row<'stmt> {
                 let array = column.as_any().downcast_ref::<array::LargeStringArray>().unwrap();
                 ValueRef::from(array.value(row))
             }
+            DataType::Utf8View => {
+                let array = column.as_any().downcast_ref::<array::StringViewArray>().unwrap();
+                ValueRef::from(array.value(row))
+            }
             DataType::Binary => {
                 let array = column.as_any().downcast_ref::<array::BinaryArray>().unwrap();
                 ValueRef::Blob(array.value(row))
             }
             DataType::LargeBinary => {
                 let array = column.as_any().downcast_ref::<array::LargeBinaryArray>().unwrap();
+                ValueRef::Blob(array.value(row))
+            }
+            DataType::BinaryView => {
+                let array = column.as_any().downcast_ref::<array::BinaryViewArray>().unwrap();
                 ValueRef::Blob(array.value(row))
             }
             DataType::FixedSizeBinary(_) => {

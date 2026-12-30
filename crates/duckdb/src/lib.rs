@@ -1728,11 +1728,16 @@ mod test {
                 .with("arrow_output_version", "1.4")?;
             let conn = Connection::open_in_memory_with_flags(config)?;
 
-            let mut query = conn.prepare("SELECT 'test'::varchar AS str")?;
+            let mut query = conn.prepare("SELECT 'café au lait' AS str, from_hex('00FF01') AS bytes")?;
             let arrow = query.query_arrow([])?;
 
             let batch = arrow.into_iter().next().expect("Expected at least one batch");
             assert_eq!(batch.schema().field(0).data_type(), &DataType::Utf8View);
+            assert_eq!(batch.schema().field(1).data_type(), &DataType::BinaryView);
+
+            let (text, bytes): (String, Vec<u8>) = query.query_row([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            assert_eq!(text, "café au lait");
+            assert_eq!(bytes, [0, 255, 1]);
         }
 
         Ok(())
