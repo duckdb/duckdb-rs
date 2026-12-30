@@ -8,7 +8,7 @@ use arrow::{
         as_large_list_array, as_list_array, as_map_array, as_primitive_array, as_string_array, as_struct_array,
     },
     buffer::NullBuffer,
-    compute::{cast, kernels::nullif::nullif},
+    compute::{CastOptions, cast, cast_with_options, kernels::nullif::nullif},
     datatypes::*,
     record_batch::RecordBatch,
 };
@@ -312,10 +312,15 @@ fn primitive_array_to_flat_vector_cast<T: ArrowPrimitiveType>(
     data_type: DataType,
     array: &dyn Array,
     out_vector: &mut FlatVector<'_>,
-) {
-    let array = cast(array, &data_type).unwrap_or_else(|_| panic!("array is casted into {data_type}"));
-    unsafe { out_vector.copy::<T::Native>(array.as_primitive::<T>().values()) };
-    set_flat_vector_validity(&array, out_vector);
+) -> Result<(), Box<dyn std::error::Error>> {
+    // Arrow's default cast turns overflows into NULLs.
+    let options = CastOptions {
+        safe: false,
+        ..Default::default()
+    };
+    let array = cast_with_options(array, &data_type, &options)?;
+    primitive_array_to_flat_vector(array.as_primitive::<T>(), out_vector);
+    Ok(())
 }
 
 fn primitive_array_to_vector(array: &dyn Array, out: &mut FlatVector<'_>) -> Result<(), Box<dyn std::error::Error>> {
@@ -374,7 +379,7 @@ fn primitive_array_to_vector(array: &dyn Array, out: &mut FlatVector<'_>) -> Res
             DataType::Timestamp(TimeUnit::Microsecond, Some(tz.clone())),
             array,
             out,
-        ),
+        )?,
         DataType::Timestamp(unit, None) => match unit {
             TimeUnit::Second => primitive_array_to_flat_vector::<TimestampSecondType>(as_primitive_array(array), out),
             TimeUnit::Millisecond => {
@@ -390,12 +395,9 @@ fn primitive_array_to_vector(array: &dyn Array, out: &mut FlatVector<'_>) -> Res
         DataType::Date32 => {
             primitive_array_to_flat_vector::<Date32Type>(as_primitive_array(array), out);
         }
-        DataType::Date64 => primitive_array_to_flat_vector_cast::<Date32Type>(Date32Type::DATA_TYPE, array, out),
-        DataType::Time32(_) => {
-            primitive_array_to_flat_vector_cast::<Time64MicrosecondType>(Time64MicrosecondType::DATA_TYPE, array, out)
-        }
-        DataType::Time64(_) => {
-            primitive_array_to_flat_vector_cast::<Time64MicrosecondType>(Time64MicrosecondType::DATA_TYPE, array, out)
+        DataType::Date64 => primitive_array_to_flat_vector_cast::<Date32Type>(Date32Type::DATA_TYPE, array, out)?,
+        DataType::Time32(_) | DataType::Time64(_) => {
+            primitive_array_to_flat_vector_cast::<Time64MicrosecondType>(Time64MicrosecondType::DATA_TYPE, array, out)?
         }
         datatype => {
             return Err(format!("Data type \"{datatype}\" not yet supported by Arrow-to-DuckDB conversion").into());
