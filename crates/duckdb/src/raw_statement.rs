@@ -267,7 +267,7 @@ impl RawStatement {
     fn is_dml_statement(&self) -> bool {
         matches!(
             self.statement_type(),
-            StatementType::Insert | StatementType::Update | StatementType::Delete
+            StatementType::Insert | StatementType::Update | StatementType::Delete | StatementType::MergeInto
         )
     }
 

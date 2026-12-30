@@ -2225,6 +2225,24 @@ mod test {
     }
 
     #[test]
+    fn test_merge_returning_wide_decimal_rejected_before_mutation() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch("CREATE TABLE t (id INTEGER, v DECIMAL(39, 0)); INSERT INTO t VALUES (1, 10)")?;
+
+        let err = db
+            .execute(
+                "MERGE INTO t USING (VALUES (1, 20)) AS s(id, v) ON t.id = s.id
+                 WHEN MATCHED THEN UPDATE SET v = s.v RETURNING v",
+                [],
+            )
+            .unwrap_err();
+        assert!(matches!(err, Error::FromSqlConversionFailure(0, Type::Decimal, _)));
+        let value: i32 = db.query_row("SELECT v::INTEGER FROM t", [], |row| row.get(0))?;
+        assert_eq!(value, 10);
+        Ok(())
+    }
+
+    #[test]
     fn test_variant_returning_streaming_rejected_before_mutation() -> Result<()> {
         let db = Connection::open_in_memory()?;
         db.execute_batch("CREATE TABLE t(id INTEGER, v VARIANT);")?;
