@@ -110,6 +110,26 @@ impl<'writer, T: NativeElement> VectorWriter<'writer, T> {
         })
     }
 
+    /// Wrap flat writable output whose current view is `view`, without asking DuckDB for it.
+    ///
+    /// # Safety
+    /// As for [`Self::from_raw`]; the vector must be writable flat output, and `view` its current view.
+    #[inline(always)]
+    pub(crate) unsafe fn from_view(
+        vector: &'writer mut Vector<'_, T>,
+        view: ffi::duckdb_v2_vector_view,
+    ) -> Result<Self> {
+        debug_assert!(vector.is_writable() && vector.storage_kind() == StorageKind::Flat);
+        let (data, validity) = view_buffers(vector, view)?;
+        Ok(Self {
+            len: vector.len(),
+            vector: NonNull::from(vector).cast(),
+            validity,
+            data,
+            _borrow: PhantomData,
+        })
+    }
+
     /// Return the number of writable rows.
     pub fn len(&self) -> usize {
         self.len
@@ -690,6 +710,14 @@ fn writable_buffers<T: NativeElement>(vector: &Vector<'_, T>) -> Result<(*mut st
     // A flat view borrows the buffers `get_data_mutable` and `flat_get_validity_mutable` return once the
     // mask exists, so one call replaces both, and a missing mask stays unallocated.
     let view = check_api_call!(ffi::duckdb_v2_vector_get_view, vector.raw(), RET)?;
+    view_buffers(vector, view)
+}
+
+#[inline(always)]
+fn view_buffers<T: NativeElement>(
+    vector: &Vector<'_, T>,
+    view: ffi::duckdb_v2_vector_view,
+) -> Result<(*mut std::ffi::c_void, *mut u64)> {
     let data = match view.data.cast_mut() {
         // DuckDB allocates a vector's data lazily, on the first mutable access.
         data if data.is_null() => check_api_call!(ffi::duckdb_v2_vector_get_data_mutable, vector.raw(), RET)?,

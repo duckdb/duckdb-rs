@@ -318,10 +318,12 @@ fn struct_rows(
 
             impl #impl_generics #writer_ident #writer_generics #where_clause {
                 /// # Safety
-                /// As for [`WithWriter::row_writer`](::duckdb_neo::vector::WithWriter::row_writer).
+                /// As for [`WithWriter::row_writer`](::duckdb_neo::vector::WithWriter::row_writer); with
+                /// `append`, as for its `row_writer_appending`.
                 #[doc(hidden)]
                 pub unsafe fn from_raw(
                     vector: ::core::ptr::NonNull<::duckdb_neo::vector::Vector<#lifetime, #ident #type_generics>>,
+                    append: ::core::primitive::bool,
                 ) -> ::duckdb_neo::Result<Self> {
                     // SAFETY: the caller upholds the borrow contract; validation checked every field's type,
                     // and the field writers touch disjoint children.
@@ -329,7 +331,7 @@ fn struct_rows(
                         let children = ::duckdb_neo::__derive::children(vector)?;
                         ::core::result::Result::Ok(Self {
                             rows: ::duckdb_neo::__derive::vector_writer(vector)?,
-                            #(#field_idents: ::duckdb_neo::__derive::child_writer::<#types>(children[#indexes])?,)*
+                            #(#field_idents: ::duckdb_neo::__derive::child_writer::<#types>(children[#indexes], append)?,)*
                         })
                     }
                 }
@@ -407,7 +409,14 @@ fn struct_rows(
                     vector: ::core::ptr::NonNull<::duckdb_neo::vector::Vector<#lifetime, Self>>,
                 ) -> ::duckdb_neo::Result<Self::Writer<#lifetime>> {
                     // SAFETY: the caller upholds the borrow contract.
-                    unsafe { #writer_ident::from_raw(vector) }
+                    unsafe { #writer_ident::from_raw(vector, false) }
+                }
+
+                unsafe fn row_writer_appending<#lifetime>(
+                    vector: ::core::ptr::NonNull<::duckdb_neo::vector::Vector<#lifetime, Self>>,
+                ) -> ::duckdb_neo::Result<Self::Writer<#lifetime>> {
+                    // SAFETY: the caller upholds the borrow contract.
+                    unsafe { #writer_ident::from_raw(vector, true) }
                 }
             }
         });

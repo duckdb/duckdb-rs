@@ -5,6 +5,10 @@
 //! custom destruction. Register the implementation with
 //! [`AggregateFunctionBuilder`]. During execution,
 //! [`States`] provides borrowed access to DuckDB's per-group state pointers.
+//!
+//! Aggregates over one argument can implement [`UnaryAggregate`] instead, which
+//! updates and finalizes one row at a time and is registered with
+//! [`AggregateFunctionBuilder::unary`].
 
 mod bind;
 mod builder;
@@ -15,6 +19,7 @@ mod init;
 mod size;
 mod states;
 mod stats;
+mod unary;
 mod update;
 
 use std::any::Any;
@@ -28,6 +33,7 @@ pub use init::AggregateInitInput;
 pub use size::AggregateSizeInput;
 pub use states::{States, StatesIter};
 pub use stats::{AggregateStatsCallbacks, AggregateStatsInput};
+pub use unary::{AggregateTarget, InputRef, Unary, UnaryAggregate};
 pub use update::AggregateUpdateInput;
 
 use crate::{

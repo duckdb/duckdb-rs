@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use super::{ScalarCallbacks, exec::exec_callback};
 use crate::{
     Result,
-    builder_helpers::{OpaqueHandle, register_callback},
+    builder_helpers::{OpaqueHandle, callback_trampoline},
     check_api_call,
     connection::{FunctionRegistrar, HasFactory},
     enums::{FunctionMonotonicity, FunctionProperty},
@@ -33,6 +33,7 @@ pub struct ScalarFunctionBuilder<T: ScalarCallbacks> {
     argument_monotonicity: HashMap<usize, FunctionMonotonicity>,
     schema: Option<String>,
     user_data: OpaqueHandle<T>,
+    pub(super) exec_callback: ffi::duckdb_v2_scalar_function_exec_callback_fn,
     pub(super) callbacks: OptionalCallbacks,
 }
 
@@ -47,6 +48,11 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
             argument_monotonicity: HashMap::new(),
             schema: None,
             user_data: OpaqueHandle::new(implementation),
+            exec_callback: callback_trampoline! {
+                T = ScalarCallbacks,
+                args = (info: ffi::duckdb_v2_scalar_function_exec_info_handle),
+                exec = exec_callback,
+            },
             callbacks: OptionalCallbacks::default(),
         }
     }
@@ -130,13 +136,11 @@ impl<T: ScalarCallbacks> ScalarFunctionBuilder<T> {
             &mut self.user_data.to_handle()
         )?;
 
-        register_callback! {
-            T = ScalarCallbacks,
-            cb = ffi::duckdb_v2_scalar_function_set_exec_callback,
-            handle = handle.raw(),
-            args = (info: ffi::duckdb_v2_scalar_function_exec_info_handle),
-            exec = exec_callback,
-        }?;
+        check_api_call!(
+            ffi::duckdb_v2_scalar_function_set_exec_callback,
+            handle.raw(),
+            self.exec_callback
+        )?;
 
         self.register_optional_callbacks(handle)
     }

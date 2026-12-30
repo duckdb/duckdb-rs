@@ -332,7 +332,7 @@ mod tests {
         connection::Context,
         data_chunk::VectorCollection,
         environment::{Environment, StorageLocation},
-        scalar::MicroScalar,
+        scalar::TestScalar,
         signature::{FunctionParameter, SignatureBuilder},
         types::DuckDBType,
         vector::Vector,
@@ -416,7 +416,7 @@ mod tests {
         let instance = env.open(StorageLocation::InMemory)?;
         let conn = instance.connect()?;
 
-        MicroScalar::with_signature(
+        TestScalar::with_signature(
             "to_arrow",
             SignatureBuilder::new()
                 .param(FunctionParameter::new::<i64>("val1"))

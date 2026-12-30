@@ -4,7 +4,7 @@ use crate::{
     Parameters, Result, ToValue,
     data_chunk::DataChunk,
     environment::{Environment, StorageLocation},
-    scalar::MicroScalar,
+    scalar::TestScalar,
     types::{Array, BitValue, BlobValue, DuckDBType, List, UncheckedString, Variant},
     value::Value,
     vector::{Access, RowReader, RowWriter, StorageKind, Unknown, Vector, VectorWriter, WritableNativeElement},
@@ -740,7 +740,7 @@ fn writer_writes_slices_across_mask_words() -> Result<()> {
 fn writer_copies_every_storage_layout() -> Result<()> {
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    MicroScalar::create(
+    TestScalar::create(
         "copy_probe",
         |_ctx, mut input: Vector<'_, i32>, mut output: Vector<'_, i32>| {
             let kind = input.storage_kind();
@@ -975,7 +975,7 @@ fn writer_revives_fields_nulled_through_the_parent() -> Result<()> {
 fn scalar_output_without_nulls_keeps_the_next_input_maskless() -> Result<()> {
     let env = Environment::new()?;
     let conn = env.open(StorageLocation::InMemory)?.connect()?;
-    MicroScalar::create(
+    TestScalar::create(
         "mask_probe",
         |_ctx, mut input: Vector<'_, i64>, mut output: Vector<'_, i64>| {
             input.flatten()?;

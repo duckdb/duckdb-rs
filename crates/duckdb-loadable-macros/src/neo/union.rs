@@ -469,7 +469,16 @@ fn union_rows(
                 ) -> ::duckdb_neo::Result<Self::Writer<#lifetime>> {
                     // SAFETY: the caller upholds the borrow contract.
                     ::core::result::Result::Ok(#writer_ident {
-                        inner: unsafe { ::duckdb_neo::vector::UnionWriter::from_raw(vector.cast())? },
+                        inner: unsafe { ::duckdb_neo::vector::UnionWriter::from_raw(vector.cast(), false)? },
+                    })
+                }
+
+                unsafe fn row_writer_appending<#lifetime>(
+                    vector: ::core::ptr::NonNull<::duckdb_neo::vector::Vector<#lifetime, Self>>,
+                ) -> ::duckdb_neo::Result<Self::Writer<#lifetime>> {
+                    // SAFETY: the caller upholds the borrow contract.
+                    ::core::result::Result::Ok(#writer_ident {
+                        inner: unsafe { ::duckdb_neo::vector::UnionWriter::from_raw(vector.cast(), true)? },
                     })
                 }
             }

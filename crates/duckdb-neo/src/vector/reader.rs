@@ -157,6 +157,17 @@ impl<'vec, T: NativeElement> VectorReader<'vec, T> {
         Ok(Self { vector, cached })
     }
 
+    /// Prepare a reader from the vector's current view, without asking DuckDB again.
+    ///
+    /// # Safety
+    /// `view` must be the current view of `vector`, whose storage is not [`StorageKind::Other`].
+    #[inline(always)]
+    pub(crate) unsafe fn from_view(vector: &'vec Vector<'vec, T>, view: ffi::duckdb_v2_vector_view) -> Self {
+        // SAFETY: the caller guarantees the view is current.
+        let cached = unsafe { CachedReader::new(view, vector.kind, vector.len) };
+        Self { vector, cached }
+    }
+
     #[inline(always)]
     fn cached(&self) -> &CachedReader {
         &self.cached
@@ -330,6 +341,75 @@ impl<'vec, T: ReadableNativeElement> VectorReader<'vec, T> {
                 })
             }
         }
+    }
+
+    /// Call `f` on every row in order, with `None` for NULL.
+    /// Flat rows are checked 64 at a time, so all-valid and all-NULL words skip per-row validity checks.
+    #[inline(always)]
+    pub(super) fn for_each_row(&self, mut f: impl FnMut(usize, Option<T::Ref<'vec>>) -> Result<()>) -> Result<()> {
+        // A local copy, which writes through `f` cannot alias, keeps the view in registers.
+        let reader = self.clone();
+        let (view, len) = (reader.view(), reader.len());
+        // SAFETY: every row is below `len`, the selection maps it to a physical slot, and only valid
+        // slots are read.
+        unsafe {
+            match reader.cached().storage {
+                ReaderStorage::Flat if view.validity.is_null() => {
+                    for row in 0..len {
+                        f(row, Some(T::get(&reader, row, row)))?;
+                    }
+                }
+                ReaderStorage::Flat => {
+                    for word in 0..len.div_ceil(64) {
+                        let start = word * 64;
+                        let end = len.min(start + 64);
+                        let mask = u64::MAX >> (64 - (end - start));
+                        let bits = *view.validity.add(word) & mask;
+                        if bits == mask {
+                            for row in start..end {
+                                f(row, Some(T::get(&reader, row, row)))?;
+                            }
+                        } else if bits == 0 {
+                            for row in start..end {
+                                f(row, None)?;
+                            }
+                        } else {
+                            for row in start..end {
+                                let valid = bits & (1 << (row - start)) != 0;
+                                f(row, valid.then(|| T::get(&reader, row, row)))?;
+                            }
+                        }
+                    }
+                }
+                ReaderStorage::Dictionary(_) => {
+                    for row in 0..len {
+                        let physical = DictionaryReader::physical_index_unchecked(view.validity, view.sel, row);
+                        f(row, physical.map(|physical| T::get(&reader, physical, row)))?;
+                    }
+                }
+                ReaderStorage::Constant(constant) => {
+                    let physical = constant.physical_index();
+                    for row in 0..len {
+                        f(row, physical.map(|physical| T::get(&reader, physical, row)))?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The validity mask of flat storage, null without one, or `None` for other storage.
+    #[inline(always)]
+    pub(super) fn flat_validity_mask(&self) -> Option<*const u64> {
+        matches!(self.cached().storage, ReaderStorage::Flat).then_some(self.view().validity)
+    }
+
+    /// # Safety
+    /// The storage must be flat, and `index` a valid row.
+    #[inline(always)]
+    pub(super) unsafe fn get_valid_flat_unchecked(&self, index: usize) -> T::Ref<'vec> {
+        // SAFETY: the caller guarantees flat storage and a valid row, whose physical slot is its index.
+        unsafe { T::get(self, index, index) }
     }
 
     #[inline(always)]

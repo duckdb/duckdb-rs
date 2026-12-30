@@ -1,7 +1,8 @@
 //! User-defined scalar functions.
 //!
-//! Use [`MicroScalar`] for typed unary closures, or implement [`ScalarCallbacks`]
-//! to evaluate input chunks into an output vector.
+//! Implement [`UnaryScalarCallbacks`] through [`QuinaryScalarCallbacks`] for functions of one to five
+//! arguments evaluated row by row, registered with [`ScalarFunctionBuilder::unary`] through
+//! [`ScalarFunctionBuilder::quinary`], or [`ScalarCallbacks`] to evaluate input chunks into an output vector.
 //! Register with [`ScalarFunctionBuilder`]; opt into binding and worker-local
 //! state with [`ScalarBindCallbacks`] and [`ScalarInitCallbacks`]. Functions whose concrete
 //! result type depends on the arguments implement [`ScalarResolveTypesCallbacks`]
@@ -11,9 +12,11 @@ mod bind;
 mod builder;
 mod exec;
 mod init;
-mod micro;
 mod resolve_types;
+mod rows;
 mod stats;
+#[cfg(test)]
+mod test_support;
 
 use std::any::Any;
 
@@ -21,9 +24,15 @@ pub use bind::{ScalarBindCallbacks, ScalarBindInput};
 pub use builder::ScalarFunctionBuilder;
 pub use exec::ScalarExecInput;
 pub use init::{ScalarInitCallbacks, ScalarInitInput};
-pub use micro::MicroScalar;
 pub use resolve_types::{ScalarResolveTypesCallbacks, ScalarResolveTypesInput};
+pub use rows::{
+    ArgRef, Binary, BinaryArgs, BinaryScalarCallbacks, Quaternary, QuaternaryArgs, QuaternaryScalarCallbacks, Quinary,
+    QuinaryArgs, QuinaryScalarCallbacks, ScalarTarget, Ternary, TernaryArgs, TernaryScalarCallbacks, Unary,
+    UnaryScalarCallbacks,
+};
 pub use stats::{ScalarStatsCallbacks, ScalarStatsInput};
+#[cfg(test)]
+pub(crate) use test_support::TestScalar;
 
 use crate::{
     Result,

@@ -677,7 +677,7 @@ unsafe impl Send for DataChunk<'_> {}
 mod tests {
 
     use crate::AsRaw;
-    use crate::scalar::MicroScalar;
+    use crate::scalar::TestScalar;
     use crate::signature::{FunctionParameter, SignatureBuilder};
     use crate::types::DuckDBType;
     use crate::{
@@ -751,7 +751,7 @@ mod tests {
         let instance = env.open(StorageLocation::InMemory)?;
         let conn = instance.connect()?;
 
-        MicroScalar::with_signature(
+        TestScalar::with_signature(
             "chunk_copy",
             SignatureBuilder::new()
                 .param(FunctionParameter::new::<i32>("in"))
