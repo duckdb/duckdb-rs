@@ -36,14 +36,23 @@ fn generate_functions_v2(mut output: String) -> String {
         })
         .expect("could not find duckdb_ext_api_v2");
 
-    let p_api = quote::format_ident!("p_api");
-    let mut stores = Vec::new();
+    let function_count = duckdb_ext_api_v2.fields.len();
+    let table = quote::quote! {
+        /// DuckDB's function table, copied at load because DuckDB only lends it for the duration of the entrypoint.
+        /// Atomic because loading into a second database refills it while the first may be calling through it.
+        static __API: [::std::sync::atomic::AtomicPtr<()>; #function_count] =
+            [const { ::std::sync::atomic::AtomicPtr::new(::std::ptr::null_mut()) }; #function_count];
+        const _: () = assert!(::std::mem::size_of::<duckdb_ext_api_v2>() == ::std::mem::size_of_val(&__API));
+    };
+    output.push_str(&prettyplease::unparse(
+        &syn::parse2(table).expect("could not parse quote output"),
+    ));
+    output.push('\n');
 
     for field in duckdb_ext_api_v2.fields {
         let ident = field.ident.expect("unnamed field");
         let span = ident.span();
         let function_name = ident.to_string();
-        let ptr_name = syn::Ident::new(format!("__{}", function_name.to_uppercase()).as_ref(), span);
 
         // Create syntax name
         let duckdb_fn_name = syn::Ident::new(&function_name, span);
@@ -59,9 +68,9 @@ fn generate_functions_v2(mut output: String) -> String {
 
         // Same ABI as the linked bindings, so code can take either as the same function pointer type.
         let tokens = quote::quote! {
-            static #ptr_name: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(::std::ptr::null_mut());
             pub unsafe extern "C" fn #duckdb_fn_name(#args) #ty {
-                let function_ptr = #ptr_name.load(::std::sync::atomic::Ordering::Acquire);
+                let function_ptr = __API[::std::mem::offset_of!(duckdb_ext_api_v2, #duckdb_fn_name) / ::std::mem::size_of::<*mut ()>()]
+                    .load(::std::sync::atomic::Ordering::Relaxed);
                 assert!(!function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted");
                 let fun: unsafe extern "C" fn(#args) #ty = ::std::mem::transmute(function_ptr);
                 (fun)(#arg_names)
@@ -73,15 +82,6 @@ fn generate_functions_v2(mut output: String) -> String {
         ));
 
         output.push('\n');
-
-        stores.push(quote::quote! {
-            if let Some(fun) = (*#p_api).#ident {
-                #ptr_name.store(
-                    fun as usize as *mut (),
-                    ::std::sync::atomic::Ordering::Release,
-                );
-            }
-        });
     }
 
     // (2) generate rust code similar to DUCKDB_EXTENSION_API_INIT macro
@@ -92,12 +92,18 @@ fn generate_functions_v2(mut output: String) -> String {
             let Some(get_api) = input.get_api else {
                 return Err("get_api is NULL: loadable extensions cannot be statically linked");
             };
-            let #p_api = get_api(input.extension, version_c_string.as_ptr(), version.len() as u64) as *const duckdb_ext_api_v2;
-            if #p_api.is_null() {
+            let p_api = get_api(input.extension, version_c_string.as_ptr(), version.len() as u64) as *const duckdb_ext_api_v2;
+            if p_api.is_null() {
                 // get_api returns NULL on a version mismatch; DuckDB has already recorded why
                 return Ok(false);
             }
-            #(#stores)*
+            let functions = p_api.cast::<*mut ()>();
+            for (index, slot) in __API.iter().enumerate() {
+                let function_ptr = *functions.add(index);
+                if !function_ptr.is_null() {
+                    slot.store(function_ptr, ::std::sync::atomic::Ordering::Relaxed);
+                }
+            }
             Ok(true)
         }
     };
@@ -124,14 +130,23 @@ fn generate_functions_v1(mut output: String) -> String {
         })
         .expect("could not find duckdb_ext_api_v1");
 
-    let p_api = quote::format_ident!("p_api");
-    let mut stores = Vec::new();
+    let function_count = duckdb_ext_api_v1.fields.len();
+    let table = quote::quote! {
+        /// DuckDB's function table, copied at load because DuckDB only lends it for the duration of the entrypoint.
+        /// Atomic because loading into a second database refills it while the first may be calling through it.
+        static __API: [::std::sync::atomic::AtomicPtr<()>; #function_count] =
+            [const { ::std::sync::atomic::AtomicPtr::new(::std::ptr::null_mut()) }; #function_count];
+        const _: () = assert!(::std::mem::size_of::<duckdb_ext_api_v1>() == ::std::mem::size_of_val(&__API));
+    };
+    output.push_str(&prettyplease::unparse(
+        &syn::parse2(table).expect("could not parse quote output"),
+    ));
+    output.push('\n');
 
     for field in duckdb_ext_api_v1.fields {
         let ident = field.ident.expect("unnamed field");
         let span = ident.span();
         let function_name = ident.to_string();
-        let ptr_name = syn::Ident::new(format!("__{}", function_name.to_uppercase()).as_ref(), span);
 
         // Create syntax name
         let duckdb_fn_name = syn::Ident::new(&function_name, span);
@@ -146,9 +161,9 @@ fn generate_functions_v1(mut output: String) -> String {
         let ty = &method.output;
 
         let tokens = quote::quote! {
-            static #ptr_name: ::std::sync::atomic::AtomicPtr<()> = ::std::sync::atomic::AtomicPtr::new(::std::ptr::null_mut());
             pub unsafe fn #duckdb_fn_name(#args) #ty {
-                let function_ptr = #ptr_name.load(::std::sync::atomic::Ordering::Acquire);
+                let function_ptr = __API[::std::mem::offset_of!(duckdb_ext_api_v1, #duckdb_fn_name) / ::std::mem::size_of::<*mut ()>()]
+                    .load(::std::sync::atomic::Ordering::Relaxed);
                 assert!(!function_ptr.is_null(), "DuckDB API not initialized or DuckDB feature omitted");
                 let fun: unsafe extern "C" fn(#args) #ty = ::std::mem::transmute(function_ptr);
                 (fun)(#arg_names)
@@ -160,15 +175,6 @@ fn generate_functions_v1(mut output: String) -> String {
         ));
 
         output.push('\n');
-
-        stores.push(quote::quote! {
-            if let Some(fun) = (*#p_api).#ident {
-                #ptr_name.store(
-                    fun as usize as *mut (),
-                    ::std::sync::atomic::Ordering::Release,
-                );
-            }
-        });
     }
 
     // (3) generate rust code similar to DUCKDB_EXTENSION_API_INIT macro
@@ -176,13 +182,19 @@ fn generate_functions_v1(mut output: String) -> String {
         /// Like DUCKDB_EXTENSION_API_INIT macro
         pub unsafe fn duckdb_rs_extension_api_init(info: duckdb_extension_info, access: *const duckdb_extension_access, version: &str) -> ::std::result::Result<bool, &'static str> {
             let version_c_string = std::ffi::CString::new(version).unwrap();
-            let #p_api = (*access).get_api.unwrap()(info, version_c_string.as_ptr()) as *const duckdb_ext_api_v1;
-            if #p_api.is_null() {
+            let p_api = (*access).get_api.unwrap()(info, version_c_string.as_ptr()) as *const duckdb_ext_api_v1;
+            if p_api.is_null() {
                 // get_api can return a nullptr when the version is not matched. In this case, we don't need to set
                 // an error, but can instead just stop the initialization process and let duckdb handle things
                 return Ok(false);
             }
-            #(#stores)*
+            let functions = p_api.cast::<*mut ()>();
+            for (index, slot) in __API.iter().enumerate() {
+                let function_ptr = *functions.add(index);
+                if !function_ptr.is_null() {
+                    slot.store(function_ptr, ::std::sync::atomic::Ordering::Relaxed);
+                }
+            }
             Ok(true)
         }
     };
