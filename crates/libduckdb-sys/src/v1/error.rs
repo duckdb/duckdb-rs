@@ -1,4 +1,4 @@
-use super::duckdb_state;
+use super::{duckdb_error_type, duckdb_state};
 use std::{error, fmt};
 
 /// Error Codes
@@ -53,6 +53,18 @@ pub enum ErrorCode {
     NotADatabase,
     /// SQL error or missing database
     Unknown,
+    /// HTTP request failed
+    Http,
+    /// Extension is used but not loaded
+    MissingExtension,
+    /// Extension failed to autoload
+    Autoload,
+    /// Sequence limit reached or no value yet
+    Sequence,
+    /// Invalid configuration
+    InvalidConfiguration,
+    /// A resource is already in use
+    ResourceInUse,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +77,13 @@ impl Error {
     pub fn new(result_code: duckdb_state) -> Self {
         Self {
             code: ErrorCode::Unknown,
+            extended_code: result_code,
+        }
+    }
+    /// Build the full `Error` using the typed code and the raw result code, which is stored in `extended_code`.
+    pub fn from_error_type(error_type: duckdb_error_type, result_code: duckdb_state) -> Self {
+        Self {
+            code: ErrorCode::from_duckdb_error_type(error_type),
             extended_code: result_code,
         }
     }
@@ -89,4 +108,34 @@ impl error::Error for Error {
 
 pub fn code_to_str(_: duckdb_state) -> &'static str {
     "Unknown error code"
+}
+
+impl ErrorCode {
+    /// Map `duckdb_error_type` values to Rust variants
+    /// Falls back to `Unknown`
+    pub fn from_duckdb_error_type(error_type: duckdb_error_type) -> Self {
+        match error_type {
+            super::duckdb_error_type_DUCKDB_ERROR_HTTP => Self::Http,
+            super::duckdb_error_type_DUCKDB_ERROR_AUTOLOAD => Self::Autoload,
+            super::duckdb_error_type_DUCKDB_ERROR_SEQUENCE => Self::Sequence,
+            super::duckdb_error_type_DUCKDB_INVALID_CONFIGURATION => Self::InvalidConfiguration,
+            super::duckdb_error_type_DUCKDB_ERROR_RESOURCE_IN_USE => Self::ResourceInUse,
+            super::duckdb_error_type_DUCKDB_ERROR_MISSING_EXTENSION => Self::MissingExtension,
+
+            super::duckdb_error_type_DUCKDB_ERROR_INTERNAL => Self::InternalMalfunction,
+            super::duckdb_error_type_DUCKDB_ERROR_PERMISSION => Self::PermissionDenied,
+            super::duckdb_error_type_DUCKDB_ERROR_OUT_OF_MEMORY => Self::OutOfMemory,
+            super::duckdb_error_type_DUCKDB_ERROR_INTERRUPT => Self::OperationInterrupted,
+            super::duckdb_error_type_DUCKDB_ERROR_IO => Self::SystemIoFailure,
+            super::duckdb_error_type_DUCKDB_ERROR_DATA_CORRUPTION => Self::DatabaseCorrupt,
+            super::duckdb_error_type_DUCKDB_ERROR_CATALOG => Self::NotFound,
+            super::duckdb_error_type_DUCKDB_ERROR_CONSTRAINT => Self::ConstraintViolation,
+            super::duckdb_error_type_DUCKDB_ERROR_OUT_OF_RANGE => Self::ParameterOutOfRange,
+            super::duckdb_error_type_DUCKDB_ERROR_MISMATCH_TYPE
+            | super::duckdb_error_type_DUCKDB_ERROR_INVALID_TYPE
+            | super::duckdb_error_type_DUCKDB_ERROR_CONVERSION
+            | super::duckdb_error_type_DUCKDB_ERROR_UNKNOWN_TYPE => Self::TypeMismatch,
+            _ => Self::Unknown,
+        }
+    }
 }

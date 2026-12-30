@@ -263,7 +263,10 @@ pub(crate) fn duckdb_failure_from_state(code: ffi::duckdb_state, message: Option
 
 #[inline]
 fn duckdb_failure_from_error_type(error_type: ffi::duckdb_error_type, message: Option<String>) -> Error {
-    Error::DuckDBFailure(ffi::Error::new(error_type as ffi::duckdb_state), message)
+    Error::DuckDBFailure(
+        ffi::Error::from_error_type(error_type, error_type as ffi::duckdb_state),
+        message,
+    )
 }
 
 #[inline]
@@ -341,8 +344,12 @@ pub fn result_from_duckdb_result(code: ffi::duckdb_state, result: *mut ffi::duck
             result_from_duckdb_state(code, Some("result is null".to_string()))
         } else {
             let message = result_error_message(result);
+            let error_type = ffi::duckdb_result_error_type(result);
             ffi::duckdb_destroy_result(result);
-            result_from_duckdb_state(code, message)
+            Err(Error::DuckDBFailure(
+                ffi::Error::from_error_type(error_type, code),
+                message,
+            ))
         }
     }
 }
@@ -483,9 +490,50 @@ mod tests {
                     err.extended_code,
                     ffi::duckdb_error_type_DUCKDB_ERROR_INTERNAL as ffi::duckdb_state
                 );
+                assert_eq!(err.code, ffi::ErrorCode::InternalMalfunction);
                 assert_eq!(message, "synthetic error");
             }
             err => panic!("unexpected error: {err:?}"),
         }
+    }
+
+    #[test]
+    fn error_code_from_duckdb_error_type_maps_known_variants() {
+        assert_eq!(
+            ffi::ErrorCode::from_duckdb_error_type(ffi::duckdb_error_type_DUCKDB_ERROR_HTTP),
+            ffi::ErrorCode::Http
+        );
+        assert_eq!(
+            ffi::ErrorCode::from_duckdb_error_type(ffi::duckdb_error_type_DUCKDB_ERROR_MISSING_EXTENSION),
+            ffi::ErrorCode::MissingExtension
+        );
+        assert_eq!(
+            ffi::ErrorCode::from_duckdb_error_type(ffi::duckdb_error_type_DUCKDB_ERROR_AUTOLOAD),
+            ffi::ErrorCode::Autoload
+        );
+        assert_eq!(
+            ffi::ErrorCode::from_duckdb_error_type(ffi::duckdb_error_type_DUCKDB_ERROR_SEQUENCE),
+            ffi::ErrorCode::Sequence
+        );
+        assert_eq!(
+            ffi::ErrorCode::from_duckdb_error_type(ffi::duckdb_error_type_DUCKDB_INVALID_CONFIGURATION),
+            ffi::ErrorCode::InvalidConfiguration
+        );
+        assert_eq!(
+            ffi::ErrorCode::from_duckdb_error_type(ffi::duckdb_error_type_DUCKDB_ERROR_RESOURCE_IN_USE),
+            ffi::ErrorCode::ResourceInUse
+        );
+        assert_eq!(
+            ffi::ErrorCode::from_duckdb_error_type(ffi::duckdb_error_type_DUCKDB_ERROR_CONSTRAINT),
+            ffi::ErrorCode::ConstraintViolation
+        );
+        assert_eq!(
+            ffi::ErrorCode::from_duckdb_error_type(ffi::duckdb_error_type_DUCKDB_ERROR_CONVERSION),
+            ffi::ErrorCode::TypeMismatch
+        );
+        assert_eq!(
+            ffi::ErrorCode::from_duckdb_error_type(ffi::duckdb_error_type_DUCKDB_ERROR_SYNTAX),
+            ffi::ErrorCode::Unknown
+        );
     }
 }
