@@ -967,6 +967,7 @@ dependencies = [
  "rust_decimal",
  "rustyline",
  "tempfile",
+ "url",
  "uuid",
 ]
 

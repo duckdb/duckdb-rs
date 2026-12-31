@@ -78,6 +78,9 @@ pub use variant::{Variant, VariantValue};
 #[cfg(feature = "rust_decimal")]
 mod rust_decimal;
 
+#[cfg(feature = "url")]
+mod url;
+
 /// Constructs the DuckDB logical type represented by a Rust type.
 pub trait DuckDBType {
     /// Return the DuckDB logical type represented by this Rust type.
