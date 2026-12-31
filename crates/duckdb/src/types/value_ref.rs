@@ -190,6 +190,24 @@ impl ValueRef<'_> {
 }
 
 impl<'a> ValueRef<'a> {
+    /// Takes a borrowed `Value` and returns a `ValueRef` for the same data.
+    ///
+    /// This is a non-panicking alternative to `From` (`ValueRef::from(&value)`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for `Value::List`, `Value::Enum`, `Value::Array`, `Value::Map`, `Value::Struct`, and `Value::Union`.
+    #[inline]
+    pub fn try_value_ref(value: &'a Value) -> Result<Self> {
+        if let Some(variant) = unsupported_value_variant(value) {
+            return Err(Error::ToSqlConversionFailure(
+                format!("can't convert a {variant} value to a ValueRef").into(),
+            ));
+        }
+
+        Ok(ValueRef::from(value))
+    }
+
     /// If `self` is `Text` or `Enum`, returns the string value. Otherwise,
     /// returns `Err(FromSqlError::InvalidType)`.
     #[inline]
@@ -447,6 +465,7 @@ impl<'a> From<&'a Value> for ValueRef<'a> {
     /// Panics for `Value::Enum`, `Value::List`, `Value::Struct`, `Value::Map`,
     /// `Value::Array`, and `Value::Union`. Internal bind and append paths use
     /// `value_ref_from_value` for fallible conversion.
+    /// For a non-panicking option, use `ValueRef::try_value_ref`.
     #[inline]
     fn from(value: &'a Value) -> Self {
         match *value {
@@ -479,7 +498,7 @@ impl<'a> From<&'a Value> for ValueRef<'a> {
             | Value::Array(..)
             | Value::Union(..) => {
                 let variant = unsupported_value_variant(value).expect("unsupported Value variant");
-                panic!("ValueRef::from(&Value::{variant}) is not supported; use value_ref_from_value")
+                panic!("ValueRef::from(&Value::{variant}) is not supported; use ValueRef::try_value_ref")
             }
         }
     }
@@ -508,6 +527,20 @@ mod tests {
     fn value_ref_from_list_value_panics() {
         let value = Value::List(vec![Value::Int(1)]);
         let _ = ValueRef::from(&value);
+    }
+
+    #[test]
+    fn test_try_value_ref_succeeds() {
+        let value = Value::Int(1);
+        let result = ValueRef::try_value_ref(&value);
+        assert_eq!(result.unwrap(), ValueRef::Int(1));
+    }
+
+    #[test]
+    fn test_try_value_ref_error() {
+        let value = Value::List(vec![Value::Int(1)]);
+        let result = ValueRef::try_value_ref(&value);
+        assert!(result.is_err());
     }
 
     #[test]
