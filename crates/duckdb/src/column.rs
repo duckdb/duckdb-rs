@@ -28,19 +28,23 @@ impl Column<'_> {
 impl Statement<'_> {
     /// Get all the column names in the result set of the prepared statement.
     ///
-    /// If associated DB schema can be altered concurrently, you should make
-    /// sure that current statement has already been stepped once before
-    /// calling this method.
+    /// This can be called before the statement is executed.
     ///
-    /// # Caveats
-    /// Panics if the query has not been [`execute`](Statement::execute)d yet.
+    /// If associated DB schema can be altered concurrently, the names returned
+    /// before execution may be stale: executing the statement rebinds it against
+    /// the current schema, which can change the result column names.
+    ///
+    /// # Example
+    ///
+    /// ```rust,no_run
+    /// # use duckdb::{Connection, Result};
+    /// fn get_column_names(conn: &Connection) -> Result<Vec<String>> {
+    ///     let stmt = conn.prepare("SELECT id AS person_id FROM people")?;
+    ///     Ok(stmt.column_names())
+    /// }
+    /// ```
     pub fn column_names(&self) -> Vec<String> {
-        self.stmt
-            .schema()
-            .fields()
-            .iter()
-            .map(|f| f.name().to_owned())
-            .collect()
+        self.stmt.column_names()
     }
 
     /// Return the number of columns in the result set returned by the

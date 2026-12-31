@@ -957,6 +957,28 @@ fn test_arrow_binary() {
 }
 
 #[test]
+fn test_data_chunk_to_arrow_preserves_zero_column_row_count() -> Result<(), Box<dyn Error>> {
+    let chunk = DataChunkHandle::new(&[]);
+    for row_count in [3, 0] {
+        chunk.set_len(row_count);
+
+        let batch = data_chunk_to_arrow(&chunk)?;
+        assert_eq!(batch.num_columns(), 0);
+        assert_eq!(batch.num_rows(), row_count);
+    }
+
+    Ok(())
+}
+
+#[test]
+fn test_data_chunk_to_arrow_rejects_null_chunk() {
+    let chunk = DataChunkHandle::new(&[LogicalTypeId::Any.into()]);
+
+    assert!(chunk.get_ptr().is_null());
+    assert!(data_chunk_to_arrow(&chunk).is_err());
+}
+
+#[test]
 fn test_geometry_data_chunk_to_arrow_uses_wkb_bytes() -> Result<(), Box<dyn Error>> {
     let db = Connection::open_in_memory()?;
     let wkb: Vec<u8> = db.query_row("SELECT ST_AsWKB('POINT EMPTY'::GEOMETRY)", [], |row| row.get(0))?;
