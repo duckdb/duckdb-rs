@@ -1,4 +1,4 @@
-use std::{error::Error, sync::Arc};
+use std::{borrow::Cow, error::Error, sync::Arc};
 
 use arrow::{
     array::{
@@ -12,33 +12,37 @@ use arrow::{
 use libduckdb_sys::v1::{duckdb_date, duckdb_string_t, duckdb_time, duckdb_vector, duckdb_vector_get_column_type};
 
 use crate::{
-    core::{ArrayVector, DataChunkHandle, FlatVector, ListVector, LogicalTypeHandle, LogicalTypeId, StructVector},
+    core::{
+        ArrayVector, DataChunkHandle, FlatVector, ListVector, LogicalTypeHandle, LogicalTypeId, StructVector, Validity,
+    },
     types::DuckString,
 };
 
 /// Maps each destination row to its DuckDB source row; `None` emits a null.
 type SourceRow = Option<usize>;
-type SourceRows = Vec<SourceRow>;
+type SourceRows = [SourceRow];
 
-fn source_len(rows: &[SourceRow]) -> Result<usize, Box<dyn Error>> {
+fn source_len(rows: &SourceRows) -> Result<usize, Box<dyn Error>> {
     rows.iter().flatten().copied().max().map_or(Ok(0), |row| {
         row.checked_add(1)
             .ok_or_else(|| "DuckDB row index exceeds usize range".into())
     })
 }
 
-fn masked_rows<F>(rows: &SourceRows, is_null: F) -> Result<SourceRows, Box<dyn Error>>
-where
-    F: Fn(usize) -> crate::Result<bool>,
-{
-    Ok(rows
-        .iter()
-        .copied()
-        .map(|source_row| match source_row {
-            Some(row) => is_null(row).map(|is_null| (!is_null).then_some(row)),
-            None => Ok(None),
-        })
-        .collect::<crate::Result<_>>()?)
+fn masked_rows<'a>(vector: &FlatVector<'_>, rows: &'a SourceRows) -> Cow<'a, SourceRows> {
+    // No source rows are selected for an empty input or an all-null parent.
+    if vector.capacity() == 0 {
+        return Cow::Borrowed(rows);
+    }
+    let Some(validity) = vector.validity() else {
+        return Cow::Borrowed(rows);
+    };
+
+    Cow::Owned(
+        rows.iter()
+            .map(|source_row| source_row.filter(|&row| validity[row / 64] & (1 << (row % 64)) != 0))
+            .collect(),
+    )
 }
 
 fn null_buffer(rows: &SourceRows) -> Option<NullBuffer> {
@@ -46,7 +50,7 @@ fn null_buffer(rows: &SourceRows) -> Option<NullBuffer> {
     (validity.null_count() > 0).then_some(validity)
 }
 
-/// Reads the physical value stored at `row` through a raw pointer.
+/// Reads the selected physical values through a single payload pointer.
 ///
 /// DuckDB does not zero-initialize vector payloads, so null or unselected
 /// slots may be uninitialized. Reading one slot at a time avoids materializing
@@ -54,20 +58,29 @@ fn null_buffer(rows: &SourceRows) -> Option<NullBuffer> {
 /// require to be fully initialized.
 ///
 /// # Safety
-/// `T` must match the vector's physical storage and the slot at `row` must be
-/// initialized; DuckDB initializes every valid (non-null) row.
-unsafe fn read_row<T: Copy>(vector: &FlatVector<'_>, row: usize) -> T {
-    assert!(
-        row < vector.capacity(),
-        "row {row} exceeds vector capacity {}",
-        vector.capacity()
-    );
-    // SAFETY: the bounds check above keeps the read inside the backing
-    // allocation the wrapper was constructed with.
-    unsafe { vector.as_mut_ptr::<T>().add(row).read() }
+/// `T` must match the vector's physical storage and every selected slot must
+/// be initialized. The vector must not be mutated while iterating.
+unsafe fn read_rows<T: Copy>(vector: &FlatVector<'_>, rows: &SourceRows) -> impl Iterator<Item = Option<T>> {
+    // Even requesting the payload can fail for an empty dictionary vector.
+    let data = rows
+        .iter()
+        .any(Option::is_some)
+        .then(|| unsafe { vector.as_mut_ptr::<T>() });
+    rows.iter().map(move |source_row| {
+        source_row.zip(data).map(|(row, data)| {
+            assert!(
+                row < vector.capacity(),
+                "row {row} exceeds vector capacity {}",
+                vector.capacity()
+            );
+            // SAFETY: the caller guarantees the physical type and initialization,
+            // and the bounds check keeps the read inside the backing allocation.
+            unsafe { data.add(row).read() }
+        })
+    })
 }
 
-fn fixed_size_rows(rows: &SourceRows, width: usize) -> Result<SourceRows, Box<dyn Error>> {
+fn fixed_size_rows(rows: &SourceRows, width: usize) -> Result<Vec<SourceRow>, Box<dyn Error>> {
     let len = rows
         .len()
         .checked_mul(width)
@@ -98,15 +111,10 @@ where
     P: ArrowPrimitiveType,
     F: Fn(T) -> P::Native,
 {
-    rows.iter()
-        .copied()
-        .map(|source_row| {
-            source_row
-                // SAFETY: scalar dispatch instantiates `T` for the logical
-                // type's physical storage, and validity masking already
-                // dropped null rows, so each selected slot is initialized.
-                .map(|row| convert(unsafe { read_row::<T>(vector, row) }))
-        })
+    // SAFETY: scalar dispatch matches `T` to the physical storage and
+    // validity masking already dropped null rows.
+    unsafe { read_rows::<T>(vector, rows) }
+        .map(|value| value.map(&convert))
         .collect()
 }
 
@@ -135,7 +143,7 @@ pub fn flat_vector_to_arrow_array(vector: &FlatVector<'_>, len: usize) -> Result
         )
         .into());
     }
-    let rows = (0..len).map(Some).collect();
+    let rows = (0..len).map(Some).collect::<Vec<_>>();
     // SAFETY: `vector` keeps its pointer live, and the length check above
     // bounds every selected row by its backing capacity.
     unsafe { raw_vector_to_arrow_array(vector.ptr(), &rows) }
@@ -164,17 +172,9 @@ fn scalar_vector_rows_to_arrow_array(
             native_rows::<TimestampMicrosecondType>(vector, rows).with_timezone("UTC"),
         )),
         LogicalTypeId::Varchar => {
-            let values = rows
-                .iter()
-                .map(|source_row| {
-                    source_row.map(|row| {
-                        // SAFETY: the logical type establishes `duckdb_string_t`
-                        // physical storage, and validity masking already dropped
-                        // null rows, so each selected slot is initialized.
-                        let mut ptr = unsafe { read_row::<duckdb_string_t>(vector, row) };
-                        DuckString::new(&mut ptr).as_str().to_string()
-                    })
-                })
+            // SAFETY: non-null VARCHAR slots contain initialized DuckDB strings.
+            let values = unsafe { read_rows::<duckdb_string_t>(vector, rows) }
+                .map(|value| value.map(|mut ptr| DuckString::new(&mut ptr).as_str().to_string()))
                 .collect::<Vec<_>>();
 
             Ok(Arc::new(StringArray::from(values)))
@@ -182,12 +182,9 @@ fn scalar_vector_rows_to_arrow_array(
         LogicalTypeId::Boolean => {
             // DuckDB stores booleans in one-byte slots; reading them as bytes
             // avoids constructing Rust `bool`s over arbitrary payloads.
-            let values = rows
-                .iter()
-                .copied()
-                // SAFETY: validity masking already dropped null rows, so each
-                // selected one-byte slot is initialized.
-                .map(|source_row| source_row.map(|row| unsafe { read_row::<u8>(vector, row) } != 0));
+            // SAFETY: validity masking already dropped null rows, so each
+            // selected one-byte slot is initialized.
+            let values = unsafe { read_rows::<u8>(vector, rows) }.map(|value| value.map(|byte| byte != 0));
 
             Ok(Arc::new(BooleanArray::from_iter(values)))
         }
@@ -211,17 +208,11 @@ fn scalar_vector_rows_to_arrow_array(
             // representation staying WKB-compatible.
             let mut builder = GenericBinaryBuilder::<i32>::new();
 
-            for source_row in rows.iter().copied() {
-                match source_row {
-                    Some(row) => {
-                        // SAFETY: Blob and Geometry use DuckDB string storage
-                        // for their bytes, and validity masking already dropped
-                        // null rows, so each selected slot is initialized.
-                        let mut ptr = unsafe { read_row::<duckdb_string_t>(vector, row) };
-                        let mut value = DuckString::new(&mut ptr);
-                        builder.append_value(value.as_bytes());
-                    }
-                    _ => builder.append_null(),
+            // SAFETY: non-null BLOB and GEOMETRY slots use DuckDB string storage.
+            for value in unsafe { read_rows::<duckdb_string_t>(vector, rows) } {
+                match value {
+                    Some(mut ptr) => builder.append_value(DuckString::new(&mut ptr).as_bytes()),
+                    None => builder.append_null(),
                 }
             }
 
@@ -270,7 +261,7 @@ unsafe fn raw_vector_to_arrow_array(ptr: duckdb_vector, rows: &SourceRows) -> Re
     // SAFETY: `capacity` is one past the highest selected row, and validity is
     // a vector-level property shared by every logical type.
     let vector = unsafe { FlatVector::with_capacity(ptr, capacity) };
-    let rows = masked_rows(rows, |row| vector.try_row_is_null(row as u64))?;
+    let rows = masked_rows(&vector, rows);
     // SAFETY: callers pass a live vector pointer owned by the parent chunk or
     // nested vector, and DuckDB returns a newly owned logical type handle.
     let logical_type = unsafe { LogicalTypeHandle::new(duckdb_vector_get_column_type(ptr)) };
@@ -483,7 +474,52 @@ pub fn data_chunk_to_arrow(chunk: &DataChunkHandle) -> Result<RecordBatch, Box<d
 
 #[cfg(test)]
 mod tests {
-    use super::checked_list_output_len;
+    use arrow::{
+        array::{AsArray, Int64Array},
+        datatypes::Int64Type,
+    };
+
+    use super::{checked_list_output_len, raw_vector_to_arrow_array};
+    use crate::{
+        core::{DataChunkHandle, LogicalTypeId},
+        ffi::{duckdb_create_selection_vector, duckdb_destroy_selection_vector, duckdb_slice_vector},
+    };
+
+    #[test]
+    fn empty_and_parent_masked_rows_skip_dictionary_access() {
+        let chunk = DataChunkHandle::new(&[LogicalTypeId::Bigint.into()]);
+        let vector = chunk.flat_vector(0);
+        // A zero-length slice is a dictionary vector, for which DuckDB rejects
+        // flat payload access. Neither selection below needs a physical slot.
+        unsafe {
+            let selection = duckdb_create_selection_vector(1);
+            duckdb_slice_vector(vector.ptr(), selection, 0);
+            duckdb_destroy_selection_vector(selection);
+        }
+
+        for rows in [&[][..], &[None, None]] {
+            // SAFETY: the chunk keeps the vector live and no source rows are selected.
+            let array = unsafe { raw_vector_to_arrow_array(vector.ptr(), rows) }.unwrap();
+            assert_eq!(array.len(), rows.len());
+            assert_eq!(array.null_count(), rows.len());
+        }
+    }
+
+    #[test]
+    fn sparse_rows_use_source_validity_across_word_boundaries() {
+        let chunk = DataChunkHandle::new(&[LogicalTypeId::Bigint.into()]);
+        let mut vector = chunk.flat_vector(0);
+        // SAFETY: BIGINT stores i64 values and the vector has room for 66 rows.
+        unsafe { vector.copy(&(0..66_i64).collect::<Vec<_>>()) };
+        vector.set_null(63);
+        vector.set_null(65);
+
+        let rows = [Some(65), Some(64), None, Some(63), Some(0), Some(64)];
+        // SAFETY: all selected rows are within the initialized prefix above.
+        let array = unsafe { raw_vector_to_arrow_array(vector.ptr(), &rows) }.unwrap();
+        let expected = Int64Array::from(vec![None, Some(64), None, None, Some(0), Some(64)]);
+        assert_eq!(array.as_primitive::<Int64Type>(), &expected);
+    }
 
     #[test]
     fn list_output_length_is_checked_before_gathering_rows() {
