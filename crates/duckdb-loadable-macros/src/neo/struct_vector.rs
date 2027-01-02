@@ -49,6 +49,7 @@ pub(super) fn native_impls(
     types: &[&syn::Type],
     type_id: TokenStream,
     validate: TokenStream,
+    write: TokenStream,
 ) -> TokenStream {
     let ident = &input.ident;
     let bound: syn::Path = syn::parse_quote!(::duckdb_neo::vector::NativeElement);
@@ -83,17 +84,17 @@ pub(super) fn native_impls(
             ) where Self: #lifetime {}
         }
 
-        // SAFETY: the children are always initialized, so a valid row needs no data of its own.
+        // SAFETY: the children are initialized, and UNION rows require an existing tag.
         unsafe impl #impl_generics ::duckdb_neo::vector::WritableNativeElement for #ident #type_generics #where_clause {
             type Write = ();
 
             #[inline]
             unsafe fn write(
-                _writer: &mut ::duckdb_neo::vector::VectorWriter<'_, Self>,
-                _index: ::core::primitive::usize,
+                writer: &mut ::duckdb_neo::vector::VectorWriter<'_, Self>,
+                index: ::core::primitive::usize,
                 _value: &(),
             ) -> ::duckdb_neo::Result<()> {
-                ::core::result::Result::Ok(())
+                #write
             }
 
             #[inline]
@@ -132,6 +133,10 @@ pub(crate) fn as_native_element(input: &syn::DeriveInput) -> syn::Result<TokenSt
                 }
             )*
             ::core::result::Result::Ok(true)
+        },
+        quote! {
+            let _ = (writer, index);
+            ::core::result::Result::Ok(())
         },
     );
     let rows = struct_rows(input, &fields, &types, attributes)?;

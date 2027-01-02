@@ -235,6 +235,7 @@ fn union_native(input: &syn::DeriveInput, variants: &UnionVariants<'_>) -> Token
             )*
             ::core::result::Result::Ok(true)
         },
+        quote!(::duckdb_neo::__derive::require_union_tag(writer, index)),
     )
 }
 
