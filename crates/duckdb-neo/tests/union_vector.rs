@@ -11,7 +11,7 @@ use duckdb_neo::{
     logical_type::{LogicalType, LogicalTypeID},
     scalar::{ScalarCallbacks, ScalarExecInput, ScalarFunctionBuilder},
     signature::{FunctionParameter, SignatureBuilder},
-    types::{BitValue, List},
+    types::{BitValue, List, Union},
     vector::{RowReader as _, RowWriter as _, StorageKind, Unknown, Vector},
 };
 
@@ -477,6 +477,48 @@ fn derived_union_writes_vectors() -> Result<()> {
     assert_eq!(numbers, [Some(-1), None, None, Some(9)]);
     let strings: Vec<_> = children.get_vector_at::<String>(2)?.row_reader()?.iter().collect();
     assert_eq!(strings, [None, Some(long.as_str()), None, None]);
+    Ok(())
+}
+
+#[test]
+fn union_unit_write_requires_a_valid_tag() -> Result<()> {
+    let conn = connect()?;
+    let mut chunk = DataChunk::create(&conn, &[Nullable::logical_type(&conn)?], true)?;
+    let mut vector = chunk.get_vector_at_mut::<Union>(0)?;
+    vector.set_size(3)?;
+    vector.writer()?.fill_null()?;
+    {
+        let mut children = vector.children_mut().unwrap();
+        let mut tags = children.get_vector_at_mut::<u8>(0)?;
+        tags.writer()?.write_slice(1, &[2, 1])?;
+    }
+    let mut writer = vector.writer()?;
+    assert!(writer.set(0, &()).is_err()); // NULL tag
+    assert!(writer.set(1, &()).is_err()); // out of range
+    writer.set(2, &())?;
+    let rows = vector.reader()?;
+    assert!(rows.is_null(0)?);
+    assert!(rows.is_null(1)?);
+    assert_eq!(vector.union_reader::<(i32, String)>()?.tag(2)?, Some(1));
+    Ok(())
+}
+
+#[test]
+fn derived_union_unit_write_preserves_null_members() -> Result<()> {
+    let conn = connect()?;
+    let mut chunk = DataChunk::create(&conn, &[Nullable::logical_type(&conn)?], true)?;
+    let mut vector = chunk.get_vector_at_mut::<Nullable>(0)?;
+    vector.set_size(1)?;
+    let mut writer = vector.writer()?;
+    writer.set_null(0)?;
+    assert!(writer.set(0, &()).is_err());
+    assert!(vector.reader()?.is_null(0)?);
+    let tags = vector.children().unwrap().get_vector_at::<u8>(0)?;
+    assert!(tags.reader()?.is_null(0)?);
+
+    vector.row_writer()?.set(0, &Nullable::Label(None))?;
+    vector.writer()?.set(0, &())?;
+    assert_eq!(vector.row_reader()?.get(0)?, Some(NullableRef::Label(None)));
     Ok(())
 }
 

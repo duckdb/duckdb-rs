@@ -18,6 +18,9 @@ use crate::{
 /// [`Vector::get_value_slow`](crate::vector::Vector::get_value_slow) and
 /// [`Vector::write_value_slow`](crate::vector::Vector::write_value_slow) when the schema is only known at runtime.
 ///
+/// Writing `()` with [`VectorWriter::set`] requires a tag that names a member. To replace a
+/// SQL NULL, use [`UnionWriter`](crate::vector::UnionWriter) to select a member.
+///
 /// ```
 /// use duckdb_neo::{AsDuckDBUnion, Result, vector::{RowReader, RowWriter, Vector}};
 ///
@@ -69,13 +72,13 @@ unsafe impl ReadableNativeElement for Union {
     }
 }
 
-// SAFETY: the tag and members are always initialized, so a valid row needs no data of its own.
+// SAFETY: writing `()` checks the tag and leaves the members untouched.
 unsafe impl WritableNativeElement for Union {
     type Write = ();
 
     #[inline]
-    unsafe fn write(_writer: &mut VectorWriter<'_, Self>, _index: usize, _value: &()) -> Result<()> {
-        Ok(())
+    unsafe fn write(writer: &mut VectorWriter<'_, Self>, index: usize, _value: &()) -> Result<()> {
+        derive_support::require_union_tag(writer, index)
     }
 
     #[inline]
@@ -93,8 +96,21 @@ pub mod derive_support {
         logical_type::LogicalType,
         logical_type::LogicalTypeID,
         value::{Value, ValueInput},
-        vector::NativeElement,
+        vector::{NativeElement, VectorWriter},
     };
+
+    /// Check that the tag selects a member before marking the UNION row valid.
+    pub fn require_union_tag<T: NativeElement>(writer: &VectorWriter<'_, T>, row: usize) -> Result<()> {
+        let children = writer.vector().children().expect("UNION vectors have a tag child");
+        let tags = children.get_vector_at::<u8>(0)?.reader()?;
+        let Some(&tag) = tags.get(row)? else {
+            return Err(Error::invalid_input("UNION tag is NULL; select a member first"));
+        };
+        if usize::from(tag) >= children.col_count() - 1 {
+            return Err(Error::invalid_input(format!("UNION tag {tag} is out of range")));
+        }
+        Ok(())
+    }
 
     /// Build a `union_type` value whose member `tag` holds `member`.
     /// A singleton union fixes the tag; a tagged STRUCT preserves NULL payloads.
