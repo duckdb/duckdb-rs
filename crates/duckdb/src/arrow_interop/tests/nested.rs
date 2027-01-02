@@ -1,4 +1,5 @@
 use super::*;
+use arrow::datatypes::Int32Type;
 
 #[test]
 fn test_reused_chunk_replaces_nested_validity() -> Result<(), Box<dyn Error>> {
@@ -550,6 +551,52 @@ fn test_map_recurses_for_list_values() -> Result<(), Box<dyn Error>> {
     assert!(third_ints.is_null(1));
     assert_eq!(third_ints.value(2), 5);
 
+    Ok(())
+}
+
+#[test]
+fn test_sliced_lists_store_only_their_child_span() -> Result<(), Box<dyn Error>> {
+    let rows = [
+        Some(vec![Some(1)]),
+        Some(vec![Some(2), None]),
+        Some(vec![]),
+        None,
+        Some(vec![Some(3)]),
+    ];
+    let lists = ListArray::from_iter_primitive::<Int32Type, _, _>(rows.clone());
+    let large_lists = LargeListArray::from_iter_primitive::<Int32Type, _, _>(rows);
+
+    for array in [Arc::new(lists) as ArrayRef, Arc::new(large_lists)] {
+        let prefix = single_array_data_chunk(array.slice(0, 1))?;
+        assert_eq!(prefix.list_vector(0).len(), 1);
+
+        let chunk = single_array_data_chunk(array.slice(1, 3))?;
+        let list = chunk.list_vector(0);
+        assert_eq!(list.len(), 2);
+        assert_eq!(list.get_entry(0), (0, 2));
+        assert_eq!(list.get_entry(1), (2, 0));
+        assert!(!list.row_is_null(1));
+        assert!(list.row_is_null(2));
+        let output = data_chunk_to_arrow(&chunk)?;
+        let values = output.column(0).as_list::<i32>().values().as_primitive::<Int32Type>();
+        assert_eq!(values, &Int32Array::from(vec![Some(2), None]));
+
+        let empty = single_array_data_chunk(array.slice(2, 2))?;
+        assert!(empty.list_vector(0).is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn test_sliced_map_stores_only_its_entries() -> Result<(), Box<dyn Error>> {
+    let values = Int32Array::from(vec![10, 20, 30, 40]);
+    let maps = MapArray::new_from_strings(["a", "b", "c", "d"].into_iter(), &values, &[0, 1, 3, 4])?;
+    let chunk = single_array_data_chunk(Arc::new(maps.slice(1, 1)))?;
+    assert_eq!(chunk.list_vector(0).len(), 2);
+    let output = data_chunk_to_arrow(&chunk)?;
+    let map = output.column(0).as_map();
+    assert_eq!(map.keys().as_string::<i32>(), &StringArray::from(vec!["b", "c"]));
+    assert_eq!(map.values().as_primitive::<Int32Type>().values(), &[20, 30]);
     Ok(())
 }
 
