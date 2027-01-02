@@ -2036,7 +2036,7 @@ unsafe extern "C" {
     pub fn duckdb_create_list_type(type_: duckdb_logical_type) -> duckdb_logical_type;
 }
 unsafe extern "C" {
-    #[doc = " Creates an ARRAY type from its child type. The return type must be destroyed with `duckdb_destroy_logical_type`.\n\n history:\n - stable: v0.10.1\n\n @param type The child type of the array.\n @param array_size The number of elements in the array.\n @return duckdb_logical_type"]
+    #[doc = " Creates an ARRAY type from its child type. The return type must be destroyed with `duckdb_destroy_logical_type`.\n Returns nullptr if `array_size` is 0 or greater than 100000.\n\n history:\n - stable: v0.10.1\n\n @param type The child type of the array.\n @param array_size The number of elements in the array, between 1 and 100000.\n @return duckdb_logical_type"]
     pub fn duckdb_create_array_type(type_: duckdb_logical_type, array_size: idx_t) -> duckdb_logical_type;
 }
 unsafe extern "C" {
@@ -3342,7 +3342,7 @@ unsafe extern "C" {
     ) -> duckdb_value;
 }
 unsafe extern "C" {
-    #[doc = " Creates an array value from a child (element) type and an array of values of length `value_count`. Must be destroyed\n with `duckdb_destroy_value`.\n\n history:\n - stable: v0.10.1\n\n @param type The type of the array\n @param values The values for the array\n @param value_count The number of values in the array\n @return duckdb_value"]
+    #[doc = " Creates an array value from a child (element) type and an array of values of length `value_count`. Must be destroyed\n with `duckdb_destroy_value`. Returns nullptr if `value_count` is 0 or greater than 100000.\n\n history:\n - stable: v0.10.1\n\n @param type The type of the array\n @param values The values for the array\n @param value_count The number of values in the array, between 1 and 100000\n @return duckdb_value"]
     pub fn duckdb_create_array_value(
         type_: duckdb_logical_type,
         values: *mut duckdb_value,
@@ -3487,7 +3487,7 @@ unsafe extern "C" {
     pub fn duckdb_value_varchar(result: *mut duckdb_result, col: idx_t, row: idx_t) -> *mut ::std::os::raw::c_char;
 }
 unsafe extern "C" {
-    #[doc = " **DEPRECATION NOTICE**: This method is scheduled for removal in a future release.\n\n history:\n - stable: v0.6.0\n - deprecated: v1.0.0\n\n @param result\n @param col\n @param row\n @return duckdb_string"]
+    #[doc = " **DEPRECATION NOTICE**: This method is scheduled for removal in a future release.\n\n The returned string is truncated at the first embedded null byte. To preserve embedded null bytes, fetch data with\n `duckdb_fetch_chunk` and use `duckdb_string_t_length` and `duckdb_string_t_data` on the values in the VARCHAR vector\n returned by `duckdb_vector_get_data`.\n\n history:\n - stable: v0.6.0\n - deprecated: v1.0.0\n\n @param result\n @param col\n @param row\n @return duckdb_string"]
     pub fn duckdb_value_string(result: *mut duckdb_result, col: idx_t, row: idx_t) -> duckdb_string;
 }
 unsafe extern "C" {
@@ -3499,7 +3499,7 @@ unsafe extern "C" {
     ) -> *mut ::std::os::raw::c_char;
 }
 unsafe extern "C" {
-    #[doc = " **DEPRECATION NOTICE**: This method is scheduled for removal in a future release.\n\n history:\n - stable: v0.6.0\n - deprecated: v1.0.0\n\n @param result\n @param col\n @param row\n @return duckdb_string"]
+    #[doc = " **DEPRECATION NOTICE**: This method is scheduled for removal in a future release.\n\n The returned string is truncated at the first embedded null byte. To preserve embedded null bytes, fetch data with\n `duckdb_fetch_chunk` and use `duckdb_string_t_length` and `duckdb_string_t_data` on the values in the VARCHAR vector\n returned by `duckdb_vector_get_data`.\n\n history:\n - stable: v0.6.0\n - deprecated: v1.0.0\n\n @param result\n @param col\n @param row\n @return duckdb_string"]
     pub fn duckdb_value_string_internal(result: *mut duckdb_result, col: idx_t, row: idx_t) -> duckdb_string;
 }
 unsafe extern "C" {
