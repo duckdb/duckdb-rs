@@ -598,12 +598,20 @@ fn list_like_array_to_vector<O: Copy + AsPrimitive<usize>>(
         debug_assert_eq!(offsets.len(), nulls.len() + 1);
     }
 
-    let mut child = ChildVector::of_list(out, values.len())?;
-    write_arrow_array_to_vector_ref(values, &mut child)?;
+    // Arrow slices keep the full child array. Copy only the span covered by
+    // this slice and rebase the DuckDB entries to the start of that span.
+    let start = offsets[0].as_();
+    let end = offsets[offsets.len() - 1].as_();
+    let mut child = ChildVector::of_list(out, end - start)?;
+    if start == 0 && end == values.len() {
+        write_arrow_array_to_vector_ref(values, &mut child)?;
+    } else {
+        write_arrow_array_to_vector(&values.slice(start, end - start), &mut child)?;
+    }
 
     for (i, window) in offsets.windows(2).enumerate() {
         let offset = window[0].as_();
-        out.set_entry(i, offset, window[1].as_() - offset);
+        out.set_entry(i, offset - start, window[1].as_() - offset);
     }
     set_validity(out, offsets.len() - 1, nulls);
 
